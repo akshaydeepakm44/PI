@@ -43,7 +43,7 @@ class PropertyBase(BaseModel):
     address: str
     latitude: float = Field(..., ge=-90.0, le=90.0, description="Latitude between -90 and 90")
     longitude: float = Field(..., ge=-180.0, le=180.0, description="Longitude between -180 and 180")
-    area: float
+    area: float = 0.0
     area_unit: str = "sq ft"
     road_access_m: Optional[float] = None
     frontage_m: Optional[float] = None
@@ -51,7 +51,7 @@ class PropertyBase(BaseModel):
     boundary_geojson: Optional[Dict[str, Any]] = None
 
     # B. Pricing
-    asking_price: str
+    asking_price: str = "Not provided"
     price_unit: str = "INR"
     total_price: Optional[float] = None
     payment_terms: Optional[str] = None
@@ -66,7 +66,7 @@ class PropertyBase(BaseModel):
     floors: Optional[int] = None
     towers: Optional[int] = None
     unit_count: Optional[int] = None
-    construction_status: str = "Ready to Move"
+    construction_status: str = "Not provided"
 
     # D. Evidence
     photos: List[Dict[str, Any]] = []
@@ -78,7 +78,7 @@ class PropertyBase(BaseModel):
     # E. Seller Information
     seller_name: str
     seller_contact: str
-    possession_date: str = "Immediate"
+    possession_date: str = "Not provided"
     developer_profile: Optional[str] = None
     modules_data: Optional[Dict[str, Any]] = None
 
