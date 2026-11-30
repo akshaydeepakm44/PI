@@ -91,18 +91,41 @@ async def extract_from_link(
 
         hits = []
         if slug:
+            query_str = f"{slug} property India"
             if settings.SEARXNG_URL:
                 try:
-                    hits = await SearXNGSearchProvider().search(slug, max_results=6)
+                    hits = await SearXNGSearchProvider().search(query_str, language="en-IN", max_results=8)
                 except Exception:
                     hits = []
             if not hits:
                 try:
-                    hits = await DuckDuckGoSearchProvider().search(slug, max_results=6)
+                    hits = await DuckDuckGoSearchProvider().search(query_str, language="en-IN", max_results=6)
                 except Exception:
                     hits = []
 
-        snippet_lines = [f"{h.title}. {h.snippet}" for h in hits if (h.title or h.snippet)]
+        # Keep only hits relevant to the slug words (avoids off-topic regional results like French MVV)
+        slug_tokens = [t.lower() for t in slug.split() if len(t) >= 4]
+        relevant_hits = [
+            h for h in hits
+            if any(tok in f"{h.title} {h.snippet} {h.url}".lower() for tok in slug_tokens)
+        ] or hits[:2]
+
+        # If original URL failed/timed out, try fetching the top relevant search hit for full text
+        if not fetched.ok and relevant_hits:
+            for cand_hit in relevant_hits[:2]:
+                try:
+                    alt_fetch = await fetch_safe_url(cand_hit.url)
+                    if alt_fetch.ok and len(alt_fetch.text or "") > 300:
+                        alt_vis, alt_st, alt_inj = extract_visible_text_and_structured(alt_fetch.text, url=alt_fetch.final_url)
+                        if len(alt_vis.strip()) >= 200:
+                            visible_text = alt_vis
+                            structured = alt_st
+                            injections = alt_inj
+                            break
+                except Exception:
+                    continue
+
+        snippet_lines = [f"{h.title}. {h.snippet}" for h in relevant_hits if (h.title or h.snippet)]
         if snippet_lines:
             visible_text = (visible_text + "\n" + "\n".join(snippet_lines)).strip()
         elif not visible_text.strip() and slug:
