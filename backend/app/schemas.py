@@ -128,9 +128,19 @@ class PropertyUpdate(BaseModel):
 class PropertyOut(PropertyBase):
     id: int
     seller_id: int
+    seller_contact: Optional[str] = None
     verification_status: str
     is_demo: bool
     views_count: int
+    rera_number: Optional[str] = None
+    usp: Optional[str] = None
+    overview: Optional[str] = None
+    acreage: Optional[float] = None
+    green_certification_stage: Optional[str] = None
+    fire_noc_type: Optional[str] = None
+    fire_noc_date: Optional[str] = None
+    data_hash: Optional[str] = None
+    field_provenance: Optional[Dict[str, Any]] = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
 

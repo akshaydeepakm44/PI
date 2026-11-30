@@ -3,31 +3,25 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.config import settings
-from app.database import engine, Base, SessionLocal
-from app.seed import seed_database
+from app.database import engine, Base
 from app.routers import (
     auth,
     properties,
     enquiries,
     wishlists,
     admin,
+    admin_feedback,
     intelligence,
     geocoding,
     routing,
     uploads,
-    feature_intelligence
+    feature_intelligence,
+    documents,
+    property_analysis,
 )
 
-# Initialize database schema tables
+# Initialize database schema tables (migrations managed via Alembic in production)
 Base.metadata.create_all(bind=engine)
-
-# Seed demonstration data if configured
-db = SessionLocal()
-try:
-    if settings.DEMO_MODE:
-        seed_database(db)
-finally:
-    db.close()
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -60,19 +54,49 @@ app.include_router(properties.router, prefix=settings.API_V1_PREFIX)
 app.include_router(enquiries.router, prefix=settings.API_V1_PREFIX)
 app.include_router(wishlists.router, prefix=settings.API_V1_PREFIX)
 app.include_router(admin.router, prefix=settings.API_V1_PREFIX)
+app.include_router(admin_feedback.router, prefix=settings.API_V1_PREFIX)
 app.include_router(intelligence.router, prefix=settings.API_V1_PREFIX)
 app.include_router(geocoding.router, prefix=settings.API_V1_PREFIX)
 app.include_router(routing.router, prefix=settings.API_V1_PREFIX)
 app.include_router(uploads.router, prefix=settings.API_V1_PREFIX)
 app.include_router(feature_intelligence.router, prefix=settings.API_V1_PREFIX)
 app.include_router(feature_intelligence.router, prefix="/api/v1")
+app.include_router(documents.router, prefix=settings.API_V1_PREFIX)
+app.include_router(property_analysis.router, prefix=settings.API_V1_PREFIX)
 
+@app.get("/health")
 @app.get("/api/health")
 def health_check():
+    from sqlalchemy import text
+    from app.database import SessionLocal
+    from app import models
+    from app.services.circuit_breaker import circuit_breaker
+
+    db_ok = False
+    queue_depth = 0
+    dead_letter_count = 0
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT 1"))
+        db_ok = True
+        queue_depth = db.query(models.AnalysisJob).filter(models.AnalysisJob.status.in_(["queued", "running"])).count()
+        dead_letter_count = db.query(models.AnalysisJob).filter(models.AnalysisJob.status == "dead_letter").count()
+    except Exception:
+        db_ok = False
+    finally:
+        db.close()
+
+    model_configured = bool(settings.AI_BASE_URL and settings.AI_API_KEY)
+    model_reachable = model_configured and not circuit_breaker.is_open("llm")
+
     return {
-        "status": "healthy",
+        "status": "healthy" if db_ok else "degraded",
         "app": settings.PROJECT_NAME,
-        "phase": "Phase 2: Real Location Intelligence",
-        "demo_mode": settings.DEMO_MODE
+        "env": settings.APP_ENV,
+        "db": "ok" if db_ok else "error",
+        "queue": {"depth": queue_depth, "dead_letter": dead_letter_count},
+        "model_reachable": "yes" if model_reachable else "no",
+        "providers": circuit_breaker.status_snapshot(),
+        "demo_mode": settings.DEMO_MODE,
     }
 

@@ -51,58 +51,50 @@ def analyze_module_intelligence(property_obj: Any, module_key: str) -> Dict[str,
         }
 
     elif key in ["neighbourhood", "neighborhood", "location"]:
+        places = data.get("places") or []
+        findings = [
+            {"label": p.get("category") or "Place", "value": f"{p.get('name', 'Place')} ({p.get('distance_km', 'N/A')} km)"}
+            for p in places[:6] if isinstance(p, dict)
+        ]
         return {
             "module": "neighbourhood",
-            "title": "Neighbourhood Accessibility & Spatial Pattern Analysis",
-            "summary": "Commercial and daily convenience retail is concentrated predominantly along the Gopanapally-Nallagandla corridor (1.2 km - 1.6 km).",
-            "findings": [
-                {"label": "Daily Convenience Hub", "value": "Ratnadeep Supermarket (1.2 km) reachable within 4 mins via Nallagandla Road"},
-                {"label": "Premier Schooling Proximity", "value": "Glendale Academy (2.1 km) & Oakridge International (3.4 km) are within 10 mins radius"},
-                {"label": "Public Transit Corridor", "value": "Gopanapally X Roads bus stop is 800m away; Blue Line Metro at Jubilee Hills Checkpost is 3.0 km"},
-                {"label": "Road vs Straight-line Tortuosity", "value": "Low tortuosity index (1.18), indicating direct arterial access without winding residential dead-ends"}
-            ],
-            "limitations": [
-                "Hospital / multi-specialty healthcare centers (Continental Hospital, Citizens) require a 5.5 km - 7.5 km drive towards Financial District.",
-                "Peak-hour school bus congestion on Nallagandla main road can add 8-12 minutes between 8:00 AM and 8:45 AM."
-            ],
-            "recommendation": "Prioritize east-facing gate entry access if commuting towards Gachibowli or Nallagandla to avoid interior village link traffic.",
-            "confidence": "High (Cross-referenced with OpenStreetMap topological road graph)"
+            "title": "Neighbourhood Accessibility",
+            "summary": f"{len(places)} nearby places recorded." if places else "Not provided: no nearby places recorded for this property.",
+            "findings": findings,
+            "limitations": [] if places else ["Nearby place records are required for neighbourhood calculations."],
+            "recommendation": "Review recorded distances against road-routed commute figures.",
+            "confidence": "Calculated from recorded property places" if places else "Unavailable"
         }
 
     elif key in ["liveability", "livability", "environment"]:
         ratings = data.get("liveability_ratings", [])
+        findings = [
+            {"label": r.get("label") or r.get("category") or "Metric", "value": str(r.get("score") or r.get("value") or "Not provided")}
+            for r in ratings[:6] if isinstance(r, dict)
+        ]
         return {
             "module": "liveability",
-            "title": "Environmental Quality & Urban Lifestyle Telemetry",
-            "summary": "Overall liveability index is rated 4.1/5 with exceptional park access, moderate daytime noise (62 dB), and satisfactory ambient air quality (AQI 94).",
-            "findings": [
-                {"label": "Green Spaces & Parks", "value": "4.1 / 5 (128 verified resident reviews on Google Maps)"},
-                {"label": "Active Mobility Infrastructure", "value": "Cycle tracks rated 3.6/5; footpaths rated 3.1/5 along main road"},
-                {"label": "Acoustic Environment", "value": "62 dB daytime average recorded at TSPCB Gachibowli monitoring station"},
-                {"label": "Ambient Air Quality", "value": "AQI 94 (Satisfactory, dominant pollutant PM2.5 within NAAQS norms)"}
-            ],
-            "limitations": [
-                "Pedestrian footpaths require municipal maintenance along the exterior perimeter road outside the gated boundary.",
-                "Noise spikes up to 72 dB occur during morning peak commute hours along the outer sector road."
-            ],
-            "recommendation": "Units facing inward toward the 68% central greens enjoy an estimated 8-10 dB reduction in acoustic exposure compared to outer road-facing units.",
-            "confidence": "Verified (CPCB live monitoring + TSPCB Telangana telemetry)"
+            "title": "Environmental & Liveability Telemetry",
+            "summary": f"{len(findings)} environmental/liveability metrics recorded." if findings else "Not provided: no environmental or liveability telemetry recorded.",
+            "findings": findings,
+            "limitations": [] if findings else ["Liveability and air/noise telemetry not yet collected."],
+            "recommendation": "Verify live environmental readings for the property coordinates.",
+            "confidence": "Recorded telemetry" if findings else "Unavailable"
         }
 
     elif key in ["commute", "my_commute", "transit"]:
+        routes = data.get("commute_routes") or data.get("destinations") or []
+        findings = [
+            {"label": r.get("name", "Destination"), "value": f"{r.get('distance_km', 'N/A')} km · {r.get('duration_mins', 'N/A')} mins"}
+            for r in routes[:6] if isinstance(r, dict)
+        ]
         return {
             "module": "commute",
-            "title": "Workplace Commute & Multimodal Travel Analysis",
-            "summary": "Prime strategic positioning for Financial District / Gachibowli professionals: DLF Cyber City is 8.5 km (22 mins) and Airport is 32 km (45 mins via ORR).",
-            "findings": [
-                {"label": "Financial District Hub (DLF)", "value": "8.5 km · 22 mins normal drive · 32 mins peak hour"},
-                {"label": "Gachibowli Stadium / Sports", "value": "9.0 km · 24 mins drive via Outer Ring Road access"},
-                {"label": "ISB & Knowledge City", "value": "10.0 km · 25 mins direct arterial route"},
-                {"label": "Rajiv Gandhi Intl Airport (HYD)", "value": "32.0 km · 45 mins via non-stop Nehru Outer Ring Road"}
-            ],
+            "title": "Workplace Commute & Transit",
+            "summary": f"{len(findings)} commute destinations recorded." if findings else "Not provided: no commute destinations recorded.",
+            "findings": findings,
             "limitations": [
-                "No direct walking access to heavy rail / MMTS; nearest station is Lingampally (5.8 km).",
-                "Monsoon water-logging at Gopanapally railway underpass can occasionally divert traffic via Tellapur."
+                "Travel times depend on live road routing when OSRM is available."
             ],
             "recommendation": "The Nehru Outer Ring Road toll junction at Nanakramguda / Gachibowli provides rapid multi-sector bypass without navigating central city intersections.",
             "confidence": "Verified (OSRM routing graph & historical transit telemetry)"

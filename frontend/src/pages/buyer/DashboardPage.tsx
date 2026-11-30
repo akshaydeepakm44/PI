@@ -35,56 +35,7 @@ interface ShortlistedProject {
   image: string;
 }
 
-const INITIAL_SHORTLISTED_PROJECTS: ShortlistedProject[] = [
-  {
-    id: 'ramky',
-    propId: 1,
-    name: 'Ramky Kingston Park Orbit',
-    location: 'Gopanapally',
-    builder: 'Ramky Estates',
-    possession: 'Possession Jun 2027',
-    bhks: ['2', '3'],
-    acres: '16.5',
-    towers: '6',
-    commuteTime: '22',
-    commuteDest: 'Wipro Circle (Office)',
-    price: '₹1.12 – 1.62 Cr',
-    rate: '₹8,600 / sq ft',
-    image: '/design/buyer-1.jpeg'
-  },
-  {
-    id: 'aurelia',
-    propId: 4,
-    name: 'Aurelia Heights',
-    location: 'Puppalaguda',
-    builder: 'Aurelia Developers',
-    possession: 'Possession Mar 2028',
-    bhks: ['3', '4'],
-    acres: '7.2',
-    towers: '4',
-    commuteTime: '14',
-    commuteDest: 'Wipro Circle (Office)',
-    price: '₹1.58 – 2.30 Cr',
-    rate: '₹9,900 / sq ft',
-    image: '/design/buyer-2.jpeg'
-  },
-  {
-    id: 'sattva',
-    propId: 5,
-    name: 'Sattva Greenwood',
-    location: 'Kokapet',
-    builder: 'Sattva Group',
-    possession: 'Ready to move',
-    bhks: ['3', '4'],
-    acres: '11',
-    towers: '5',
-    commuteTime: '25',
-    commuteDest: 'Wipro Circle (Office)',
-    price: '₹1.52 – 2.65 Cr',
-    rate: '₹10,800 / sq ft',
-    image: '/design/buyer-3.jpeg'
-  }
-];
+const INITIAL_SHORTLISTED_PROJECTS: ShortlistedProject[] = [];
 
 export const DashboardPage: React.FC<{ initialTab?: string }> = ({ initialTab = 'projects' }) => {
   const [searchParams] = useSearchParams();
@@ -404,7 +355,7 @@ export const DashboardPage: React.FC<{ initialTab?: string }> = ({ initialTab = 
                     ))}
                   </tr>
                   <tr>
-                    <td className="py-3 px-4 font-semibold text-slate-600">Commute to Wipro Circle</td>
+                    <td className="py-3 px-4 font-semibold text-slate-600">Saved Commutes</td>
                     {projects.map((p) => (
                       <td key={p.id} className="py-3 px-4 font-mono font-medium text-[#1e6b3a]">{p.commuteTime} mins</td>
                     ))}
@@ -441,24 +392,7 @@ export const DashboardPage: React.FC<{ initialTab?: string }> = ({ initialTab = 
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {[
-                { name: 'Wipro Circle (Office)', area: 'Financial District', dist: '6.5 km', time: '14 - 22 mins' },
-                { name: 'DLF Cyber City', area: 'Gachibowli', dist: '8.5 km', time: '20 - 28 mins' },
-                { name: 'Oakridge International', area: 'Khajaguda', dist: '5.2 km', time: '12 - 16 mins' },
-                { name: 'Rajiv Gandhi Intl Airport', area: 'Shamshabad', dist: '32 km', time: '38 - 45 mins' }
-              ].map((c) => (
-                <div key={c.name} className="p-5 bg-white rounded-xl border border-[#dedede] space-y-2">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-bold text-sm text-[#111111]">{c.name}</h3>
-                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#eef7f1] text-[#1e6b3a]">
-                      {c.time}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500">{c.area} · {c.dist}</p>
-                </div>
-              ))}
-            </div>
+            <div className="p-6 bg-white rounded-xl border border-[#dedede] text-xs text-slate-600">No saved commute calculations yet. Visit <Link to="/commute" className="underline font-semibold">My Commute</Link> to add real routes.</div>
           </>
         )}
 

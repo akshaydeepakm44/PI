@@ -52,6 +52,7 @@ export const AppLayout: React.FC = () => {
     if (role === 'admin') {
       return [
         { label: 'Admin Overview', path: '/admin', icon: LayoutDashboard },
+        { label: 'Analysis Review', path: '/admin/analysis-review', icon: Sparkles },
         { label: 'All Listings', path: '/admin/listings', icon: Building2 },
         { label: 'Research Jobs', path: '/admin/jobs', icon: Compass },
         { label: 'Data Sources', path: '/admin/sources', icon: Database },

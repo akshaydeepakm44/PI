@@ -1,4 +1,5 @@
 import os
+import copy
 import json
 import logging
 from typing import Any, Dict, List, Optional
@@ -246,7 +247,7 @@ def build_fallback_intelligence(
         commute_val = next((v for k, v in res_map.items() if k.startswith("annual_commute") and isinstance(v, dict)), None)
         if isinstance(commute_val, dict):
             mins = int(round(commute_val.get("one_way_minutes", 22)))
-            dest_name = commute_val.get("destination_name", "DLF Cyber City")
+            dest_name = commute_val.get("destination_name", "Primary destination")
             dist_km = commute_val.get("distance_km", 8.5)
             annual_hrs = int(round(commute_val.get("annual_hours", 183)))
             weeks = round(commute_val.get("equivalent_40h_work_weeks", 4.6), 1)
@@ -348,19 +349,101 @@ def build_fallback_intelligence(
                 "assumption": None
             })
 
+    module_questions = {
+        "neighbourhood": [
+            "Which nearest schools, hospitals, and metro/bus stops are within 2 km by road (not straight-line distance)?",
+            "Are there any industrial units, highways, or ongoing construction corridors affecting local PM2.5 or noise?",
+            "What municipal water supply and stormwater drainage lines serve this exact survey number?",
+        ],
+        "liveability": [
+            "What are the measured indoor-outdoor noise levels and cross-ventilation orientation for this unit?",
+            "Which parks, walking tracks, and daily-needs stores are reachable within a 10-minute walk?",
+            "How is waste management and rainwater harvesting maintained post-handover?",
+        ],
+        "commute": [
+            "What is the peak-hour (08:30–10:00) driving time from the main project gate to the nearest arterial/ORR junction?",
+            "Are there signalized U-turns or bottlenecks on the approach road during office peak hours?",
+            "Does the project have direct public bus or feeder metro connectivity at the gate?",
+        ],
+        "pricing": [
+            "Can you share the all-inclusive cost sheet with floor-rise, PLC, club, corpus, and GST clearly itemized?",
+            "Is the quoted rate calculated on Carpet Area or Super Built-up Area, and what is the RERA carpet efficiency %?",
+            "Are there any hidden possession-time charges (electricity meter, piped gas, legal/documentation fees)?",
+        ],
+        "master_plan": [
+            "What percentage of the total site area is genuine ground-level open space vs podium/driveway area?",
+            "What is the tower-to-tower setback distance and how many hours of direct winter sun do lower floors get?",
+            "Are all amenities in the master plan part of Phase 1 or deferred to later phases?",
+        ],
+        "sustainability": [
+            "What is the exact installed rooftop solar kWp capacity and STP treatment capacity in KLD?",
+            "How many dedicated EV charging points are installed per basement/stilt level?",
+            "Are rainwater harvesting recharge pits sized for peak monsoon runoff with municipal NOC?",
+        ],
+    }
+    questions = module_questions.get(module, [
+        "Can you provide official RERA filings and signed technical specifications for this section?",
+        "What is the committed timeline and penalty clause if any declared specification changes?",
+        "Are there any recurring monthly maintenance or hidden charges associated with these features?",
+    ])
+
+    findings: List[Dict[str, Any]] = []
+    briefing: Optional[str] = None
+    if module == "neighbourhood":
+        osm_res = next((r.get("value") for r in packet.get("results", []) if r.get("id") == "nearby_osm_pois"), None)
+        terr_res = next((r.get("value") for r in packet.get("results", []) if r.get("id") == "terrain_elevation_analysis"), None)
+        parts = []
+        if isinstance(osm_res, dict) and osm_res.get("total_pois"):
+            cats = osm_res.get("categories") or {}
+            cat_str = ", ".join(f"{k}: {v[0]['name']} ({v[0]['distance_km']} km)" for k, v in cats.items() if v)
+            parts.append(f"OpenStreetMap shows {osm_res['total_pois']} mapped places within 5 km ({cat_str}).")
+            findings.append({
+                "claim": f"{osm_res['total_pois']} mapped neighbourhood places found within 5 km on OpenStreetMap.",
+                "why_it_follows": f"Nearest facilities by category include {cat_str}.",
+                "flip_condition": "If the approach road is congested or pedestrian crossings are missing, travel times increase.",
+                "tags": ["calculated", "openstreetmap"],
+            })
+        if isinstance(terr_res, dict) and terr_res.get("site_elevation_m") is not None:
+            parts.append(f"Site elevation is {terr_res['site_elevation_m']} m ({terr_res.get('relative_elevation_delta_m', 0):+} m vs 1 km ring).")
+            findings.append({
+                "claim": f"Site elevation is {terr_res['site_elevation_m']} m above sea level.",
+                "why_it_follows": f"Relative elevation delta vs 1 km surrounding ring is {terr_res.get('relative_elevation_delta_m', 0)} m.",
+                "flip_condition": "If local stormwater drainage is undersized, monsoon waterlogging can still occur.",
+                "tags": ["calculated", "terrain"],
+            })
+        if parts:
+            briefing = " ".join(parts)
+        elif packet.get("data_gaps"):
+            briefing = "Insufficient location data provided by the builder to run real-time neighbourhood analysis."
+    elif module == "liveability":
+        aq_res = next((r.get("value") for r in packet.get("results", []) if r.get("id") == "air_quality_metrics"), None)
+        if isinstance(aq_res, dict) and aq_res.get("median_pm2_5") is not None:
+            clean_lbl = (aq_res.get("cleanest_3h_window") or {}).get("label", "early morning")
+            worst_lbl = (aq_res.get("worst_3h_window") or {}).get("label", "evening")
+            briefing = (
+                f"7-day modelled median PM2.5 at this location is {aq_res['median_pm2_5']} µg/m³ "
+                f"(P90: {aq_res.get('p90_pm2_5')} µg/m³). Cleanest 3h outdoor window: {clean_lbl}; worst: {worst_lbl}."
+            )
+            findings.append({
+                "claim": f"7-day modelled median PM2.5 is {aq_res['median_pm2_5']} µg/m³ (P90: {aq_res.get('p90_pm2_5')} µg/m³).",
+                "why_it_follows": f"Open-Meteo CAMS atmospheric model shows cleanest outdoor window at {clean_lbl} and highest levels at {worst_lbl}.",
+                "flip_condition": "If nearby construction or traffic peaks, localized PM2.5 can exceed the regional grid average.",
+                "tags": ["calculated", "open-meteo"],
+            })
+        elif packet.get("data_gaps"):
+            briefing = "Insufficient liveability and coordinate data provided by the builder to evaluate air quality or outdoor life."
+
     fallback_payload = {
         "status": "ready",
         "property_id": property_id,
         "module": module,
         "generated_by": "calculation",
         "llm_status": "unavailable",
-        "ai_summary_available": False,
-        "briefing": None,
+        "ai_summary_available": bool(briefing),
+        "briefing": briefing,
         "key_numbers": key_numbers,
-        "questions": [
-            "Nothing here is a finding yet. No explanation or comparison is shown until the agent has written and checked it."
-        ],
-        "findings": [],
+        "questions": questions,
+        "findings": findings,
         "packet": packet
     }
 
@@ -535,14 +618,21 @@ async def generate_feature_intelligence(
     base_url = (settings.AI_BASE_URL or os.getenv("AI_BASE_URL", "")).rstrip("/")
     api_key = settings.AI_API_KEY or os.getenv("AI_API_KEY", "")
     model = settings.AI_MODEL or os.getenv("AI_MODEL", "current-model")
-    timeout = float(settings.AI_TIMEOUT_SECONDS or os.getenv("AI_TIMEOUT_SECONDS", "45.0"))
+    timeout = max(45.0, float(settings.AI_TIMEOUT_SECONDS or os.getenv("AI_TIMEOUT_SECONDS", "45.0")))
 
-    # If no LLM endpoint is configured, fall back to calculation immediately
-    if not base_url:
-        logger.info("AI_BASE_URL not configured. Using deterministic calculation fallback.")
+    # If no LLM endpoint is configured or no calculation results exist at all, fall back immediately
+    if not base_url or not packet.get("results"):
+        logger.info("Using deterministic calculation fallback (no AI_BASE_URL or empty packet results).")
         return build_fallback_intelligence(packet, module, prop_id)
 
-    packet_str = json.dumps(packet, indent=2)
+    # Trim verbose hourly arrays before sending packet to LLM so inference stays fast
+    compact_packet = copy.deepcopy(packet)
+    for r in compact_packet.get("results", []):
+        if isinstance(r.get("value"), dict):
+            r["value"].pop("hourly_24h_medians", None)
+            r["value"].pop("hourly_records", None)
+
+    packet_str = json.dumps(compact_packet, indent=2)
     user_prompt = (
         f"Here is the calculation packet for module '{module}':\n\n"
         f"```json\n{packet_str}\n```\n\n"

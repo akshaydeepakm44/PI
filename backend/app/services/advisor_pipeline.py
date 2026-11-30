@@ -211,7 +211,7 @@ def gather_candidates(
                 family="world",
                 topic="noise and air",
                 claim=f"{ca['facing']} units get {ca['dec_lit_hours']} hours morning sun, while {cb['facing']} units absorb {cb['dec_strong_hours']} hours intense afternoon sun",
-                why=f"Spherical solar geometry demonstrates that while both units share identical base pricing, the western facade absorbs continuous unshaded radiation until sunset.",
+                why=f"Calculated from site latitude ({lat:.2f}) solar geometry for {ca['facing']} vs {cb['facing']} orientation.",
                 effect_size=0.6,
                 confidence=0.9,
                 source="solar-geometry",

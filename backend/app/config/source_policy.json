@@ -1,0 +1,52 @@
+{
+  "tiers": {
+    "official": 5,
+    "news": 4,
+    "builder": 3,
+    "portal": 2,
+    "community": 1,
+    "ignored": 0
+  },
+  "official_domains": [
+    "gov.in",
+    "nic.in",
+    "rera.telangana.gov.in",
+    "maharerait.maharashtra.gov.in",
+    "rera.karnataka.gov.in",
+    "hmrl.co.in",
+    "ghmc.gov.in",
+    "hmwssb.gov.in"
+  ],
+  "news_domains": [
+    "thehindu.com",
+    "indianexpress.com",
+    "timesofindia.indiatimes.com",
+    "hindustantimes.com",
+    "economictimes.indiatimes.com",
+    "livemint.com",
+    "deccanchronicle.com",
+    "moneycontrol.com",
+    "reuters.com"
+  ],
+  "portal_domains": [
+    "99acres.com",
+    "magicbricks.com",
+    "housing.com",
+    "squareyards.com",
+    "commonfloor.com",
+    "nobroker.in"
+  ],
+  "community_domains": [
+    "reddit.com",
+    "quora.com",
+    "indianrealestateforum.com"
+  ],
+  "allow_domains": [],
+  "deny_domains": [
+    "malware.example",
+    "contentfarm.invalid",
+    "clickbait.invalid",
+    "pornhub.com",
+    "xvideos.com"
+  ]
+}

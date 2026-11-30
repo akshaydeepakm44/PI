@@ -1,0 +1,130 @@
+{
+  "empty_db": {
+    "/": {
+      "cards": 0,
+      "found_banned": []
+    },
+    "/directory": {
+      "cards": 0,
+      "found_banned": []
+    },
+    "/dashboard": {
+      "cards": 0,
+      "found_banned": []
+    },
+    "/properties/1": {
+      "cards": 0,
+      "found_banned": []
+    },
+    "/builder": {
+      "cards": 0,
+      "found_banned": []
+    }
+  },
+  "builder_to_listing": {
+    "property_id": 1,
+    "elapsed_sec": 3.74,
+    "visible_on_landing": true,
+    "visible_on_property_page": true,
+    "shows_not_provided": true
+  },
+  "documents": {
+    "text_pdf": {
+      "status": 201,
+      "body": {
+        "id": 1,
+        "property_id": 1,
+        "doc_type": "brochure",
+        "filename": "brochure_text.pdf",
+        "content_hash": "13e55c8c9f42ee6673d0d1a102528fcff8a129d5ea1a83502e04487835af3244",
+        "is_public": false,
+        "extraction_status": "pending"
+      }
+    },
+    "scanned_pdf": {
+      "status": 201,
+      "body": {
+        "id": 2,
+        "property_id": 1,
+        "doc_type": "approval",
+        "filename": "scanned_noc.pdf",
+        "content_hash": "8b597fd2f1a441dd23a9d2a4b144a696e9cb762faa3fcd9660f62b06f25ae82d",
+        "is_public": false,
+        "extraction_status": "pending"
+      }
+    },
+    "mismatch_pdf": {
+      "status": 201,
+      "body": {
+        "id": 3,
+        "property_id": 1,
+        "doc_type": "price_sheet",
+        "filename": "cost_sheet_mismatch.pdf",
+        "content_hash": "2dd5f71ac66e1f72342cf7af6fdde158d2e244aa9922904c54fd5fd226f45e33",
+        "is_public": false,
+        "extraction_status": "pending"
+      }
+    },
+    "private_download_other_user_status": 403,
+    "discrepancies": {
+      "banner": null,
+      "discrepancies": []
+    },
+    "uploaded_docs": [
+      {
+        "id": 3,
+        "doc_type": "price_sheet",
+        "filename": "cost_sheet_mismatch.pdf",
+        "is_public": false,
+        "extraction_status": "processing",
+        "extraction_error": null,
+        "page_count": 1,
+        "facts": []
+      },
+      {
+        "id": 2,
+        "doc_type": "approval",
+        "filename": "scanned_noc.pdf",
+        "is_public": false,
+        "extraction_status": "failed",
+        "extraction_error": "No readable text found in PDF (scanned PDF without OCR text layer)",
+        "page_count": 1,
+        "facts": []
+      },
+      {
+        "id": 1,
+        "doc_type": "brochure",
+        "filename": "brochure_text.pdf",
+        "is_public": false,
+        "extraction_status": "processing",
+        "extraction_error": null,
+        "page_count": 1,
+        "facts": []
+      }
+    ],
+    "followup_citation": {
+      "status": 200,
+      "citations": [
+        {
+          "document_id": 3,
+          "filename": "cost_sheet_mismatch.pdf",
+          "page_number": 1,
+          "snippet": "Emerald Heights Revised Cost Sheet\nTotal Units: 460\nFloors: 32\nBase Rate: Rs 9500 per sq ft\nFloor Rise: Rs 75 per sq ft above 5th floor"
+        }
+      ],
+      "answer_preview": "Based on verifiable project calculations for Emerald Heights Pune, the requested values are derived from developer records. Regarding your inquiry: only verified figures from the calculation packet apply. The intelligence agent does not pro"
+    }
+  },
+  "uniqueness": {
+    "edit_refresh_sec": 270.57,
+    "before_key_numbers": [],
+    "after_key_numbers": null,
+    "before_findings_count": 0,
+    "after_findings_count": 0,
+    "before_ai_available": false,
+    "after_ai_available": null
+  },
+  "errors": [
+    "feature-intelligence freshness error: timed out"
+  ]
+}

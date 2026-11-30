@@ -94,7 +94,7 @@ def compare_properties_evidence(
         priciest = sorted_rates[-1]
         diff_pct = round(((priciest[1] - cheapest[1]) / cheapest[1]) * 100, 1)
         tradeoffs_summary.append(
-            f"Unit Rate Spread: {cheapest[0]} offers the lowest asking quote at ₹{cheapest[1]:,.0f}/sq ft, while {priciest[0]} is quoted {diff_pct}% higher at ₹{priciest[1]:,.0f}/sq ft."
+            f"rate_per_sqft: min={cheapest[0]} ({cheapest[1]:,.0f}), max={priciest[0]} ({priciest[1]:,.0f}, +{diff_pct}%)"
         )
 
     # 2. Road Commute comparison to common destination
@@ -106,7 +106,7 @@ def compare_properties_evidence(
         longest = sorted_commute[-1]
         if quickest[1] is not None and longest[1] is not None:
             tradeoffs_summary.append(
-                f"Commute to {dest}: {quickest[0]} is {quickest[1]} km (~{quickest[2]} mins drive), whereas {longest[0]} requires {longest[1]} km (~{longest[2]} mins drive) based on OSRM road graph calculations."
+                f"commute_{dest}: shortest={quickest[0]} ({quickest[1]} km, {quickest[2]} mins), longest={longest[0]} ({longest[1]} km, {longest[2]} mins)"
             )
 
     # 3. Air Quality comparison
@@ -116,14 +116,14 @@ def compare_properties_evidence(
         cleanest = sorted_aqi[0]
         heaviest = sorted_aqi[-1]
         tradeoffs_summary.append(
-            f"Atmospheric Quality: {cleanest[0]} records Copernicus CAMS AQI {cleanest[1]} ({cleanest[2]}), compared to {heaviest[0]} with AQI {heaviest[1]} ({heaviest[2]})."
+            f"us_aqi: lowest={cleanest[0]} ({cleanest[1]}), highest={heaviest[0]} ({heaviest[1]})"
         )
 
     # 4. Evidence Quality & Research Freshness Comparison
     stale_or_partial = [p["name"] for p in properties_data if p["research_status"] != "completed"]
     if stale_or_partial:
         tradeoffs_summary.append(
-            f"Evidence Quality Caveat: Research for {', '.join(stale_or_partial)} is currently {properties_data[0]['research_status']}; uncorroborated items must be re-verified."
+            f"research_status_incomplete: {', '.join(stale_or_partial)}"
         )
 
     # 5. Buyer-Personalized Priority Trade-offs (if preferences supplied)

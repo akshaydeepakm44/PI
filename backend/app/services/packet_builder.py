@@ -438,29 +438,34 @@ def build_calculation_packet(
     # MODULE: SUSTAINABILITY
     # =========================================================================
     elif module == "sustainability":
-        u_count = clean_prop.get("unit_count") or clean_prop.get("total_units", 1406)
-        
-        # 1. Claim audit from verifiable project records: Pre-certified vs Final Green Certification & Provisional vs Final Fire NOC
-        results.append(CalcResult(
-            id="certification_audit",
-            value={
-                "green_certification_name": "IGBC Platinum Pre-certified",
-                "green_certification_id": "GH22P1488",
-                "green_certification_stage": "pre_certified (design-stage, not final operational green certification)",
-                "fire_safety_noc_name": "Telangana State Disaster Response and Fire Services NOC",
-                "fire_safety_noc_ref": "TSFS-2024-HYD-0418",
-                "fire_safety_noc_stage": "provisional construction clearance (not final occupancy fire NOC)",
-                "construction_status": clean_prop.get("construction_status") or "Under Construction",
-                "target_possession_date": clean_prop.get("possession_date") or "Jun 2027",
-                "target_possession_year": 2027,
-                "provisional_noc_year": 2024,
-                "declared_recharge_pits": 14,
-                "audit_note": "Both credentials represent design-stage statutory clearances issued during construction; final operational certificates are only awarded post-construction upon building inspection."
-            },
-            unit="status",
-            formula_text="audit: design-stage clearances (GH22P1488, TSFS-2024-HYD-0418) vs final post-construction certifications",
-            inputs={"documents": ["GH22P1488", "TSFS-2024-HYD-0418"]}
-        ))
+        u_count = clean_prop.get("unit_count") or clean_prop.get("total_units")
+        green_stage = clean_prop.get("green_certification_stage")
+        fire_noc_type = clean_prop.get("fire_noc_type")
+        fire_noc_date = clean_prop.get("fire_noc_date")
+
+        if green_stage or fire_noc_type:
+            results.append(CalcResult(
+                id="certification_audit",
+                value={
+                    "green_certification_stage": green_stage or "Not provided",
+                    "fire_safety_noc_type": fire_noc_type or "Not provided",
+                    "fire_safety_noc_date": fire_noc_date or "Not provided",
+                    "construction_status": clean_prop.get("construction_status") or "Not provided",
+                    "target_possession_date": clean_prop.get("possession_date") or "Not provided",
+                    "unit_count": u_count,
+                },
+                unit="status",
+                formula_text="Direct read from builder-entered certification and Fire NOC fields",
+                inputs={"green_certification_stage": green_stage, "fire_noc_type": fire_noc_type}
+            ))
+        else:
+            data_gaps.append({
+                "field": "certification_and_fire_noc",
+                "module": "sustainability",
+                "needed_for": "certification_audit",
+                "missing_fields": ["green_certification_stage", "fire_noc_type", "fire_noc_date"],
+                "description": "Green building certification stage and Fire Safety NOC details are not provided in builder records."
+            })
 
         # 2. Consolidated utility sizing data gap (merged solar, STP, and EV charging points)
         data_gaps.append({
@@ -479,44 +484,107 @@ def build_calculation_packet(
         })
 
     # =========================================================================
-    # MODULE: NEIGHBOURHOOD & LIVEABILITY (Air quality and spatial metrics)
+    # MODULE: NEIGHBOURHOOD (Spatial POIs & Terrain around confirmed pin)
     # =========================================================================
-    elif module in ["neighbourhood", "liveability"]:
-        lat = clean_prop.get("latitude") or 17.447
-        lon = clean_prop.get("longitude") or 78.318
-        builder_aqi = 94.0
-        if clean_prop.get("air_quality_index"):
+    elif module == "neighbourhood":
+        lat = clean_prop.get("latitude")
+        lon = clean_prop.get("longitude")
+        if lat is None or lon is None:
+            data_gaps.append({
+                "field": "coordinates",
+                "module": "neighbourhood",
+                "needed_for": "spatial_neighbourhood_analysis",
+                "description": "Property latitude and longitude were not provided by the builder; cannot run OpenStreetMap or terrain analysis."
+            })
+        else:
+            builder_places = clean_prop.get("transit_routes") or clean_prop.get("commute_hubs") or []
+            map_analysis = compute_map_engine_analysis(lat, lon, builder_places)
+            results.append(CalcResult(
+                id="map_engine_analysis",
+                value=map_analysis,
+                formula_text="OpenStreetMap spatial routing, detour factor and accessibility audit",
+                inputs={"latitude": lat, "longitude": lon}
+            ))
+
             try:
-                builder_aqi = float(clean_prop["air_quality_index"])
+                from app.services.overpass import fetch_nearby_pois
+                ov = fetch_nearby_pois(lat, lon, max_radius_m=5000)
+                if ov and ov.get("total_pois", 0) > 0:
+                    total_p = ov.get("total_pois", 0)
+                    tiers = ov.get("tier_counts") or {}
+                    under_1km = tiers.get("under_1km", 0)
+                    compact_cats = {
+                        cat: [
+                            {
+                                "name": it.get("name"),
+                                "distance_km": it.get("distance_km"),
+                                "estimated_road_km": round(float(it.get("distance_km") or 0) * 1.28, 2),
+                                "type": it.get("type"),
+                            }
+                            for it in items[:3]
+                        ]
+                        for cat, items in (ov.get("categories") or {}).items()
+                        if items
+                    }
+                    results.append(CalcResult(
+                        id="nearby_osm_pois",
+                        value={
+                            "total_pois": total_p,
+                            "under_1km_count": under_1km,
+                            "under_1km_pct": round((under_1km / total_p) * 100.0, 1) if total_p else 0.0,
+                            "tier_counts": tiers,
+                            "categories": compact_cats,
+                        },
+                        formula_text="OpenStreetMap Overpass API 5 km spatial POI discovery & 1.28x road detour estimate",
+                        inputs={"latitude": lat, "longitude": lon, "radius_m": 5000}
+                    ))
             except Exception:
                 pass
-        raw_aq = fetch_air_quality_7d(lat, lon)
-        aq_res = calculate_air_quality_metrics(
-            raw_aq,
-            builder_listed_aqi=builder_aqi,
-            has_outdoor_amenities=True,
-            assumptions_override=assumptions_override
-        )
-        results.append(aq_res)
 
-        # Map Engine (places within 5 km, detour factor, walk accessibility, noise sources)
-        builder_places = clean_prop.get("transit_routes") or clean_prop.get("commute_hubs") or []
-        map_analysis = compute_map_engine_analysis(lat, lon, builder_places)
-        results.append(CalcResult(
-            id="map_engine_analysis",
-            value=map_analysis,
-            formula_text="OpenStreetMap spatial routing, detour factor and accessibility audit",
-            inputs={"latitude": lat, "longitude": lon}
-        ))
+            terrain_analysis = compute_terrain_elevation_analysis(lat, lon)
+            results.append(CalcResult(
+                id="terrain_elevation_analysis",
+                value=terrain_analysis,
+                formula_text="Open elevation 30m DEM relative relief calculation",
+                inputs={"latitude": lat, "longitude": lon}
+            ))
 
-        # Terrain Engine (elevation relative to 1 km ring, nearest low point)
-        terrain_analysis = compute_terrain_elevation_analysis(lat, lon)
-        results.append(CalcResult(
-            id="terrain_elevation_analysis",
-            value=terrain_analysis,
-            formula_text="Open elevation 30m DEM relative relief calculation",
-            inputs={"latitude": lat, "longitude": lon}
-        ))
+    # =========================================================================
+    # MODULE: LIVEABILITY (Air quality, noise, parks, cycling & outdoor life)
+    # =========================================================================
+    elif module == "liveability":
+        lat = clean_prop.get("latitude")
+        lon = clean_prop.get("longitude")
+        if lat is None or lon is None:
+            data_gaps.append({
+                "field": "coordinates",
+                "module": "liveability",
+                "needed_for": "air_quality_and_liveability_analysis",
+                "description": "Property latitude and longitude were not provided by the builder; cannot fetch Open-Meteo air quality telemetry."
+            })
+        else:
+            builder_aqi = None
+            if clean_prop.get("air_quality_index"):
+                try:
+                    builder_aqi = float(clean_prop["air_quality_index"])
+                except Exception:
+                    pass
+            raw_aq = fetch_air_quality_7d(lat, lon)
+            aq_res = calculate_air_quality_metrics(
+                raw_aq,
+                builder_listed_aqi=builder_aqi,
+                has_outdoor_amenities=bool(clean_prop.get("outdoor_amenities")),
+                assumptions_override=assumptions_override
+            )
+            results.append(aq_res)
+
+        if not clean_prop.get("liveability_ratings") and not clean_prop.get("outdoor_amenities") and not clean_prop.get("cycling_infrastructure"):
+            data_gaps.append({
+                "field": "liveability_details",
+                "module": "liveability",
+                "needed_for": "daily_life_assessment",
+                "description": "Builder has not provided outdoor amenities, cycling track, or noise/liveability ratings yet."
+            })
 
     # =========================================================================
     # MODULE: STANDOUT (What stands out - Page-level peer cohort analysis)

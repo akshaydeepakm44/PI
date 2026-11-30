@@ -22,7 +22,6 @@ import { MyCommutePage } from './pages/buyer/MyCommutePage';
 import { BuyerEnquiriesPage } from './pages/buyer/BuyerEnquiriesPage';
 import { InteractiveMapPage } from './pages/buyer/InteractiveMapPage';
 import { AIAssistantPage } from './pages/buyer/AIAssistantPage';
-import { GlobalAIAssistantWidget } from './components/assistant/GlobalAIAssistantWidget';
 import { PropertyAnalysisPage } from './pages/buyer/PropertyAnalysisPage';
 
 // Seller Pages
@@ -41,6 +40,7 @@ import { ResearchJobsPage } from './pages/admin/ResearchJobsPage';
 import { DataSourcesPage } from './pages/admin/DataSourcesPage';
 import { DataQualityIssuesPage } from './pages/admin/DataQualityIssuesPage';
 import { AuditLogPage } from './pages/admin/AuditLogPage';
+import { AdminAnalysisReviewPage } from './pages/admin/AdminAnalysisReviewPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -236,6 +236,14 @@ export const App: React.FC = () => {
                 }
               />
               <Route
+                path="/admin/analysis-review"
+                element={
+                  <RoleGuard allowedRoles={['admin']}>
+                    <AdminAnalysisReviewPage />
+                  </RoleGuard>
+                }
+              />
+              <Route
                 path="/admin/listings"
                 element={
                   <RoleGuard allowedRoles={['admin']}>
@@ -280,7 +288,6 @@ export const App: React.FC = () => {
             {/* Fallback */}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-          <GlobalAIAssistantWidget />
         </BrowserRouter>
       </AuthProvider>
     </QueryClientProvider>

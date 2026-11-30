@@ -1,19 +1,90 @@
+import os
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 from app.main import app
-from app.database import SessionLocal, get_db
+from app.database import Base, get_db
 from app.routers.feature_intelligence import db_feature_cache
-from app.seed import seed_database
+from app.auth import hash_password
 from app import models
+
+_TEST_DB_PATH = os.path.join(os.path.dirname(__file__), "test_feature_router.db")
+_TEST_ENGINE = create_engine(f"sqlite:///{_TEST_DB_PATH}", connect_args={"check_same_thread": False})
+_TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=_TEST_ENGINE)
+SessionLocal = _TestingSessionLocal
+
+
+def _override_get_db():
+    db = _TestingSessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+@pytest.fixture(scope="module", autouse=True)
+def setup_feature_router_db():
+    if os.path.exists(_TEST_DB_PATH):
+        os.remove(_TEST_DB_PATH)
+    Base.metadata.create_all(bind=_TEST_ENGINE)
+    db = _TestingSessionLocal()
+    seller = models.User(
+        email="fr-seller@test.local",
+        hashed_password=hash_password("pass123"),
+        full_name="Feature Router Test Builder",
+        role="seller",
+        is_test=True,
+    )
+    db.add(seller)
+    db.flush()
+    prop = models.Property(
+        id=1,
+        seller_id=seller.id,
+        name="Test Feature Router Property",
+        property_type="apartment",
+        state="Telangana",
+        district="Rangareddy",
+        city="Hyderabad",
+        locality="Gopanapally",
+        address="Plot 1, Gopanapally",
+        latitude=17.435,
+        longitude=78.318,
+        area=1880.0,
+        area_unit="sq ft",
+        asking_price="1.5 Cr",
+        total_price=15000000.0,
+        description="Self-contained test property fixture",
+        seller_name="Feature Router Test Builder",
+        seller_contact="hidden",
+        floors=24,
+        towers=6,
+        unit_count=1406,
+        status="published",
+        is_test=True,
+        modules_data={
+            "configurations": [
+                {"name": "3 BHK", "sbu_sqft": 1880, "carpet_sqft": 1220, "balcony_sqft": 104, "common_area_sqft": 299, "price": 15000000, "price_per_sqft": 7979}
+            ],
+            "offers": [{"title": "Early Bird", "headline_discount_pct": 5.0}],
+            "pricing_breakdown": {"base_rate": 7979, "floor_rise": 25.0, "floor_rise_text": "Rs 50/sq ft from 5th floor"},
+        },
+    )
+    db.add(prop)
+    db.commit()
+    db.close()
+    yield
+    _TEST_ENGINE.dispose()
+    if os.path.exists(_TEST_DB_PATH):
+        os.remove(_TEST_DB_PATH)
+
 
 @pytest.fixture(autouse=True)
 def clear_feature_cache():
-    old_override = app.dependency_overrides.pop(get_db, None)
-    db = SessionLocal()
+    old_override = app.dependency_overrides.get(get_db)
+    app.dependency_overrides[get_db] = _override_get_db
+    db = _TestingSessionLocal()
     try:
-        p = db.query(models.Property).filter(models.Property.id == 1).first()
-        if not p:
-            seed_database(db)
         db_feature_cache.clear(db)
         yield
         db_feature_cache.clear(db)
@@ -21,6 +92,8 @@ def clear_feature_cache():
         db.close()
         if old_override is not None:
             app.dependency_overrides[get_db] = old_override
+        else:
+            app.dependency_overrides.pop(get_db, None)
 
 @pytest.fixture
 def client():

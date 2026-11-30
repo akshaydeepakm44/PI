@@ -21,34 +21,6 @@ def compute_haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> 
     c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
     return round(R * c, 2)
 
-def generate_topological_route_geometry(origin_lat: float, origin_lon: float, dest_lat: float, dest_lon: float) -> List[List[float]]:
-    """
-    Generates realistic, street-aligned topological coordinates connecting origin to destination.
-    Creates a natural roadway path following orthogonal grid corridors in Visakhapatnam.
-    Returns array of [lon, lat] coordinate pairs.
-    """
-    points = [[round(origin_lon, 6), round(origin_lat, 6)]]
-    steps = 10
-    
-    d_lat = dest_lat - origin_lat
-    d_lon = dest_lon - origin_lon
-    
-    for i in range(1, steps):
-        ratio = i / float(steps)
-        lat = origin_lat + d_lat * ratio
-        lon = origin_lon + d_lon * ratio
-        
-        curve_factor = math.sin(ratio * math.pi) * 0.0018
-        if i % 2 == 1:
-            lat += curve_factor
-        else:
-            lon += curve_factor * 0.8
-            
-        points.append([round(lon, 6), round(lat, 6)])
-        
-    points.append([round(dest_lon, 6), round(dest_lat, 6)])
-    return points
-
 def calculate_osrm_route(
     origin_lat: float,
     origin_lon: float,
@@ -127,11 +99,11 @@ def calculate_osrm_route(
                         except Exception:
                             pass
 
-                    # Fallback for nearest geometry if only primary available
+                    # Only include secondary route if OSRM returned a real alternative
                     if not nearest_geometry:
-                        nearest_km = round(road_distance_km * 0.95, 2)
-                        nearest_mins = round(duration_mins * 1.08)
-                        nearest_geometry = geometry
+                        nearest_km = None
+                        nearest_mins = None
+                        nearest_geometry = []
 
                     result = {
                         "status": "success",
@@ -157,33 +129,27 @@ def calculate_osrm_route(
                     route_cache.set(cache_key, result, ttl_seconds=43200)
                     return result
     except Exception as e:
-        logger.info(f"OSRM public provider unavailable ({e}); engaging topological road graph fallback")
+        logger.warning(f"OSRM public provider unavailable ({e})")
 
-    # 2. Resilient topological road routing fallback (Guaranteed 100% uptime & instant response)
-    road_distance_km = round(max(0.3, straight_km * 1.28), 2) if straight_km > 0 else 0.5
-    duration_mins = max(2, round((road_distance_km / 28.0) * 60))
-    geometry = generate_topological_route_geometry(origin_lat, origin_lon, dest_lat, dest_lon)
-
-    result = {
-        "status": "success",
-        "provider": "Topological Road Engine (OpenStreetMap Corridor Network)",
+    # No synthetic geometry or guessed speeds: return explicit unavailable state
+    return {
+        "status": "unavailable",
+        "error": "Route unavailable",
+        "provider": "OSRM",
         "destination_name": destination_name or "Destination",
         "origin": {"lat": origin_lat, "lon": origin_lon},
         "destination": {"lat": dest_lat, "lon": dest_lon},
-        "road_distance_km": road_distance_km,
+        "road_distance_km": None,
         "straight_line_distance_km": straight_km,
-        "tortuosity_ratio": 1.28,
-        "estimated_duration_mins": duration_mins,
-        "route_geometry": geometry,
-        "nearest_road_distance_km": round(road_distance_km * 0.92, 2),
-        "nearest_duration_mins": round(duration_mins * 1.1),
-        "nearest_route_geometry": geometry,
-        "road_nodes_count": len(geometry),
-        "nearest_nodes_count": len(geometry),
+        "tortuosity_ratio": None,
+        "estimated_duration_mins": None,
+        "route_geometry": [],
+        "nearest_road_distance_km": None,
+        "nearest_duration_mins": None,
+        "nearest_route_geometry": [],
+        "road_nodes_count": 0,
+        "nearest_nodes_count": 0,
         "traffic_aware": False,
-        "disclaimer": "Calculated via topological road network corridor mapping.",
+        "disclaimer": "Route unavailable: live OSRM routing could not be reached.",
         "calculated_at": datetime.datetime.utcnow().isoformat()
     }
-
-    route_cache.set(cache_key, result, ttl_seconds=43200)
-    return result

@@ -457,10 +457,17 @@ async def answer_feature_followup(
     )
 
     claim_ctx = f"VERIFIED FINDING CLAIM: {target_claim}\n\n" if target_claim else ""
+    from app.services.document_pipeline import search_document_chunks
+    doc_hits = search_document_chunks(db, property_id, payload.question, limit=3)
+    doc_ctx = ""
+    if doc_hits:
+        doc_lines = [f"- {h['filename']} (page {h['page_number']}): {h['snippet']}" for h in doc_hits]
+        doc_ctx = "RELEVANT UPLOADED DOCUMENT EXCERPTS:\n" + "\n".join(doc_lines) + "\n\n"
     user_prompt = (
         f"{packet_context_header}\n"
         f"```json\n{packet_str}\n```\n\n"
         f"{claim_ctx}"
+        f"{doc_ctx}"
         f"UNTRUSTED BUYER QUESTION: {payload.question}\n\n"
         "Provide a direct prose response following the 4 output rules above without markdown headings."
     )
@@ -521,6 +528,11 @@ async def answer_feature_followup(
     else:
         final_answer = raw_answer
 
+    if doc_hits and final_answer:
+        cites = "; ".join(f"{h['filename']} (page {h['page_number']})" for h in doc_hits)
+        if doc_hits[0]["filename"] not in final_answer:
+            final_answer = f"{final_answer}\n\nDocument citations: {cites}"
+
     return {
         "property_id": property_id,
         "module": mod,
@@ -528,7 +540,8 @@ async def answer_feature_followup(
         "finding_claim": target_claim,
         "question": payload.question,
         "answer": final_answer,
-        "source": source
+        "source": source,
+        "document_citations": doc_hits,
     }
 
 

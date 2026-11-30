@@ -15,34 +15,8 @@ CATEGORIES = [
 ]
 
 # Baseline OSM mapped POIs for Hyderabad Financial District / Gachibowli hub
-LOCAL_OSM_POIS = [
-    {"name": "Local Bus Stop", "category": "bus_stop", "lat": 17.4532, "lon": 78.3662, "straight_dist_m": 240, "road_dist_m": 280, "walk_mins": 3.7, "drive_mins": 1.2, "bearing_deg": 35.0, "direction": "NE"},
-    {"name": "MedPlus Pharmacy", "category": "pharmacy", "lat": 17.4545, "lon": 78.3670, "straight_dist_m": 310, "road_dist_m": 380, "walk_mins": 5.1, "drive_mins": 1.8, "bearing_deg": 28.0, "direction": "N"},
-    {"name": "Ratnadeep Supermarket", "category": "supermarket", "lat": 17.4510, "lon": 78.3690, "straight_dist_m": 390, "road_dist_m": 450, "walk_mins": 6.0, "drive_mins": 2.1, "bearing_deg": 110.0, "direction": "ESE"},
-    {"name": "Primary Health Clinic", "category": "hospital", "lat": 17.4480, "lon": 78.3620, "straight_dist_m": 720, "road_dist_m": 920, "walk_mins": 12.3, "drive_mins": 3.5, "bearing_deg": 215.0, "direction": "SW"},
-    {"name": "Financial District Community Park", "category": "park", "lat": 17.4430, "lon": 78.3600, "straight_dist_m": 1150, "road_dist_m": 1420, "walk_mins": 18.9, "drive_mins": 4.5, "bearing_deg": 200.0, "direction": "SSW"},
-    {"name": "Wipro Circle Junction", "category": "transit_hub", "lat": 17.4410, "lon": 78.3510, "straight_dist_m": 1200, "road_dist_m": 1600, "walk_mins": 21.3, "drive_mins": 5.0, "bearing_deg": 240.0, "direction": "WSW"},
-    {"name": "Continental Hospital", "category": "hospital", "lat": 17.4380, "lon": 78.3490, "straight_dist_m": 1950, "road_dist_m": 2400, "walk_mins": 32.0, "drive_mins": 7.0, "bearing_deg": 230.0, "direction": "SW"},
-    {"name": "Oakridge International School", "category": "school", "lat": 17.4190, "lon": 78.3580, "straight_dist_m": 3500, "road_dist_m": 4600, "walk_mins": 61.3, "drive_mins": 12.0, "bearing_deg": 190.0, "direction": "S"},
-    {"name": "DLF Cyber City", "category": "office_hub", "lat": 17.4580, "lon": 78.3780, "straight_dist_m": 4500, "road_dist_m": 5800, "walk_mins": 77.3, "drive_mins": 14.0, "bearing_deg": 65.0, "direction": "ENE"},
-    {"name": "Inorbit Mall", "category": "mall", "lat": 17.4340, "lon": 78.3880, "straight_dist_m": 6000, "road_dist_m": 8100, "walk_mins": 108.0, "drive_mins": 21.0, "bearing_deg": 125.0, "direction": "SE"},
-    {"name": "Raidurg Metro Station", "category": "metro_station", "lat": 17.4400, "lon": 78.3800, "straight_dist_m": 5200, "road_dist_m": 6800, "walk_mins": 90.0, "drive_mins": 18.0, "bearing_deg": 115.0, "direction": "ESE"},
-]
-
-# Noise sources within 300m
-NEARBY_NOISE_SOURCES = [
-    {
-        "type": "major_road",
-        "name": "ORR Feeder Boulevard (6 lanes)",
-        "distance_m": 140,
-        "bearing_deg": 15.0,
-        "direction": "NNE",
-        "source": "openstreetmap",
-        "traffic_tier": "high",
-        "railway_within_300m": False,
-        "industrial_within_300m": False
-    }
-]
+LOCAL_OSM_POIS = []
+NEARBY_NOISE_SOURCES = []
 
 def haversine_distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     R = 6371000.0

@@ -121,18 +121,30 @@ def calculate_property_standout_metrics(
     if site_area_sqm and site_area_sqm > 0:
         metrics["parking_share_single_level_pct"] = round((parking_sqm / site_area_sqm) * 100.0, 1)
     else:
-        metrics["parking_share_single_level_pct"] = 63.2
+        metrics["parking_share_single_level_pct"] = None
+        data_gaps.append("site area needed for parking share")
 
-    # 8. Annual commute hours to primary destination (DLF Cyber City: 22 mins, 250 days, 2 trips)
-    # 22 * 2 * 250 / 60 = 183.3 hours
-    metrics["annual_commute_hours_dlf"] = 183.3
+    # 8. Annual commute hours to primary destination from real commute routes
+    commute_routes = md.get("commute_routes") or property_data.get("commute_routes") or []
+    if isinstance(commute_routes, list) and commute_routes and isinstance(commute_routes[0], dict):
+        mins = commute_routes[0].get("estimated_duration_mins") or commute_routes[0].get("duration_mins")
+        metrics["annual_commute_hours_primary"] = round((float(mins) * 2 * 250) / 60.0, 1) if mins else None
+    else:
+        metrics["annual_commute_hours_primary"] = None
+        data_gaps.append("commute routes needed")
 
     # 9. Categories reachable within 10-minute walk (800m)
-    metrics["categories_within_10m_walk"] = 3
+    places = md.get("places") or property_data.get("places") or []
+    if isinstance(places, list) and places:
+        walk_cats = {p.get("category") for p in places if isinstance(p, dict) and (p.get("road_km") or p.get("distance_km") or 99) <= 0.8}
+        metrics["categories_within_10m_walk"] = len(walk_cats)
+    else:
+        metrics["categories_within_10m_walk"] = None
 
-    # 10. Median AQI and worst 10% hours
-    metrics["median_pm2_5_7d"] = 42.1
-    metrics["worst_10_pct_hours_pm2_5"] = 78.4
+    # 10. Median AQI and worst 10% hours from live environmental telemetry
+    env_data = md.get("air_quality") or property_data.get("air_quality") or {}
+    metrics["median_pm2_5_7d"] = env_data.get("pm2_5")
+    metrics["worst_10_pct_hours_pm2_5"] = env_data.get("worst_10_pct_pm2_5")
 
     # 11. Winter-noon share of central green in shade (only if geometry exists)
     tower_footprints = md.get("tower_footprints")

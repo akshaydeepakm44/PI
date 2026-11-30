@@ -384,22 +384,55 @@ def test_true_cheque_missing_values_null_and_included_items():
     assert res.value["included_items"] == ["headline", "floor_rise", "facing_premium (scenario)", "view_premium (scenario)", "corpus_fund"]
 
 
+def _make_property_1_fixture_dict():
+    return {
+        "id": 1,
+        "name": "Test Regression Property",
+        "property_type": "apartment",
+        "city": "Hyderabad",
+        "locality": "Gopanapally",
+        "latitude": 17.435,
+        "longitude": 78.318,
+        "area": 1880.0,
+        "area_unit": "sq ft",
+        "asking_price": "1.5 Cr",
+        "total_price": 15000000.0,
+        "additional_charges": "Floor rise: ₹50/sqft per floor",
+        "floors": 24,
+        "towers": 6,
+        "unit_count": 1406,
+        "possession_date": "Dec 2027",
+        "construction_status": "Under Construction",
+        "amenities": [
+            "Clubhouse", "Gymnasium", "Indoor games", "Banquet hall", "Co-working", "Mini theatre", "Library",
+            "Swimming pool", "Jogging track", "Children's play area", "Tennis court", "Basketball court",
+            "Amphitheatre", "Pet park", "Landscaped garden", "Skating rink",
+        ],
+        "modules_data": {
+            "master_plan": {"site_area_acres": 16.5, "open_space_pct": 80, "basement_footprint_sqm": 42200.0},
+            "clubhouse_sqft": 40000.0,
+            "towers": [
+                {"name": "A", "floors": 24, "units_count": 240, "passenger_lifts": 3},
+                {"name": "B", "floors": 24, "units_count": 240, "passenger_lifts": 3},
+                {"name": "C", "floors": 24, "units_count": 236, "passenger_lifts": 3},
+                {"name": "D", "floors": 24, "units_count": 230, "passenger_lifts": 3},
+                {"name": "E", "floors": 24, "units_count": 230, "passenger_lifts": 3},
+                {"name": "F", "floors": 24, "units_count": 230, "passenger_lifts": 3},
+            ],
+            "configurations": [
+                {"name": "3 BHK", "saleable_sqft": 1880, "carpet_sqft": 1220, "balcony_sqft": 104, "common_area_sqft": 299, "base_price": 15000000}
+            ],
+            "pricing_breakdown": {"floor_rise": 25.0},
+        },
+    }
+
+
 def test_property_1_regression_packets():
-    """Item 1 & 4: Packet-level regression tests on Property 1 data."""
-    from app.seed import seed_database
-    from app.database import SessionLocal
-    from app.models import Property
-    from app.routers.feature_intelligence import property_model_to_dict
+    """Item 1 & 4: Packet-level regression tests on self-contained Property 1 fixture."""
     from app.services.packet_builder import build_calculation_packet
 
-    db = SessionLocal()
-    try:
-        prop = db.query(Property).filter(Property.id == 1).first()
-        if not prop:
-            seed_database(db)
-            prop = db.query(Property).filter(Property.id == 1).first()
-
-        prop_dict = property_model_to_dict(prop)
+    prop_dict = _make_property_1_fixture_dict()
+    if True:
 
         # 1. Master Plan: Basement share must be 63.2% +/- 0.5
         mp_packet = build_calculation_packet(prop_dict, module="master_plan")
@@ -439,8 +472,6 @@ def test_property_1_regression_packets():
         assert rwh_res is None
         rwh_gap = next((g for g in sust_packet["data_gaps"] if "rainwater" in g.get("field", "")), None)
         assert rwh_gap is not None
-    finally:
-        db.close()
 
 
 def test_pricing_floor_rise_conflict_scenario_separation():
@@ -524,17 +555,9 @@ def test_master_plan_zero_bug_regression():
     Verify that on Property 1, density_per_floor never emits 0.0 units per floor,
     and returns positive genuine metrics (approx 9.75 units/floor, 78 homes/lift).
     """
-    from app.database import SessionLocal
-    from app.models import Property
-    from app.routers.feature_intelligence import property_model_to_dict
     from app.services.packet_builder import build_calculation_packet
 
-    db = SessionLocal()
-    prop = db.query(Property).filter(Property.id == 1).first()
-    db.close()
-
-    assert prop is not None, "Property 1 must exist in database"
-    prop_dict = property_model_to_dict(prop)
+    prop_dict = _make_property_1_fixture_dict()
     packet = build_calculation_packet(prop_dict, "master_plan")
 
     density_res = next((r for r in packet["results"] if r.get("id") == "density_per_floor"), None)

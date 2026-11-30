@@ -10,6 +10,8 @@ import {
   computedValues, pricePerSqft,
   type PropertyAnalysisFixture, type Tier, type ClaimStatus, type AnnouncementStatus
 } from '../../demo/propertyAnalysis/fixtures';
+import { AdminFeedback } from '../../components/admin/AdminFeedback';
+import { LivePropertyAnalysis } from '../../components/intelligence/LivePropertyAnalysis';
 
 // ── Feature flag ──────────────────────────────────────────────
 const IS_DEMO = import.meta.env.VITE_PROPERTY_ANALYSIS_DEMO === 'true';
@@ -689,15 +691,38 @@ function AnalysisReport({ fixture, selectedBy }: { fixture: PropertyAnalysisFixt
 
       {/* Report sections */}
 
-      <CrossPortalSection fixture={fixture} />
-      <BuilderSection fixture={fixture} />
-      <RegistrationSection fixture={fixture} />
-      <AnnouncementsSection fixture={fixture} />
-      <VoicesSection fixture={fixture} />
-      <ListingHistorySection fixture={fixture} />
-      <SettleFirstSection fixture={fixture} />
-      <ChecksSection fixture={fixture} />
-      <SourcesSection fixture={fixture} />
+      {[
+        { id: 'cross-portal', node: <CrossPortalSection fixture={fixture} /> },
+        { id: 'builder', node: <BuilderSection fixture={fixture} /> },
+        { id: 'registration', node: <RegistrationSection fixture={fixture} /> },
+        { id: 'announcements', node: <AnnouncementsSection fixture={fixture} /> },
+        { id: 'voices', node: <VoicesSection fixture={fixture} /> },
+        { id: 'listing-history', node: <ListingHistorySection fixture={fixture} /> },
+        { id: 'settle-first', node: <SettleFirstSection fixture={fixture} /> },
+        { id: 'checks', node: <ChecksSection fixture={fixture} /> },
+        { id: 'sources', node: <SourcesSection fixture={fixture} /> },
+      ].map((sec) => (
+        <div key={sec.id}>
+          {sec.node}
+          <AdminFeedback
+            target={{
+              target_type: 'property_analysis_demo',
+              target_key: `demo:${fixture.id}:${sec.id}`,
+              demo_sample: fixture.id,
+              module: 'property_analysis_demo',
+              section: sec.id,
+              analytical_move: sec.id,
+              prompt_version: 'demo-fixture',
+              generated_by: 'demo',
+              content_snapshot: {
+                sample_id: fixture.id,
+                section: sec.id,
+                property_name: property.name,
+              },
+            }}
+          />
+        </div>
+      ))}
 
       {/* Report footer */}
       <div className="p-3 bg-amber-50 border border-amber-300 rounded-lg text-xs text-amber-900 flex items-start gap-2">
@@ -723,14 +748,9 @@ export const PropertyAnalysisPage: React.FC = () => {
     };
   }, []);
 
-  // If not in demo mode, show unavailable message
+  // If not in demo mode, render live property analysis (which checks /api/v1/property-analysis/config)
   if (!IS_DEMO) {
-    return (
-      <div className="max-w-2xl mx-auto py-16 px-4 text-center">
-        <h1 className="text-2xl font-bold text-slate-900 mb-3">Property analysis</h1>
-        <p className="text-slate-600">Property analysis is not available yet.</p>
-      </div>
-    );
+    return <LivePropertyAnalysis />;
   }
 
   const [tab, setTab] = useState<'link' | 'picture'>('link');

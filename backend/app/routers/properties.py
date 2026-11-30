@@ -71,7 +71,8 @@ def list_published_properties(
     else:
         query = query.order_by(desc(models.Property.created_at))
 
-    return query.all()
+    props = query.all()
+    return [schemas.PropertyOut.model_validate(p).model_copy(update={"seller_contact": None}) for p in props]
 
 
 @router.get("/properties/{property_id}", response_model=schemas.PropertyOut)
@@ -84,28 +85,51 @@ def get_property_detail(
     if not prop:
         raise HTTPException(status_code=404, detail="Property listing not found")
 
-    # If draft or suspended, only the owner seller or admin can view it
-    if prop.status != "published":
+    # In open mode, allow viewing draft listings; only block suspended listings unless admin
+    if prop.status == "suspended":
         if not current_user or (current_user.id != prop.seller_id and current_user.role != "admin"):
-            raise HTTPException(status_code=403, detail="This listing is currently in draft or under review")
+            raise HTTPException(status_code=403, detail="This listing is currently suspended")
 
     # Increment view count
     prop.views_count = (prop.views_count or 0) + 1
     db.commit()
     db.refresh(prop)
 
-    return prop
+    is_owner = bool(current_user and (current_user.id == prop.seller_id or current_user.role == "admin"))
+    out = schemas.PropertyOut.model_validate(prop)
+    if not is_owner:
+        out = out.model_copy(update={"seller_contact": None})
+    return out
 
 
 # --- SELLER WORKSPACE ENDPOINTS ---
+
+def _get_open_seller(db: Session, current_user: Optional[models.User]) -> models.User:
+    if current_user is not None:
+        return current_user
+    open_user = db.query(models.User).filter(models.User.email == "open-builder@example.com").first()
+    if not open_user:
+        from app.auth import hash_password
+        open_user = models.User(
+            email="open-builder@example.com",
+            hashed_password=hash_password("OpenMode123!"),
+            full_name="Open Builder",
+            role="seller",
+        )
+        db.add(open_user)
+        db.commit()
+        db.refresh(open_user)
+    return open_user
+
 
 @router.post("/properties", response_model=schemas.PropertyOut, status_code=status.HTTP_201_CREATED)
 def create_property(
     prop_in: schemas.PropertyCreate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    seller: models.User = Depends(require_role(["seller", "admin"]))
+    current_user: Optional[models.User] = Depends(get_current_user_optional)
 ):
+    seller = _get_open_seller(db, current_user)
     # Enforce seller provided / unverified rule
     new_prop = models.Property(
         seller_id=seller.id,
@@ -188,14 +212,15 @@ def update_property(
     prop_in: schemas.PropertyUpdate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    seller: models.User = Depends(require_role(["seller", "admin"]))
+    current_user: Optional[models.User] = Depends(get_current_user_optional)
 ):
+    seller = _get_open_seller(db, current_user)
     prop = db.query(models.Property).filter(models.Property.id == property_id).first()
     if not prop:
         raise HTTPException(status_code=404, detail="Property not found")
 
-    # Permissions check: only owner or admin can edit
-    if prop.seller_id != seller.id and seller.role != "admin":
+    # In open mode, allow editing if logged-in owner/admin OR open-builder mode
+    if current_user is not None and prop.seller_id != seller.id and seller.role != "admin":
         raise HTTPException(status_code=403, detail="You do not have permission to edit this property")
 
     update_data = prop_in.model_dump(exclude_unset=True)
@@ -233,22 +258,19 @@ def update_property(
     db.add(audit)
     db.commit()
 
-    # Re-run research pipeline if coordinates changed or newly published
-    if coords_changed:
-        existing_research = db.query(models.PropertyResearch).filter(
-            models.PropertyResearch.property_id == prop.id
-        ).first()
-        if existing_research:
-            existing_research.status = "stale"
-        
-        # Mark all prior intelligence reports stale since spatial context changed
-        db.query(models.PropertyIntelligenceReport).filter(
-            models.PropertyIntelligenceReport.property_id == prop.id
-        ).update({"is_stale": True})
-        db.commit()
+    # Mark prior intelligence/research stale and regenerate AI analysis on any property update
+    existing_research = db.query(models.PropertyResearch).filter(
+        models.PropertyResearch.property_id == prop.id
+    ).first()
+    if existing_research:
+        existing_research.status = "stale"
 
-    if coords_changed or published_now:
-        background_tasks.add_task(run_property_research, prop.id)
+    db.query(models.PropertyIntelligenceReport).filter(
+        models.PropertyIntelligenceReport.property_id == prop.id
+    ).update({"is_stale": True})
+    db.commit()
+
+    background_tasks.add_task(run_property_research, prop.id)
 
     # Invalidate old cache and precompute updated intelligence in background
     db_feature_cache.invalidate_property(db, prop.id)

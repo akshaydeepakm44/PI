@@ -314,4 +314,68 @@ export const uploadApi = {
   }
 };
 
+// --- ADMIN FEEDBACK & REVIEW QUEUE ---
+export const adminFeedbackApi = {
+  list: async (params?: Record<string, any>) => {
+    const res = await api.get('/admin/feedback', { params });
+    return res.data;
+  },
+  upsert: async (payload: Record<string, any>) => {
+    const res = await api.post('/admin/feedback', payload);
+    return res.data;
+  },
+  update: async (id: number, payload: Record<string, any>) => {
+    const res = await api.put(`/admin/feedback/${id}`, payload);
+    return res.data;
+  },
+  remove: async (id: number) => {
+    const res = await api.delete(`/admin/feedback/${id}`);
+    return res.data;
+  },
+  summary: async () => {
+    const res = await api.get('/admin/feedback/summary');
+    return res.data;
+  },
+  queue: async (params?: Record<string, any>) => {
+    const res = await api.get('/admin/analysis-queue', { params });
+    return res.data;
+  },
+  exportUrl: (format: 'csv' | 'json', params?: Record<string, any>) => {
+    const qs = new URLSearchParams({ format, ...(params || {}) }).toString();
+    return `/api/admin/feedback/export?${qs}`;
+  }
+};
+
+// --- PROPERTY ANALYSIS (LIVE WEB SEARCH & EXTRACTION) ---
+export const propertyAnalysisApi = {
+  getConfig: async () => {
+    const res = await api.get('/v1/property-analysis/config');
+    return res.data;
+  },
+  extractLink: async (url: string) => {
+    const res = await api.post('/v1/property-analysis/extract-link', { url });
+    return res.data;
+  },
+  extractText: async (text: string, source_url?: string) => {
+    const res = await api.post('/v1/property-analysis/extract-text', { text, source_url });
+    return res.data;
+  },
+  confirmDetails: async (jobId: number, payload: { fields: Record<string, any>; latitude?: number | null; longitude?: number | null }) => {
+    const res = await api.post(`/v1/property-analysis/${jobId}/confirm`, payload);
+    return res.data;
+  },
+  runJob: async (jobId: number) => {
+    const res = await api.post(`/v1/property-analysis/${jobId}/run`, {}, { timeout: 120000 });
+    return res.data;
+  },
+  getJob: async (jobId: number) => {
+    const res = await api.get(`/v1/property-analysis/${jobId}`);
+    return res.data;
+  },
+  cancelJob: async (jobId: number) => {
+    const res = await api.post(`/v1/property-analysis/${jobId}/cancel`);
+    return res.data;
+  }
+};
+
 export default api;

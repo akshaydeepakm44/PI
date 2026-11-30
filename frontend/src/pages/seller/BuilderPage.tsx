@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import api, { propertyApi } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import {
   Building2,
   Search,
@@ -27,6 +29,23 @@ import {
 
 export const BuilderPage: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const [savedPropertyId, setSavedPropertyId] = useState<number | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [existingProperties, setExistingProperties] = useState<any[]>([]);
+
+  const loadPropertyList = async () => {
+    try {
+      const list = await propertyApi.getProperties();
+      setExistingProperties(Array.isArray(list) ? list : []);
+    } catch {
+      setExistingProperties([]);
+    }
+  };
+
+  useEffect(() => {
+    loadPropertyList();
+  }, []);
 
   // Active Navigation in Sidebar
   const [activeGroup, setActiveGroup] = useState<'project_info_1' | 'project_info_2' | 'unit_level_info' | 'sales_reps'>('project_info_1');
@@ -42,89 +61,50 @@ export const BuilderPage: React.FC = () => {
   // ========================================================
   // FORM STATE: PROJECT INFO 1
   // ========================================================
-  const [projectName, setProjectName] = useState('Ramky Kingston Park Orbit');
-  const [reraNo, setReraNo] = useState('P02400005821');
+  const [projectName, setProjectName] = useState('');
+  const [reraNo, setReraNo] = useState('');
   const [projectType, setProjectType] = useState('Apartments (APT)');
-  const [projectUSP, setProjectUSP] = useState('16.5-acre luxury gated community with 68% central green cover and car-free podium.');
-  const [projectOverview, setProjectOverview] = useState('Ultra-premium 2 & 3 BHK residences in Gopanapally, Hyderabad, directly connected to Financial District and Gachibowli.');
-  const [city, setCity] = useState('Hyderabad');
-  const [area, setArea] = useState('Gopanapally');
-  const [address, setAddress] = useState('Survey No. 48/A, Gopanapally X Roads, Financial District Extension, Hyderabad, 500046');
-  const [latitude, setLatitude] = useState('17.432500');
-  const [longitude, setLongitude] = useState('78.341200');
+  const [projectUSP, setProjectUSP] = useState('');
+  const [projectOverview, setProjectOverview] = useState('');
+  const [city, setCity] = useState('');
+  const [area, setArea] = useState('');
+  const [address, setAddress] = useState('');
+  const [latitude, setLatitude] = useState('');
+  const [longitude, setLongitude] = useState('');
 
   // Scale & Density
-  const [projectSizeAcres, setProjectSizeAcres] = useState('16.5');
-  const [noOfUnits, setNoOfUnits] = useState('1406');
-  const [approachRoadWidth, setApproachRoadWidth] = useState('100 feet ORR Link Road');
+  const [projectSizeAcres, setProjectSizeAcres] = useState('');
+  const [noOfUnits, setNoOfUnits] = useState('');
+  const [approachRoadWidth, setApproachRoadWidth] = useState('');
 
   // Phases
-  const [phases, setPhases] = useState([
-    {
-      id: 1,
-      name: 'Phase 1',
-      reraNo: 'P02400005821',
-      sizeAcres: '12.5',
-      startDate: '2024-06-01',
-      possessionDate: '2027-06-30',
-      salesStatus: 'Open for Sales',
-      phaseStatus: 'Active',
-      notes: 'Towers A, B, C, and Clubhouse included in Phase 1 launch.'
-    }
-  ]);
+  const [phases, setPhases] = useState<Array<any>>([]);
 
   // Blocks
-  const [blocks, setBlocks] = useState([
-    {
-      id: 1,
-      phase: 'Phase 1',
-      name: 'Tower A',
-      floors: 24,
-      unitsPerFloor: 8,
-      passengerLifts: 3,
-      serviceLifts: 2,
-      refugeFloor: '10, 18',
-      visitorParking: true,
-      podiumUnderneath: true,
-      terrace: true
-    },
-    {
-      id: 2,
-      phase: 'Phase 1',
-      name: 'Tower B',
-      floors: 24,
-      unitsPerFloor: 8,
-      passengerLifts: 3,
-      serviceLifts: 2,
-      refugeFloor: '10, 18',
-      visitorParking: true,
-      podiumUnderneath: true,
-      terrace: true
-    }
-  ]);
+  const [blocks, setBlocks] = useState<Array<any>>([]);
 
   // Pricing
   const [pricingBasis, setPricingBasis] = useState('Super Built-up Area');
-  const [floorRisePremium, setFloorRisePremium] = useState('50');
+  const [floorRisePremium, setFloorRisePremium] = useState('');
   const [facingPremiumDir, setFacingPremiumDir] = useState('East');
-  const [facingPremiumPrice, setFacingPremiumPrice] = useState('100');
-  const [viewPremiumType, setViewPremiumType] = useState('Central Green View');
-  const [viewPremiumPrice, setViewPremiumPrice] = useState('100');
-  const [carParkingType, setCarParkingType] = useState('Covered Basement');
-  const [carParkingPrice, setCarParkingPrice] = useState('300000');
+  const [facingPremiumPrice, setFacingPremiumPrice] = useState('');
+  const [viewPremiumType, setViewPremiumType] = useState('');
+  const [viewPremiumPrice, setViewPremiumPrice] = useState('');
+  const [carParkingType, setCarParkingType] = useState('');
+  const [carParkingPrice, setCarParkingPrice] = useState('');
   const [corpusFundBasis, setCorpusFundBasis] = useState<'lumpsum' | 'persft'>('persft');
-  const [corpusFundAmount, setCorpusFundAmount] = useState('120');
-  const [fsiUsed, setFsiUsed] = useState('2.5 permissible (2.35 utilized)');
-  const [maintenanceDeposit, setMaintenanceDeposit] = useState('3.5');
+  const [corpusFundAmount, setCorpusFundAmount] = useState('');
+  const [fsiUsed, setFsiUsed] = useState('');
+  const [maintenanceDeposit, setMaintenanceDeposit] = useState('');
 
   // Special Offer / Media
-  const [specialOfferText, setSpecialOfferText] = useState('Early bird festive offer: Zero floor rise charges on selected 3 BHK units.');
-  const [specialOfferEndDate, setSpecialOfferEndDate] = useState('2026-12-31');
-  const [specialOfferDesc, setSpecialOfferDesc] = useState('Clubhouse view premium included.');
+  const [specialOfferText, setSpecialOfferText] = useState('');
+  const [specialOfferEndDate, setSpecialOfferEndDate] = useState('');
+  const [specialOfferDesc, setSpecialOfferDesc] = useState('');
 
   // Neighborhood / Walkability
   const [metroStations, setMetroStations] = useState([
-    { name: 'Jubilee Hills Checkpost', distance: '3.0', coords: '17.4300, 78.4070', notes: 'Blue Line Corridor' },
+    { name: '', distance: '3.0', coords: '17.4300, 78.4070', notes: 'Blue Line Corridor' },
     { name: 'Peddamma Gudi', distance: '3.5', coords: '17.4320, 78.4010', notes: 'Blue Line Feeder' }
   ]);
   const [busStops, setBusStops] = useState([
@@ -164,6 +144,50 @@ export const BuilderPage: React.FC = () => {
     rainwater: '14 recharge pits across site with 2,50,000 litres storage capacity',
     stp: '100% capacity STP with tertiary filtration for landscaping and flushing',
     evCharging: '12 dedicated fast EV charging bays in basement'
+  });
+
+  // Outdoor Amenities, Cycling Infrastructure, Safety & Security (entered by builder)
+  const [outdoorAmenities, setOutdoorAmenities] = useState({
+    centralGreenArea: '',
+    joggingTrackMeters: '',
+    clubhouseSqFt: '',
+    swimmingPool: false,
+    sportsCourts: '',
+    childrensPlayArea: false,
+    amphitheatre: false,
+    seniorCitizenZone: false,
+    petPark: false,
+    notes: '',
+  });
+  const [cyclingInfra, setCyclingInfra] = useState({
+    trackLengthMeters: '',
+    trackWidthMeters: '',
+    surfaceType: '',
+    dedicatedSeparatedTrack: false,
+    bicycleParkingBays: '',
+    ebikeChargingPoints: '',
+    externalTrackLink: '',
+    notes: '',
+  });
+  const [safetySecurity, setSafetySecurity] = useState({
+    mannedSecurity24x7: false,
+    cctvCoverage: '',
+    accessControl: '',
+    fireNocStatus: '',
+    seismicZone: '',
+    powerBackup: '',
+    balconyRailingHeightM: '',
+    notes: '',
+  });
+  const [statusOwnership, setStatusOwnership] = useState({
+    constructionStatus: 'Under Construction',
+    ownershipType: 'Freehold',
+    possessionDate: '',
+    reraRegistrationDate: '',
+    landTitleStatus: '',
+    approvingAuthority: '',
+    notes: '',
+    documents: [] as Array<{ name: string; category: string; sizeKb?: number; uploadedAt: string }>,
   });
 
   // ========================================================
@@ -226,8 +250,119 @@ export const BuilderPage: React.FC = () => {
     showToast(`Added Tower ${nextLetter}`);
   };
 
-  const handleSave = () => {
-    showToast('Saved successfully! All property data has been synchronized.');
+  const handleSave = async (arg?: boolean | React.MouseEvent) => {
+    const publishAfterSave = arg === true;
+    if (!projectName.trim()) {
+      showToast('Please enter a Project Name before saving.');
+      return;
+    }
+    setIsSaving(true);
+    try {
+      const payload: any = {
+        name: projectName.trim(),
+        property_type: 'apartment',
+        state: 'India',
+        district: city || 'Not specified',
+        city: city || 'Not specified',
+        locality: area || 'Not specified',
+        address: address || 'Address not provided',
+        latitude: parseFloat(latitude) || 17.4325,
+        longitude: parseFloat(longitude) || 78.3412,
+        area: parseFloat(projectSizeAcres) || undefined,
+        area_unit: projectSizeAcres ? 'acres' : 'sq ft',
+        asking_price: undefined,
+        total_price: undefined,
+        description: projectOverview || projectUSP || projectName,
+        seller_name: user?.full_name || 'Builder',
+        seller_contact: user?.email || 'contact@builder.local',
+        floors: blocks[0]?.floors || undefined,
+        towers: blocks.length || undefined,
+        unit_count: parseInt(noOfUnits, 10) || undefined,
+        possession_date: statusOwnership.possessionDate || phases[0]?.possessionDate || undefined,
+        construction_status: statusOwnership.constructionStatus || undefined,
+        rera_number: reraNo || undefined,
+        survey_number: reraNo || undefined,
+        usp: projectUSP || undefined,
+        overview: projectOverview || undefined,
+        acreage: parseFloat(projectSizeAcres) || undefined,
+        status: publishAfterSave ? 'published' : 'draft',
+        modules_data: {
+          pricing_breakdown: {
+            floor_rise: parseFloat(floorRisePremium) || undefined,
+          },
+          towers: blocks,
+          master_plan: { acreage: parseFloat(projectSizeAcres) || undefined },
+          offers: specialOfferText ? [{ title: specialOfferText, valid_till: specialOfferEndDate }] : [],
+          outdoor_amenities: outdoorAmenities,
+          cycling_infrastructure: cyclingInfra,
+          safety: safetySecurity,
+          status_ownership: statusOwnership,
+        },
+      };
+
+      let propId = savedPropertyId;
+      if (!propId) {
+        const created = await propertyApi.createProperty(payload);
+        propId = created.id;
+        setSavedPropertyId(propId);
+      } else {
+        await propertyApi.updateProperty(propId, payload);
+      }
+
+      if (publishAfterSave && propId) {
+        showToast(`Published "${projectName}" (ID #${propId}) & regenerating AI analysis!`);
+      } else {
+        showToast(`Saved "${projectName}" (ID #${propId}) as Draft & regenerating AI analysis!`);
+      }
+      await loadPropertyList();
+    } catch (err: any) {
+      showToast(err?.response?.data?.detail || 'Save failed. Make sure you are logged in as a seller/builder.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleSelectProperty = async (propId: number) => {
+    try {
+      const p: any = await propertyApi.getProperty(propId);
+      setSavedPropertyId(p.id);
+      setProjectName(p.name || '');
+      setReraNo(p.rera_number || p.survey_number || '');
+      setProjectUSP(p.usp || '');
+      setProjectOverview(p.overview || p.description || '');
+      setCity(p.city || '');
+      setArea(p.locality || '');
+      setAddress(p.address || '');
+      setLatitude(p.latitude != null ? String(p.latitude) : '');
+      setLongitude(p.longitude != null ? String(p.longitude) : '');
+      if (p.unit_count != null) setNoOfUnits(String(p.unit_count));
+      if (p.acreage != null) setProjectSizeAcres(String(p.acreage));
+      const md = p.modules_data || {};
+      if (Array.isArray(md.towers) && md.towers.length > 0) setBlocks(md.towers);
+      if (md.outdoor_amenities) setOutdoorAmenities((prev) => ({ ...prev, ...md.outdoor_amenities }));
+      if (md.cycling_infrastructure) setCyclingInfra((prev) => ({ ...prev, ...md.cycling_infrastructure }));
+      if (md.safety) setSafetySecurity((prev) => ({ ...prev, ...md.safety }));
+      if (md.status_ownership) setStatusOwnership((prev) => ({ ...prev, ...md.status_ownership }));
+      setActiveGroup('project_info_1');
+      setActiveSubItem('project');
+      showToast(`Loaded "${p.name}" (ID #${p.id}) for editing`);
+    } catch {
+      showToast('Failed to load property details.');
+    }
+  };
+
+  const handleNewProperty = () => {
+    setSavedPropertyId(null);
+    setProjectName('');
+    setReraNo('');
+    setProjectUSP('');
+    setProjectOverview('');
+    setCity('');
+    setArea('');
+    setAddress('');
+    setActiveGroup('project_info_1');
+    setActiveSubItem('project');
+    showToast('Ready to create a new property');
   };
 
   return (
@@ -241,14 +376,14 @@ export const BuilderPage: React.FC = () => {
       )}
 
       {/* Page Title Header matching Image 1 */}
-      <div className="px-8 pt-6 pb-2">
-        <div className="flex items-center justify-between">
+      <div className="px-8 pt-6 pb-2 space-y-3">
+        <div className="flex items-center justify-between flex-wrap gap-2">
           <h1 className="text-xl font-bold font-heading text-[#111111]">
-            Create Property
+            {savedPropertyId ? `Edit Property: ${projectName || `#${savedPropertyId}`}` : 'Create Property'}
           </h1>
           <div className="flex items-center gap-2">
             <Link
-              to="/properties/1"
+              to={savedPropertyId ? `/properties/${savedPropertyId}` : '/directory'}
               target="_blank"
               className="px-3 py-1.5 rounded-md border border-[#ddd] bg-white text-xs font-semibold text-[#111] hover:bg-[#f7f7f7] flex items-center gap-1.5 transition-colors"
             >
@@ -257,11 +392,21 @@ export const BuilderPage: React.FC = () => {
             </Link>
             <button
               type="button"
-              onClick={handleSave}
-              className="px-4 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+              disabled={isSaving}
+              onClick={() => handleSave(false)}
+              className="px-3.5 py-1.5 rounded-md border border-[#10261a] bg-white text-[#10261a] text-xs font-semibold hover:bg-[#f0f7f2] flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Save size={14} />
               <span>Save</span>
+            </button>
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={() => handleSave(true)}
+              className="px-4 py-1.5 rounded-md bg-[#10261a] text-white text-xs font-semibold hover:bg-[#1e6b3a] flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <CheckCircle size={14} />
+              <span>Save &amp; Publish</span>
             </button>
           </div>
         </div>
@@ -274,9 +419,8 @@ export const BuilderPage: React.FC = () => {
 
         {/* LEFT SIDEBAR: Property Details Navigation */}
         <aside
-          className={`bg-white rounded-xl border border-[#dedede] transition-all flex flex-col relative shadow-2xs ${
-            sidebarCollapsed ? 'w-16' : 'w-72'
-          }`}
+          className={`bg-white rounded-xl border border-[#dedede] transition-all flex flex-col relative shadow-2xs ${sidebarCollapsed ? 'w-16' : 'w-72'
+            }`}
         >
           {/* Header */}
           <div className="p-4 border-b border-[#eee]">
@@ -314,11 +458,10 @@ export const BuilderPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveGroup(activeGroup === 'project_info_1' ? ('' as any) : 'project_info_1')}
-                className={`w-full px-3 py-2 flex items-center justify-between text-left font-medium transition-colors cursor-pointer ${
-                  activeGroup === 'project_info_1'
-                    ? 'border-l-4 border-indigo-600 bg-indigo-50/50 text-indigo-900 font-semibold'
-                    : 'text-[#5c5c5c] hover:bg-[#f7f7f7]'
-                }`}
+                className={`w-full px-3 py-2 flex items-center justify-between text-left font-medium transition-colors cursor-pointer ${activeGroup === 'project_info_1'
+                  ? 'border-l-4 border-indigo-600 bg-indigo-50/50 text-indigo-900 font-semibold'
+                  : 'text-[#5c5c5c] hover:bg-[#f7f7f7]'
+                  }`}
               >
                 <div className="flex items-center gap-2 truncate">
                   <Building2 size={16} className="text-indigo-600 flex-shrink-0" />
@@ -346,11 +489,10 @@ export const BuilderPage: React.FC = () => {
                       key={sub.id}
                       type="button"
                       onClick={() => setActiveSubItem(sub.id)}
-                      className={`w-full text-left py-1.5 px-2 rounded-md flex items-center justify-between text-xs transition-colors cursor-pointer ${
-                        activeSubItem === sub.id
-                          ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                          : 'text-[#5c5c5c] hover:text-[#111111] hover:bg-[#f7f7f7]'
-                      }`}
+                      className={`w-full text-left py-1.5 px-2 rounded-md flex items-center justify-between text-xs transition-colors cursor-pointer ${activeSubItem === sub.id
+                        ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                        : 'text-[#5c5c5c] hover:text-[#111111] hover:bg-[#f7f7f7]'
+                        }`}
                     >
                       <span className="truncate">{sub.label}</span>
                       {activeSubItem === sub.id && (
@@ -367,11 +509,10 @@ export const BuilderPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveGroup(activeGroup === 'project_info_2' ? ('' as any) : 'project_info_2')}
-                className={`w-full px-3 py-2 flex items-center justify-between text-left font-medium transition-colors cursor-pointer ${
-                  activeGroup === 'project_info_2'
-                    ? 'border-l-4 border-indigo-600 bg-indigo-50/50 text-indigo-900 font-semibold'
-                    : 'text-[#5c5c5c] hover:bg-[#f7f7f7]'
-                }`}
+                className={`w-full px-3 py-2 flex items-center justify-between text-left font-medium transition-colors cursor-pointer ${activeGroup === 'project_info_2'
+                  ? 'border-l-4 border-indigo-600 bg-indigo-50/50 text-indigo-900 font-semibold'
+                  : 'text-[#5c5c5c] hover:bg-[#f7f7f7]'
+                  }`}
               >
                 <div className="flex items-center gap-2 truncate">
                   <Layers size={16} className="text-indigo-600 flex-shrink-0" />
@@ -397,11 +538,10 @@ export const BuilderPage: React.FC = () => {
                       key={sub.id}
                       type="button"
                       onClick={() => setActiveSubItem(sub.id)}
-                      className={`w-full text-left py-1.5 px-2 rounded-md flex items-center justify-between text-xs transition-colors cursor-pointer ${
-                        activeSubItem === sub.id
-                          ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                          : 'text-[#5c5c5c] hover:text-[#111111] hover:bg-[#f7f7f7]'
-                      }`}
+                      className={`w-full text-left py-1.5 px-2 rounded-md flex items-center justify-between text-xs transition-colors cursor-pointer ${activeSubItem === sub.id
+                        ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                        : 'text-[#5c5c5c] hover:text-[#111111] hover:bg-[#f7f7f7]'
+                        }`}
                     >
                       <span className="truncate">{sub.label}</span>
                       {activeSubItem === sub.id && (
@@ -418,11 +558,10 @@ export const BuilderPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveGroup(activeGroup === 'unit_level_info' ? ('' as any) : 'unit_level_info')}
-                className={`w-full px-3 py-2 flex items-center justify-between text-left font-medium transition-colors cursor-pointer ${
-                  activeGroup === 'unit_level_info'
-                    ? 'border-l-4 border-indigo-600 bg-indigo-50/50 text-indigo-900 font-semibold'
-                    : 'text-[#5c5c5c] hover:bg-[#f7f7f7]'
-                }`}
+                className={`w-full px-3 py-2 flex items-center justify-between text-left font-medium transition-colors cursor-pointer ${activeGroup === 'unit_level_info'
+                  ? 'border-l-4 border-indigo-600 bg-indigo-50/50 text-indigo-900 font-semibold'
+                  : 'text-[#5c5c5c] hover:bg-[#f7f7f7]'
+                  }`}
               >
                 <div className="flex items-center gap-2 truncate">
                   <Home size={16} className="text-indigo-600 flex-shrink-0" />
@@ -438,11 +577,10 @@ export const BuilderPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveSubItem('unit_configuration')}
-                    className={`w-full text-left py-1.5 px-2 rounded-md flex items-center justify-between text-xs transition-colors cursor-pointer ${
-                      activeSubItem === 'unit_configuration'
-                        ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                        : 'text-[#5c5c5c] hover:text-[#111111] hover:bg-[#f7f7f7]'
-                    }`}
+                    className={`w-full text-left py-1.5 px-2 rounded-md flex items-center justify-between text-xs transition-colors cursor-pointer ${activeSubItem === 'unit_configuration'
+                      ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                      : 'text-[#5c5c5c] hover:text-[#111111] hover:bg-[#f7f7f7]'
+                      }`}
                   >
                     <span className="truncate">Unit Configuration</span>
                     {activeSubItem === 'unit_configuration' && (
@@ -452,6 +590,32 @@ export const BuilderPage: React.FC = () => {
                 </div>
               )}
             </div>
+
+            {/* MODULE: Props Listed */}
+            <div className="mb-2 pt-2 border-t border-[#eee]">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveGroup('sales_reps');
+                  setActiveSubItem('props_listed');
+                }}
+                className={`w-full px-3 py-2 flex items-center justify-between text-left font-medium transition-colors cursor-pointer ${
+                  activeSubItem === 'props_listed'
+                    ? 'border-l-4 border-indigo-600 bg-indigo-50/50 text-indigo-900 font-semibold'
+                    : 'text-[#5c5c5c] hover:bg-[#f7f7f7]'
+                }`}
+              >
+                <div className="flex items-center gap-2 truncate">
+                  <Layers size={16} className="text-indigo-600 flex-shrink-0" />
+                  {!sidebarCollapsed && <span>Props Listed</span>}
+                </div>
+                {!sidebarCollapsed && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">
+                    {existingProperties.length}
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
         </aside>
 
@@ -459,6 +623,103 @@ export const BuilderPage: React.FC = () => {
         {/* RIGHT MAIN WORKSPACE: FORM FIELDS MATCHING IMAGES        */}
         {/* ======================================================== */}
         <main className="flex-1 bg-white rounded-xl border border-[#dedede] p-6 overflow-y-auto shadow-2xs">
+
+          {/* -------------------------------------------------------- */}
+          {/* 0. PROPS LISTED (Cards of all existing properties)       */}
+          {/* -------------------------------------------------------- */}
+          {activeSubItem === 'props_listed' && (
+            <div className="space-y-6 max-w-5xl">
+              <div className="flex items-center justify-between border-b border-[#eee] pb-4 flex-wrap gap-2">
+                <div>
+                  <h2 className="text-base font-bold font-heading text-[#111111]">Props Listed</h2>
+                  <p className="text-xs text-[#767676]">Select any property card below to edit its details and regenerate AI analysis.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleNewProperty}
+                  className="px-4 py-2 rounded-lg bg-[#10261a] hover:bg-[#1e6b3a] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus size={14} />
+                  <span>+ New Property</span>
+                </button>
+              </div>
+
+              {existingProperties.length === 0 ? (
+                <div className="p-8 rounded-xl border border-dashed border-[#ddd] text-center text-xs text-[#666]">
+                  No properties saved yet. Click <strong>+ New Property</strong> to create your first listing.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {existingProperties.map((p) => (
+                    <div
+                      key={p.id}
+                      className={`p-4 rounded-xl border bg-[#fcfcfc] flex flex-col justify-between gap-3 transition-all ${
+                        savedPropertyId === p.id
+                          ? 'border-indigo-500 ring-2 ring-indigo-100'
+                          : 'border-[#dedede] hover:border-indigo-300'
+                      }`}
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-mono text-[#666]">ID #{p.id}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
+                              p.status === 'published'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {p.status || 'draft'}
+                          </span>
+                        </div>
+                        <h3 className="text-sm font-bold text-[#111111] line-clamp-1">{p.name}</h3>
+                        <p className="text-xs text-[#5c5c5c] line-clamp-1">
+                          {[p.locality, p.city].filter(Boolean).join(', ') || 'Location not set'}
+                        </p>
+                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#eee] text-[11px] text-[#555]">
+                          <div>
+                            <span className="text-[#888] block">Price</span>
+                            <span className="font-semibold text-[#111]">{p.asking_price || '—'}</span>
+                          </div>
+                          <div>
+                            <span className="text-[#888] block">Area</span>
+                            <span className="font-semibold text-[#111]">
+                              {p.area ? `${p.area} ${p.area_unit || 'sq ft'}` : '—'}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[#888] block">Units</span>
+                            <span className="font-semibold text-[#111]">{p.unit_count ?? '—'}</span>
+                          </div>
+                          <div>
+                            <span className="text-[#888] block">Possession</span>
+                            <span className="font-semibold text-[#111]">{p.possession_date || '—'}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-2 border-t border-[#eee]">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectProperty(p.id)}
+                          className="flex-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Edit Property
+                        </button>
+                        <Link
+                          to={`/properties/${p.id}`}
+                          target="_blank"
+                          className="px-3 py-1.5 rounded-lg border border-[#ddd] bg-white hover:bg-[#f7f7f7] text-xs font-semibold text-[#111]"
+                        >
+                          Preview
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* -------------------------------------------------------- */}
           {/* 1. PROJECT (Images 1 & 2)                                */}
@@ -554,34 +815,25 @@ export const BuilderPage: React.FC = () => {
                     <label className="block text-xs font-semibold mb-1 text-[#333]">
                       City *
                     </label>
-                    <select
+                    <input
+                      type="text"
                       value={city}
                       onChange={(e) => setCity(e.target.value)}
+                      placeholder="Enter city (e.g. Hyderabad, Visakhapatnam)"
                       className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs focus:outline-none focus:border-indigo-600 bg-white"
-                    >
-                      <option>Hyderabad</option>
-                      <option>Bengaluru</option>
-                      <option>Mumbai</option>
-                      <option>Pune</option>
-                    </select>
+                    />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold mb-1 text-[#333]">
                       Area *
                     </label>
-                    <select
+                    <input
+                      type="text"
                       value={area}
                       onChange={(e) => setArea(e.target.value)}
+                      placeholder="Enter area / locality (e.g. Kapuluppada, Kokapet)"
                       className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs focus:outline-none focus:border-indigo-600 bg-white"
-                    >
-                      <option>Gopanapally</option>
-                      <option>Kokapet</option>
-                      <option>Tellapur</option>
-                      <option>Puppalaguda</option>
-                      <option>Narsingi</option>
-                      <option>Gachibowli</option>
-                      <option>Financial District</option>
-                    </select>
+                    />
                   </div>
                 </div>
 
@@ -712,6 +964,168 @@ export const BuilderPage: React.FC = () => {
                   <Save size={14} />
                   <span>Save</span>
                 </button>
+              </div>
+            </div>
+          )}
+
+          {/* -------------------------------------------------------- */}
+          {/* 2B. PROJECT STATUS & OWNERSHIP + FILES AREA              */}
+          {/* -------------------------------------------------------- */}
+          {activeSubItem === 'status_ownership' && (
+            <div className="space-y-6 max-w-4xl">
+              <div className="flex items-center justify-between border-b border-[#eee] pb-4">
+                <div>
+                  <h2 className="text-base font-bold font-heading text-[#111111]">Project Status &amp; Ownership</h2>
+                  <p className="text-xs text-[#767676]">Enter construction stage, land ownership, RERA/approval details, and upload supporting documents.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSave(false)}
+                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                >
+                  <Save size={14} />
+                  <span>Save Status &amp; Files</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">Construction Status</label>
+                  <input
+                    type="text"
+                    value={statusOwnership.constructionStatus}
+                    onChange={(e) => setStatusOwnership({ ...statusOwnership, constructionStatus: e.target.value })}
+                    placeholder="e.g. Under Construction, Ready to Move, Pre-Launch"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">Ownership Type</label>
+                  <input
+                    type="text"
+                    value={statusOwnership.ownershipType}
+                    onChange={(e) => setStatusOwnership({ ...statusOwnership, ownershipType: e.target.value })}
+                    placeholder="e.g. Freehold, Leasehold, Joint Development (JDA)"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">Expected Possession Date</label>
+                  <input
+                    type="text"
+                    value={statusOwnership.possessionDate}
+                    onChange={(e) => setStatusOwnership({ ...statusOwnership, possessionDate: e.target.value })}
+                    placeholder="e.g. Dec 2027"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">RERA Registration Date</label>
+                  <input
+                    type="text"
+                    value={statusOwnership.reraRegistrationDate}
+                    onChange={(e) => setStatusOwnership({ ...statusOwnership, reraRegistrationDate: e.target.value })}
+                    placeholder="e.g. 2024-06-15"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">Land Title &amp; Encumbrance Status</label>
+                  <input
+                    type="text"
+                    value={statusOwnership.landTitleStatus}
+                    onChange={(e) => setStatusOwnership({ ...statusOwnership, landTitleStatus: e.target.value })}
+                    placeholder="e.g. Clear Freehold Title, 30-year EC verified"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">Approving Authority</label>
+                  <input
+                    type="text"
+                    value={statusOwnership.approvingAuthority}
+                    onChange={(e) => setStatusOwnership({ ...statusOwnership, approvingAuthority: e.target.value })}
+                    placeholder="e.g. HMDA / GHMC / GVMC / BDA / RERA"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+              </div>
+
+              {/* Files & Documents Upload Area */}
+              <div className="p-4 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/40 space-y-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div>
+                    <h3 className="text-xs font-bold text-[#111111]">Ownership &amp; Approval Documents (Files Area)</h3>
+                    <p className="text-[11px] text-[#666]">Attach RERA certificate, sanctioned building plan, title deed, encumbrance certificate, or brochure.</p>
+                  </div>
+                  <label className="px-3.5 py-2 rounded-lg bg-[#10261a] hover:bg-[#1e6b3a] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+                    <Upload size={14} />
+                    <span>Upload Files</span>
+                    <input
+                      type="file"
+                      multiple
+                      accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx"
+                      className="hidden"
+                      onChange={(e) => {
+                        const files = Array.from(e.target.files || []);
+                        if (files.length === 0) return;
+                        const added = files.map((f) => ({
+                          name: f.name,
+                          category: 'Builder Document',
+                          sizeKb: Math.max(1, Math.round(f.size / 1024)),
+                          uploadedAt: new Date().toISOString().slice(0, 10),
+                        }));
+                        setStatusOwnership((prev) => ({
+                          ...prev,
+                          documents: [...prev.documents, ...added],
+                        }));
+                        showToast(`Attached ${added.length} file(s)`);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                </div>
+
+                {statusOwnership.documents.length > 0 ? (
+                  <ul className="space-y-2">
+                    {statusOwnership.documents.map((doc, idx) => (
+                      <li key={`${doc.name}-${idx}`} className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-[#dedede] text-xs">
+                        <div>
+                          <span className="font-semibold text-[#111]">{doc.name}</span>
+                          <span className="text-[11px] text-[#666] ml-2">
+                            {doc.sizeKb ? `${doc.sizeKb} KB · ` : ''}{doc.uploadedAt}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setStatusOwnership((prev) => ({
+                              ...prev,
+                              documents: prev.documents.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          className="text-rose-600 hover:text-rose-800 p-1 cursor-pointer"
+                          title="Remove file"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-[#767676]">No files uploaded yet.</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1 text-[#333]">Ownership &amp; Legal Notes</label>
+                <textarea
+                  rows={3}
+                  value={statusOwnership.notes}
+                  onChange={(e) => setStatusOwnership({ ...statusOwnership, notes: e.target.value })}
+                  placeholder="Any additional notes on JDA share, bank loan approvals, or phase-wise occupancy..."
+                  className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                />
               </div>
             </div>
           )}
@@ -1885,11 +2299,10 @@ export const BuilderPage: React.FC = () => {
                         key={f}
                         type="button"
                         onClick={() => setSelectedFloor(f)}
-                        className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                          selectedFloor === f
-                            ? 'bg-[#10261a] text-white'
-                            : 'bg-[#f7f7f7] text-[#5c5c5c] border border-[#ddd] hover:bg-[#eee]'
-                        }`}
+                        className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${selectedFloor === f
+                          ? 'bg-[#10261a] text-white'
+                          : 'bg-[#f7f7f7] text-[#5c5c5c] border border-[#ddd] hover:bg-[#eee]'
+                          }`}
                       >
                         Floor {f}
                       </button>
@@ -1942,11 +2355,10 @@ export const BuilderPage: React.FC = () => {
                         key={arch}
                         type="button"
                         onClick={() => toggleArchetype(arch)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all flex items-center gap-1 cursor-pointer ${
-                          isSelected
-                            ? 'bg-[#10261a] text-white border-[#10261a]'
-                            : 'bg-white text-slate-700 border-[#ddd] hover:border-slate-400'
-                        }`}
+                        className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all flex items-center gap-1 cursor-pointer ${isSelected
+                          ? 'bg-[#10261a] text-white border-[#10261a]'
+                          : 'bg-white text-slate-700 border-[#ddd] hover:border-slate-400'
+                          }`}
                       >
                         <span>{arch}</span>
                         <span>{isSelected ? '✓' : '+'}</span>
@@ -1978,6 +2390,311 @@ export const BuilderPage: React.FC = () => {
                   <Save size={14} />
                   <span>Save Unit Configuration</span>
                 </button>
+              </div>
+            </div>
+          )}
+
+          {/* -------------------------------------------------------- */}
+          {/* 12B. OUTDOOR AMENITIES                                   */}
+          {/* -------------------------------------------------------- */}
+          {activeSubItem === 'outdoor_amenities' && (
+            <div className="space-y-6 max-w-4xl">
+              <div className="flex items-center justify-between border-b border-[#eee] pb-4">
+                <div>
+                  <h2 className="text-base font-bold font-heading text-[#111111]">Outdoor Amenities</h2>
+                  <p className="text-xs text-[#767676]">Enter the outdoor, landscape, and recreational facilities provided in this project.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSave(false)}
+                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                >
+                  <Save size={14} />
+                  <span>Save Outdoor Amenities</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">Central Green / Park Area</label>
+                  <input
+                    type="text"
+                    value={outdoorAmenities.centralGreenArea}
+                    onChange={(e) => setOutdoorAmenities({ ...outdoorAmenities, centralGreenArea: e.target.value })}
+                    placeholder="e.g. 4.5 acres / 68% open space"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">Jogging / Walking Track Length (m)</label>
+                  <input
+                    type="text"
+                    value={outdoorAmenities.joggingTrackMeters}
+                    onChange={(e) => setOutdoorAmenities({ ...outdoorAmenities, joggingTrackMeters: e.target.value })}
+                    placeholder="e.g. 1200 m"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">Clubhouse Area (sq ft)</label>
+                  <input
+                    type="text"
+                    value={outdoorAmenities.clubhouseSqFt}
+                    onChange={(e) => setOutdoorAmenities({ ...outdoorAmenities, clubhouseSqFt: e.target.value })}
+                    placeholder="e.g. 35,000 sq ft"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">Outdoor Sports Courts</label>
+                  <input
+                    type="text"
+                    value={outdoorAmenities.sportsCourts}
+                    onChange={(e) => setOutdoorAmenities({ ...outdoorAmenities, sportsCourts: e.target.value })}
+                    placeholder="e.g. Tennis, Half-Basketball, Cricket Net"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+                {[
+                  ['swimmingPool', 'Swimming Pool'],
+                  ['childrensPlayArea', "Children's Play Area"],
+                  ['amphitheatre', 'Amphitheatre'],
+                  ['seniorCitizenZone', 'Senior Citizen Sit-out'],
+                  ['petPark', 'Pet Park'],
+                ].map(([key, label]) => (
+                  <label key={key} className="flex items-center gap-2 p-2.5 rounded-lg border border-[#ddd] bg-[#fcfcfc] text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean((outdoorAmenities as any)[key])}
+                      onChange={(e) => setOutdoorAmenities({ ...outdoorAmenities, [key]: e.target.checked })}
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1 text-[#333]">Additional Outdoor Notes</label>
+                <textarea
+                  rows={3}
+                  value={outdoorAmenities.notes}
+                  onChange={(e) => setOutdoorAmenities({ ...outdoorAmenities, notes: e.target.value })}
+                  placeholder="Describe any other outdoor facilities, podium gardens, or Phase-wise delivery notes..."
+                  className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* -------------------------------------------------------- */}
+          {/* 12C. CYCLING INFRASTRUCTURE                              */}
+          {/* -------------------------------------------------------- */}
+          {activeSubItem === 'cycling' && (
+            <div className="space-y-6 max-w-4xl">
+              <div className="flex items-center justify-between border-b border-[#eee] pb-4">
+                <div>
+                  <h2 className="text-base font-bold font-heading text-[#111111]">Cycling Infrastructure</h2>
+                  <p className="text-xs text-[#767676]">Enter dedicated cycle tracks, bicycle parking, and external cycling connectivity.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSave(false)}
+                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                >
+                  <Save size={14} />
+                  <span>Save Cycling Details</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">Cycle Track Length (m / km)</label>
+                  <input
+                    type="text"
+                    value={cyclingInfra.trackLengthMeters}
+                    onChange={(e) => setCyclingInfra({ ...cyclingInfra, trackLengthMeters: e.target.value })}
+                    placeholder="e.g. 1.5 km perimeter loop"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">Track Width (m)</label>
+                  <input
+                    type="text"
+                    value={cyclingInfra.trackWidthMeters}
+                    onChange={(e) => setCyclingInfra({ ...cyclingInfra, trackWidthMeters: e.target.value })}
+                    placeholder="e.g. 2.2 m"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">Surface Type</label>
+                  <input
+                    type="text"
+                    value={cyclingInfra.surfaceType}
+                    onChange={(e) => setCyclingInfra({ ...cyclingInfra, surfaceType: e.target.value })}
+                    placeholder="e.g. Synthetic EPDM / Asphalt"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">Covered Bicycle Parking Bays</label>
+                  <input
+                    type="text"
+                    value={cyclingInfra.bicycleParkingBays}
+                    onChange={(e) => setCyclingInfra({ ...cyclingInfra, bicycleParkingBays: e.target.value })}
+                    placeholder="e.g. 120 bays across towers"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">E-Bike Charging Points</label>
+                  <input
+                    type="text"
+                    value={cyclingInfra.ebikeChargingPoints}
+                    onChange={(e) => setCyclingInfra({ ...cyclingInfra, ebikeChargingPoints: e.target.value })}
+                    placeholder="e.g. 12 points"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">External / Public Cycle Track Link</label>
+                  <input
+                    type="text"
+                    value={cyclingInfra.externalTrackLink}
+                    onChange={(e) => setCyclingInfra({ ...cyclingInfra, externalTrackLink: e.target.value })}
+                    placeholder="e.g. Direct gate access to ORR Solar Cycling Track"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 p-2.5 rounded-lg border border-[#ddd] bg-[#fcfcfc] text-xs cursor-pointer max-w-sm">
+                <input
+                  type="checkbox"
+                  checked={cyclingInfra.dedicatedSeparatedTrack}
+                  onChange={(e) => setCyclingInfra({ ...cyclingInfra, dedicatedSeparatedTrack: e.target.checked })}
+                />
+                <span>Physically separated from vehicular driveway</span>
+              </label>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1 text-[#333]">Cycling Infrastructure Notes</label>
+                <textarea
+                  rows={3}
+                  value={cyclingInfra.notes}
+                  onChange={(e) => setCyclingInfra({ ...cyclingInfra, notes: e.target.value })}
+                  placeholder="Any additional details on bicycle sharing, ramps, or repair stations..."
+                  className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* -------------------------------------------------------- */}
+          {/* 12D. SAFETY & SECURITY FEATURES                          */}
+          {/* -------------------------------------------------------- */}
+          {activeSubItem === 'safety_security' && (
+            <div className="space-y-6 max-w-4xl">
+              <div className="flex items-center justify-between border-b border-[#eee] pb-4">
+                <div>
+                  <h2 className="text-base font-bold font-heading text-[#111111]">Safety &amp; Security Features</h2>
+                  <p className="text-xs text-[#767676]">Enter physical security, fire safety, structural compliance, and child-safety details.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSave(false)}
+                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                >
+                  <Save size={14} />
+                  <span>Save Safety Details</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">CCTV Coverage</label>
+                  <input
+                    type="text"
+                    value={safetySecurity.cctvCoverage}
+                    onChange={(e) => setSafetySecurity({ ...safetySecurity, cctvCoverage: e.target.value })}
+                    placeholder="e.g. Entry/Exit gates, perimeter, basements & all lifts"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">Access Control System</label>
+                  <input
+                    type="text"
+                    value={safetySecurity.accessControl}
+                    onChange={(e) => setSafetySecurity({ ...safetySecurity, accessControl: e.target.value })}
+                    placeholder="e.g. Boom barriers, MyGate, Video Door Phone & Biometric lobby"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">Fire Safety &amp; NOC Status</label>
+                  <input
+                    type="text"
+                    value={safetySecurity.fireNocStatus}
+                    onChange={(e) => setSafetySecurity({ ...safetySecurity, fireNocStatus: e.target.value })}
+                    placeholder="e.g. Provisional Fire NOC obtained; sprinklers & smoke detectors"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">Seismic Zone Compliance</label>
+                  <input
+                    type="text"
+                    value={safetySecurity.seismicZone}
+                    onChange={(e) => setSafetySecurity({ ...safetySecurity, seismicZone: e.target.value })}
+                    placeholder="e.g. Zone II / Zone III RCC shear wall design"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">Emergency Power Backup</label>
+                  <input
+                    type="text"
+                    value={safetySecurity.powerBackup}
+                    onChange={(e) => setSafetySecurity({ ...safetySecurity, powerBackup: e.target.value })}
+                    placeholder="e.g. 100% DG backup for lifts, water pumps & common lighting"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">Balcony Railing Height (m)</label>
+                  <input
+                    type="text"
+                    value={safetySecurity.balconyRailingHeightM}
+                    onChange={(e) => setSafetySecurity({ ...safetySecurity, balconyRailingHeightM: e.target.value })}
+                    placeholder="e.g. 1.2 m toughened glass / MS railing"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 p-2.5 rounded-lg border border-[#ddd] bg-[#fcfcfc] text-xs cursor-pointer max-w-sm">
+                <input
+                  type="checkbox"
+                  checked={safetySecurity.mannedSecurity24x7}
+                  onChange={(e) => setSafetySecurity({ ...safetySecurity, mannedSecurity24x7: e.target.checked })}
+                />
+                <span>24/7 Manned Security Cabin &amp; Visitor Log</span>
+              </label>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1 text-[#333]">Additional Safety Notes</label>
+                <textarea
+                  rows={3}
+                  value={safetySecurity.notes}
+                  onChange={(e) => setSafetySecurity({ ...safetySecurity, notes: e.target.value })}
+                  placeholder="Describe refuge floors, anti-skid tiles, gas leak detectors, etc..."
+                  className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                />
               </div>
             </div>
           )}

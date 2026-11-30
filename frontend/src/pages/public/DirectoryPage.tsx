@@ -41,163 +41,7 @@ interface ProjectListItem {
   }[];
 }
 
-const PROJECTS_DATA: ProjectListItem[] = [
-  {
-    id: 1,
-    slug: 'ramky',
-    name: 'Ramky Kingston Park Orbit',
-    city: 'Hyderabad',
-    location: 'Gopanapally',
-    builder: 'Ramky Estates',
-    possession: 'Possession Jun 2027',
-    status: 'Under construction',
-    bhk: '2–3',
-    acres: '16.5',
-    homes: '1,406',
-    floors: '24',
-    towers: '6',
-    price: '₹1.12 – 1.62 Cr',
-    rate: '₹8,600 / sq ft',
-    gallery: ['/design/buyer-1.jpeg', '/design/clubhouse.jpeg', '/design/garden.jpeg', '/design/entrance.jpeg'],
-    configs: [
-      { bhk: 2, price: '1.12 Cr', size: '1,300 sq ft' },
-      { bhk: 3, price: '1.62 Cr', size: '1,880 sq ft' }
-    ]
-  },
-  {
-    id: 4,
-    slug: 'aurelia',
-    name: 'Aurelia Heights',
-    city: 'Hyderabad',
-    location: 'Puppalaguda',
-    builder: 'Aurelia Developers',
-    possession: 'Possession Mar 2028',
-    status: 'Under construction',
-    bhk: '3–4',
-    acres: '7.2',
-    homes: '580',
-    floors: '28',
-    towers: '4',
-    price: '₹1.58 – 2.30 Cr',
-    rate: '₹9,900 / sq ft',
-    gallery: ['/design/buyer-2.jpeg', '/design/project.jpeg', '/design/hero.jpeg'],
-    configs: [
-      { bhk: 3, price: '1.58 Cr', size: '1,650 sq ft' },
-      { bhk: 4, price: '2.30 Cr', size: '2,400 sq ft' }
-    ]
-  },
-  {
-    id: 5,
-    slug: 'sattva',
-    name: 'Sattva Greenwood',
-    city: 'Hyderabad',
-    location: 'Kokapet',
-    builder: 'Sattva Group',
-    possession: 'Ready to move',
-    status: 'Ready to move',
-    bhk: '3–4',
-    acres: '11',
-    homes: '890',
-    floors: '32',
-    towers: '5',
-    price: '₹1.52 – 2.65 Cr',
-    rate: '₹10,800 / sq ft',
-    gallery: ['/design/buyer-3.jpeg', '/design/garden.jpeg', '/design/clubhouse.jpeg'],
-    configs: [
-      { bhk: 3, price: '1.52 Cr', size: '1,720 sq ft' },
-      { bhk: 4, price: '2.65 Cr', size: '2,650 sq ft' }
-    ]
-  },
-  {
-    id: 6,
-    slug: 'lakeview',
-    name: 'Lakeview Residences',
-    city: 'Hyderabad',
-    location: 'Narsingi',
-    builder: 'Lakeview Homes',
-    possession: 'Possession Dec 2027',
-    status: 'Under construction',
-    bhk: '2–3',
-    acres: '5.4',
-    homes: '410',
-    floors: '20',
-    towers: '3',
-    price: '₹98 L – 1.45 Cr',
-    rate: '₹8,300 / sq ft',
-    gallery: ['/design/buyer-4.jpeg', '/design/entrance.jpeg', '/design/hero.jpeg'],
-    configs: [
-      { bhk: 2, price: '98 L', size: '1,180 sq ft' },
-      { bhk: 3, price: '1.45 Cr', size: '1,590 sq ft' }
-    ]
-  },
-  {
-    id: 2,
-    slug: 'solace',
-    name: 'Solace Residences',
-    city: 'Hyderabad',
-    location: 'Gopanapally',
-    builder: 'Solace Realty',
-    possession: 'Possession Jun 2029',
-    status: 'Under construction',
-    bhk: '2–3',
-    acres: '5.4',
-    homes: '390',
-    floors: '18',
-    towers: '3',
-    price: '₹98 L – 1.45 Cr',
-    rate: '₹8,300 / sq ft',
-    gallery: ['/design/project.jpeg', '/design/buyer-1.jpeg', '/design/garden.jpeg'],
-    configs: [
-      { bhk: 2, price: '98 L', size: '1,150 sq ft' },
-      { bhk: 3, price: '1.45 Cr', size: '1,550 sq ft' }
-    ]
-  },
-  {
-    id: 3,
-    slug: 'aparna',
-    name: 'Aparna Sowparnika Rhythm of Rain',
-    city: 'Hyderabad',
-    location: 'Gopanapally',
-    builder: 'Aparna Constructions',
-    possession: 'Possession Dec 2028',
-    status: 'Under construction',
-    bhk: '2-4',
-    acres: '16.5',
-    homes: '1,200',
-    floors: '26',
-    towers: '6',
-    price: '₹1.65 Cr - ₹3.67 Cr',
-    rate: '₹12,500 / sq ft',
-    gallery: ['/design/buyer-3.jpeg', '/design/clubhouse.jpeg', '/design/hero.jpeg'],
-    configs: [
-      { bhk: 2, price: '1.65 Cr', size: '1,320 sq ft' },
-      { bhk: 3, price: '2.45 Cr', size: '1,960 sq ft' },
-      { bhk: 4, price: '3.67 Cr', size: '2,950 sq ft' }
-    ]
-  },
-  {
-    id: 7,
-    slug: 'urbania',
-    name: 'Urbania Meadows',
-    city: 'Hyderabad',
-    location: 'Tellapur',
-    builder: 'Urbania Homes',
-    possession: 'Possession Dec 2029',
-    status: 'Under construction',
-    bhk: '2-3',
-    acres: '8.2',
-    homes: '620',
-    floors: '22',
-    towers: '4',
-    price: '₹1.05 Cr - ₹1.85 Cr',
-    rate: '₹8,200 / sq ft',
-    gallery: ['/design/entrance.jpeg', '/design/buyer-2.jpeg', '/design/garden.jpeg'],
-    configs: [
-      { bhk: 2, price: '1.05 Cr', size: '1,240 sq ft' },
-      { bhk: 3, price: '1.85 Cr', size: '1,820 sq ft' }
-    ]
-  }
-];
+const PROJECTS_DATA: ProjectListItem[] = [];
 
 export const DirectoryPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -223,8 +67,33 @@ export const DirectoryPage: React.FC = () => {
     setActivePhotoIdx(prev => ({ ...prev, [projectId]: index }));
   };
 
+  const { data: apiProperties = [] } = useQuery({
+    queryKey: ['directory-properties'],
+    queryFn: () => propertyApi.getProperties()
+  });
+
+  const liveProjects: ProjectListItem[] = useMemo(() => apiProperties.map((prop) => ({
+    id: prop.id,
+    slug: String(prop.id),
+    name: prop.name,
+    city: prop.city || 'Not provided',
+    location: prop.locality || 'Not provided',
+    builder: prop.seller_name || 'Not provided',
+    possession: prop.possession_date ? `Possession ${prop.possession_date}` : 'Not provided',
+    status: prop.construction_status || 'Published',
+    bhk: prop.property_type || 'Apartment',
+    acres: prop.area ? `${prop.area} ${prop.area_unit || 'sq ft'}` : 'Not provided',
+    homes: prop.unit_count ? prop.unit_count.toLocaleString() : 'Not provided',
+    floors: prop.floors ? String(prop.floors) : 'Not provided',
+    towers: prop.towers ? String(prop.towers) : 'Not provided',
+    price: prop.asking_price || 'Not provided',
+    rate: prop.total_price && prop.area ? `₹${Math.round(prop.total_price / prop.area).toLocaleString('en-IN')} / sq ft` : 'Not provided',
+    gallery: (prop.photos && prop.photos.length > 0) ? prop.photos.map((ph: any) => typeof ph === 'string' ? ph : ph.url) : ['/design/buyer-1.jpeg'],
+    configs: []
+  })), [apiProperties]);
+
   const filteredProjects = useMemo(() => {
-    return PROJECTS_DATA.filter(project => {
+    return liveProjects.filter(project => {
       if (search) {
         const q = search.toLowerCase();
         const matches =
@@ -260,7 +129,7 @@ export const DirectoryPage: React.FC = () => {
       }
       return 0;
     });
-  }, [search, localityFilter, statusFilter, bhkFilter, sortBy]);
+  }, [liveProjects, search, localityFilter, statusFilter, bhkFilter, sortBy]);
 
   return (
     <main className="project-listing">

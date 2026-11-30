@@ -14,9 +14,11 @@ import {
 } from 'lucide-react';
 import { SectionAnalysisData } from '../../demo/sampleAnalyses';
 import { SectionAIAnalysisVisual } from './SectionAIAnalysisVisual';
+import { AdminFeedback } from '../admin/AdminFeedback';
 
 export interface SectionAIAnalysisCardProps {
   data: SectionAnalysisData;
+  propertyId?: number;
   mode?: 'demo' | 'live';
   onAskFollowUp?: (context: string) => void;
   onAddMyPlaces?: () => void;
@@ -24,7 +26,7 @@ export interface SectionAIAnalysisCardProps {
 }
 
 export const SectionAIAnalysisCard = forwardRef<HTMLHeadingElement, SectionAIAnalysisCardProps>(
-  ({ data, mode = 'demo', onAskFollowUp, onAddMyPlaces, className = '' }, ref) => {
+  ({ data, propertyId, mode = 'demo', onAskFollowUp, onAddMyPlaces, className = '' }, ref) => {
     const [showExplanation, setShowExplanation] = useState(false);
 
     // Format briefing text with green highlight tags for bolded items
@@ -188,6 +190,22 @@ export const SectionAIAnalysisCard = forwardRef<HTMLHeadingElement, SectionAIAna
                       })}
                     </div>
                   )}
+                  <AdminFeedback
+                    target={{
+                      target_type: 'section_analysis',
+                      target_key: `section:${propertyId || 0}:${data.sectionKey || data.sectionTitle}:finding:${idx}`,
+                      property_id: propertyId ?? null,
+                      module: data.sectionKey || data.sectionTitle,
+                      section: data.sectionKey || data.sectionTitle,
+                      analytical_move: f.tags?.[0] || 'finding',
+                      generated_by: mode === 'demo' ? 'demo' : 'llm',
+                      content_snapshot: {
+                        claim: f.claim,
+                        why_it_follows: f.why_it_follows,
+                        flip_condition: f.flip_condition,
+                      },
+                    }}
+                  />
                 </div>
               ))}
             </div>

@@ -306,3 +306,44 @@ def admin_run_quality_audit(
     db.add(audit)
     db.commit()
     return db.query(models.DataQualityIssue).order_by(desc(models.DataQualityIssue.created_at)).all()
+
+
+@router.get("/metrics")
+def admin_operational_metrics(
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_role(["admin"])),
+):
+    """Operational metrics: queue depth, failure rate, validator rejection rate, avg seconds/module, distinct-finding ratio."""
+    from sqlalchemy import func
+    from app.services.uniqueness_guard import compute_distinct_finding_ratio
+
+    total_jobs = db.query(models.AnalysisJob).count()
+    queued_jobs = db.query(models.AnalysisJob).filter(models.AnalysisJob.status.in_(["queued", "running"])).count()
+    dead_jobs = db.query(models.AnalysisJob).filter(models.AnalysisJob.status == "dead_letter").count()
+    failed_jobs = db.query(models.AnalysisJob).filter(models.AnalysisJob.status.in_(["failed", "dead_letter"])).count()
+    failure_rate = round(failed_jobs / float(total_jobs), 3) if total_jobs > 0 else 0.0
+
+    total_reports = db.query(models.PropertyIntelligenceReport).count()
+    invalid_reports = db.query(models.PropertyIntelligenceReport).filter(
+        models.PropertyIntelligenceReport.validation_status == "invalid"
+    ).count()
+    validator_rejection_rate = round(invalid_reports / float(total_reports), 3) if total_reports > 0 else 0.0
+
+    avg_ms = db.query(func.avg(models.AnalysisResult.execution_time_ms)).scalar() or 0.0
+    last_ok = (
+        db.query(models.AnalysisResult.generated_at)
+        .filter(models.AnalysisResult.status == "ready")
+        .order_by(desc(models.AnalysisResult.generated_at))
+        .first()
+    )
+
+    return {
+        "queue_depth": queued_jobs,
+        "dead_letter_count": dead_jobs,
+        "total_jobs": total_jobs,
+        "failure_rate": failure_rate,
+        "validator_rejection_rate": validator_rejection_rate,
+        "avg_seconds_per_module": round(float(avg_ms) / 1000.0, 2),
+        "last_successful_run": last_ok[0].isoformat() if last_ok and last_ok[0] else None,
+        "uniqueness": compute_distinct_finding_ratio(db, last_n=20),
+    }

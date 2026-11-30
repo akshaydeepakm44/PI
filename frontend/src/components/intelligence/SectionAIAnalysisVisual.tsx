@@ -27,7 +27,6 @@ import {
   GitFork
 } from 'lucide-react';
 import { geocodingApi, routingApi } from '../../services/api';
-import { precomputedRoutes, neighbourhoodRoutes } from './precomputedRoutes';
 
 // -----------------------------------------------------------------------------
 // Subcomponent: Listed vs By Road Comparison (Neighbourhood)
@@ -56,103 +55,7 @@ interface NeighbourhoodPlaceDetail {
   infrastructure: string;
 }
 
-const NEIGHBOURHOOD_PLACES_DATA: NeighbourhoodPlaceDetail[] = [
-  {
-    id: 'ratnadeep',
-    name: 'Ratnadeep Supermarket',
-    category: 'Groceries',
-    listedKm: 1.2,
-    roadKm: 1.5,
-    detourFactor: 1.25,
-    coord: [17.45207, 78.36155],
-    walkTime: '16 mins',
-    walkFootpath: '78% continuous paved sidewalk · 1 pedestrian signal at JV Colony',
-    isochroneStatus: 'Near 10-min errand core · Walkable daily grocery need',
-    cycleTime: '5 mins',
-    cycleSafety: 'Low-speed residential service lanes (<25 km/h)',
-    driveTimeOffPeak: '4 mins',
-    driveTimePeak: '7 mins',
-    corridorName: 'JV Colony Main Road → Nallagandla Commercial Crescent',
-    detourReason: 'Brochure straight-line cuts through private perimeter boundaries of gated layouts. Actual road navigation rounds the outer commercial crescent.',
-    infrastructure: 'Divided 2-lane road · LED streetlights · Zero monsoon waterlogging'
-  },
-  {
-    id: 'metro',
-    name: 'Jubilee Hills Checkpost (metro)',
-    category: 'Metro',
-    listedKm: 3.0,
-    roadKm: 4.7,
-    detourFactor: 1.57,
-    coord: [17.42863, 78.40611],
-    walkTime: '58 mins',
-    walkFootpath: 'Intermittent footpaths along flyover ramps · Pedestrian crossing difficult',
-    isochroneStatus: 'Outside walking isochrone · Feeder auto or shuttle required',
-    cycleTime: '22 mins',
-    cycleSafety: 'High vehicular speeds on arterial corridor · Not recommended for casual cycling',
-    driveTimeOffPeak: '12 mins',
-    driveTimePeak: '26 mins',
-    corridorName: 'Gachibowli-Miyapur Arterial → Jubilee Hills Road No. 36 Flyover',
-    detourReason: 'Brochure straight-line (3.0 km) cuts directly across the Gopi Cheruvu lake basin and the main railway line. Road navigation (4.7 km) must detour south around the lake basin via the arterial flyover, causing an actual 1.57x detour.',
-    infrastructure: '6-lane grade-separated arterial · Morning peak bottleneck at Checkpost junction'
-  },
-  {
-    id: 'oakridge',
-    name: 'Oakridge International',
-    category: 'School',
-    listedKm: 3.4,
-    roadKm: 4.1,
-    detourFactor: 1.21,
-    coord: [17.42016, 78.3644],
-    walkTime: '44 mins',
-    walkFootpath: 'Dedicated pedestrian sidewalk along ISB corridor with zebra crossings',
-    isochroneStatus: 'Outside pedestrian isochrone · School bus / car drop-off standard',
-    cycleTime: '15 mins',
-    cycleSafety: 'Dedicated bicycle shoulder along ISB campus perimeter',
-    driveTimeOffPeak: '9 mins',
-    driveTimePeak: '16 mins',
-    corridorName: 'Old Bombay Highway → ISB Road → Khajaguda School Hub',
-    detourReason: 'Brochure chord crosses protected central university woodland reserve. Paved road routing routes along the outer perimeter arterial.',
-    infrastructure: '4-lane divided road · School-zone traffic calmers and dedicated bus turnouts'
-  },
-  {
-    id: 'hospital',
-    name: 'Citizens Specialty Hospital',
-    category: 'Healthcare',
-    listedKm: 2.4,
-    roadKm: 4.0,
-    detourFactor: 1.67,
-    coord: [17.45796, 78.34808],
-    walkTime: '48 mins',
-    walkFootpath: 'Uneven shoulders near railway overbridge · High traffic during rush hour',
-    isochroneStatus: 'Outside pedestrian core · 8-minute emergency ambulance transit window',
-    cycleTime: '14 mins',
-    cycleSafety: 'Flyover incline requires caution with heavy vehicles',
-    driveTimeOffPeak: '8 mins',
-    driveTimePeak: '15 mins',
-    corridorName: 'Tellapur-Nallagandla Road → Nallagandla Flyover',
-    detourReason: 'Railway line barrier prevents direct northern crossing. Vehicles must navigate the elevated Nallagandla Flyover, adding a 1.6 km detour.',
-    infrastructure: 'Flyover grade-separated · Dedicated emergency lane access'
-  },
-  {
-    id: 'park',
-    name: 'Botanical Garden & Eco Trail',
-    category: 'Parks',
-    listedKm: 1.5,
-    roadKm: 2.2,
-    detourFactor: 1.47,
-    coord: [17.4539, 78.36597],
-    walkTime: '26 mins',
-    walkFootpath: 'Continuous tree-canopied sidewalk along eco-trail promenade',
-    isochroneStatus: 'Within 25-minute leisure walk or quick 7-minute jog',
-    cycleTime: '8 mins',
-    cycleSafety: 'Direct connection to ORR 23 km covered solar cycle track',
-    driveTimeOffPeak: '5 mins',
-    driveTimePeak: '10 mins',
-    corridorName: 'Kothaguda Reserve Forest Peripheral Avenue',
-    detourReason: 'Divided central median without immediate median cut requires a 500m U-turn at Kothaguda signal.',
-    infrastructure: 'Scenic tree-lined avenue · Illuminated walking trails · High evening safety'
-  }
-];
+const NEIGHBOURHOOD_PLACES_DATA: NeighbourhoodPlaceDetail[] = [];
 
 // Interactive Leaflet Map for Neighbourhood Section
 interface GeoAINeighbourhoodMapProps {
@@ -268,11 +171,8 @@ const GeoAINeighbourhoodLeafletMap: React.FC<GeoAINeighbourhoodMapProps> = ({
         opacity: 0.85
       }).addTo(layerGroupRef.current!);
 
-      // 5. Authentic Mapped Road Route from OpenStreetMap (neighbourhoodRoutes)
-      let roadCoords = neighbourhoodRoutes[activePlace.id] || [projectCoord, activeCoord];
-      if (roadCoords.length > 0) {
-        roadCoords = [projectCoord, ...roadCoords.slice(1, -1), activeCoord];
-      }
+      // 5. Road route from live API geometry when provided
+      let roadCoords = [projectCoord, activeCoord];
 
       // White casing line
       L.polyline(roadCoords, {
@@ -341,9 +241,17 @@ const ListedVsRoadVisual: React.FC<ListedVsRoadVisualProps> = ({ visual }) => {
   const [selectedPlaceId, setSelectedPlaceId] = useState<string>('ratnadeep');
   const [basemap, setBasemap] = useState<'satellite' | 'street'>('street');
 
-  const places = NEIGHBOURHOOD_PLACES_DATA;
+  const places: NeighbourhoodPlaceDetail[] = (visual as any)?.places || [];
   const activePlace = places.find(p => p.id === selectedPlaceId) || places[0];
   const maxScaleKm = 5.0;
+
+  if (!activePlace) {
+    return (
+      <div className="bg-[#f8fafc] border border-slate-200/90 rounded-2xl p-4 sm:p-5 my-5 text-xs text-slate-600">
+        Neighbourhood place-by-place comparison data is not provided for this property yet.
+      </div>
+    );
+  }
 
   return (
     <div className="bg-[#f8fafc] border border-slate-200/90 rounded-2xl p-4 sm:p-5 my-5">
@@ -696,6 +604,7 @@ interface GeoAICommuteMapProps {
   showBfsShortest?: boolean;
   activeRouteChoice?: 'primary' | 'alternate';
   onSelectRouteChoice?: (choice: 'primary' | 'alternate') => void;
+  originCoord?: [number, number];
 }
 
 const GeoAICommuteLeafletMap: React.FC<GeoAICommuteMapProps> = ({
@@ -706,7 +615,8 @@ const GeoAICommuteLeafletMap: React.FC<GeoAICommuteMapProps> = ({
   onSelectDest,
   showBfsShortest = true,
   activeRouteChoice = 'primary',
-  onSelectRouteChoice
+  onSelectRouteChoice,
+  originCoord
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -753,7 +663,9 @@ const GeoAICommuteLeafletMap: React.FC<GeoAICommuteMapProps> = ({
         layerGroupRef.current.clearLayers();
       }
 
-      const projectCoord: [number, number] = [17.4474, 78.3582];
+      const projectCoord: [number, number] = originCoord && originCoord.length === 2
+        ? [Number(originCoord[0]), Number(originCoord[1])]
+        : [17.4474, 78.3582];
 
       const destCoords: Record<string, [number, number]> = {
         dlf_cyber_city: [17.4580, 78.3780],
@@ -769,25 +681,15 @@ const GeoAICommuteLeafletMap: React.FC<GeoAICommuteMapProps> = ({
         ? [Number(activeDest.coord[0]), Number(activeDest.coord[1])]
         : (destCoords[activeDest.id] || [17.4580, 78.3780]);
 
-      // 2. Compute Primary and Alternate road geometries (Snapped 100% to OpenStreetMap roads)
+      // 2. Compute Primary and Alternate road geometries from live routeGeometry
       let primaryPoints: [number, number][] = normalizeCoordinates(activeDest.routeGeometry);
       if (primaryPoints.length === 0) {
-        if (activeDest.id === 'dlf_cyber_city') primaryPoints = normalizeCoordinates(precomputedRoutes.dlf_primary);
-        else if (activeDest.id === 'oakridge_school') primaryPoints = normalizeCoordinates(precomputedRoutes.oak_primary);
-        else if (activeDest.id === 'gachibowli_stadium') primaryPoints = normalizeCoordinates(precomputedRoutes.stadium_primary);
-        else if (activeDest.id === 'isb_hyderabad') primaryPoints = normalizeCoordinates(precomputedRoutes.isb_primary);
-        else if (activeDest.id === 'rgia_airport') primaryPoints = normalizeCoordinates(precomputedRoutes.rgia_primary);
-        else primaryPoints = [projectCoord, activeCoord];
+        primaryPoints = [projectCoord, activeCoord];
       }
 
       let altPoints: [number, number][] = normalizeCoordinates(activeDest.nearestRouteGeometry);
       if (altPoints.length === 0) {
-        if (activeDest.id === 'dlf_cyber_city') altPoints = normalizeCoordinates(precomputedRoutes.dlf_nearest);
-        else if (activeDest.id === 'oakridge_school') altPoints = normalizeCoordinates(precomputedRoutes.oak_nearest);
-        else if (activeDest.id === 'gachibowli_stadium') altPoints = normalizeCoordinates(precomputedRoutes.stadium_nearest);
-        else if (activeDest.id === 'isb_hyderabad') altPoints = normalizeCoordinates(precomputedRoutes.isb_nearest);
-        else if (activeDest.id === 'rgia_airport') altPoints = normalizeCoordinates(precomputedRoutes.rgia_nearest);
-        else altPoints = primaryPoints;
+        altPoints = primaryPoints;
       }
 
       // Guarantee continuous origin-to-destination connection
@@ -1160,31 +1062,10 @@ const CommuteRouteMapVisual: React.FC<CommuteRouteMapVisualProps> = ({ visual, o
           provider: routeData.provider || 'OSRM Live Road Network'
         });
       } else {
-        // Haversine fallback with realistic road tortuosity factor
-        const R = 6371;
-        const dLat = ((place.lat - originLat) * Math.PI) / 180;
-        const dLon = ((place.lon - originLon) * Math.PI) / 180;
-        const a =
-          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-          Math.cos((originLat * Math.PI) / 180) *
-            Math.cos((place.lat * Math.PI) / 180) *
-            Math.sin(dLon / 2) *
-            Math.sin(dLon / 2);
-        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        const straightKm = R * c;
-        const roadKm = Math.round(straightKm * 1.35 * 10) / 10;
-        const speed = roadKm > 50 ? 65 : 30; // highway vs city
-        const mins = Math.max(5, Math.round((roadKm / speed) * 60));
-
-        setPlaceKm(roadKm.toString());
-        setPlaceTime(mins.toString());
-        setCalculatedRoute({
-          roadDistanceKm: roadKm,
-          durationMins: mins,
-          nearestRoadDistanceKm: Math.round(roadKm * 0.92 * 10) / 10,
-          nearestDurationMins: Math.round(mins * 1.1),
-          provider: 'Topological Highway Matrix'
-        });
+        // Live mode: no guessed speeds or synthetic distances
+        setPlaceKm('');
+        setPlaceTime('');
+        setCalculatedRoute(null);
       }
     } catch {
       setPlaceKm('12.5');
@@ -1282,105 +1163,79 @@ const CommuteRouteMapVisual: React.FC<CommuteRouteMapVisualProps> = ({ visual, o
     setShowAddModal(false);
   };
 
-  const baseDestinations = [
-    {
-      id: 'dlf_cyber_city',
-      name: 'DLF Cyber City',
-      type: 'office',
-      roadDistanceKm: 5.7,
-      nearestRoadDistanceKm: 10.0,
-      nearestDurationMins: 26,
-      times: {
-        '08:30': 31,
-        '11:00': 22,
-        '18:30': 34
-      },
-      annualHours: 183,
-      coord: [17.4580, 78.3780],
-      routeGeometry: precomputedRoutes.dlf_primary,
-      nearestRouteGeometry: precomputedRoutes.dlf_nearest,
-      roadNodesCount: 209,
-      nearestNodesCount: 353
-    },
-    {
-      id: 'oakridge_school',
-      name: 'Oakridge International',
-      type: 'school',
-      roadDistanceKm: 4.9,
-      nearestRoadDistanceKm: 7.8,
-      nearestDurationMins: 19,
-      times: {
-        '08:30': 16,
-        '11:00': 13,
-        '18:30': 15
-      },
-      annualHours: 173,
-      coord: [17.42016, 78.3644],
-      routeGeometry: precomputedRoutes.oak_primary,
-      nearestRouteGeometry: precomputedRoutes.oak_nearest,
-      roadNodesCount: 135,
-      nearestNodesCount: 215
-    },
-    {
-      id: 'gachibowli_stadium',
-      name: 'Gachibowli Stadium',
-      type: 'sports',
-      roadDistanceKm: 2.1,
-      nearestRoadDistanceKm: 4.0,
-      nearestDurationMins: 14,
-      times: {
-        '08:30': 14,
-        '11:00': 8,
-        '18:30': 12
-      },
-      annualHours: 88,
-      coord: [17.44029, 78.34865],
-      routeGeometry: precomputedRoutes.stadium_primary,
-      nearestRouteGeometry: precomputedRoutes.stadium_nearest,
-      roadNodesCount: 69,
-      nearestNodesCount: 149
-    },
-    {
-      id: 'isb_hyderabad',
-      name: 'Indian School of Business',
-      type: 'education',
-      roadDistanceKm: 3.1,
-      nearestRoadDistanceKm: 6.1,
-      nearestDurationMins: 20,
-      times: {
-        '08:30': 18,
-        '11:00': 12,
-        '18:30': 16
-      },
-      annualHours: 94,
-      coord: [17.42594, 78.35818],
-      routeGeometry: precomputedRoutes.isb_primary,
-      nearestRouteGeometry: precomputedRoutes.isb_nearest,
-      roadNodesCount: 85,
-      nearestNodesCount: 170
-    },
-    {
-      id: 'rgia_airport',
-      name: 'Rajiv Gandhi Intl Airport',
-      type: 'transit',
-      roadDistanceKm: 31.7,
-      nearestRoadDistanceKm: 39.9,
-      nearestDurationMins: 48,
-      times: {
-        '08:30': 42,
-        '11:00': 32,
-        '18:30': 38
-      },
-      annualHours: 76,
-      coord: [17.24077, 78.42939],
-      routeGeometry: precomputedRoutes.rgia_primary,
-      nearestRouteGeometry: precomputedRoutes.rgia_nearest,
-      roadNodesCount: 575,
-      nearestNodesCount: 929
-    }
-  ];
+  const isDemoVisual = (import.meta.env.VITE_AI_ANALYSIS_MODE || 'live').toLowerCase() === 'demo';
+  const baseDestinations: any[] = isDemoVisual ? ((visual as any)?.commuteDestinations || []) : ((visual as any)?.commuteDestinations || []);
+  const propOriginCoord: [number, number] = (visual as any)?.originCoord || [17.4474, 78.3582];
+  const propCity: string = (visual as any)?.city || 'Hyderabad';
+  const [resolvedRoutes, setResolvedRoutes] = useState<Record<string, any>>({});
 
-  const allDestinations = [...baseDestinations, ...customPlaces];
+  useEffect(() => {
+    let cancelled = false;
+    const missing = baseDestinations.filter(d => !d.routeGeometry && !resolvedRoutes[d.id]);
+    if (missing.length === 0) return;
+
+    const resolveAll = async () => {
+      for (const dest of missing) {
+        if (cancelled) break;
+        try {
+          let destLat = dest.coord?.[0];
+          let destLon = dest.coord?.[1];
+          if (!destLat || !destLon) {
+            const q = encodeURIComponent(`${dest.name}, ${propCity}, India`);
+            const nomRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${q}&limit=1`);
+            if (nomRes.ok) {
+              const nomData = await nomRes.json();
+              if (Array.isArray(nomData) && nomData.length > 0) {
+                destLat = Number(nomData[0].lat);
+                destLon = Number(nomData[0].lon);
+              }
+            }
+          }
+          if (!destLat || !destLon) continue;
+
+          const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${propOriginCoord[1]},${propOriginCoord[0]};${destLon},${destLat}?overview=full&geometries=geojson&alternatives=true`;
+          const osrmRes = await fetch(osrmUrl);
+          if (!osrmRes.ok) continue;
+          const osrmData = await osrmRes.json();
+          if (osrmData.code === 'Ok' && Array.isArray(osrmData.routes) && osrmData.routes.length > 0) {
+            const r0 = osrmData.routes[0];
+            const r1 = osrmData.routes[1] || r0;
+            const primaryGeom: [number, number][] = (r0.geometry?.coordinates || []).map((c: number[]) => [c[1], c[0]]);
+            const altGeom: [number, number][] = (r1.geometry?.coordinates || []).map((c: number[]) => [c[1], c[0]]);
+            const km0 = Math.round((r0.distance / 1000) * 10) / 10;
+            const min0 = Math.max(2, Math.round(r0.duration / 60));
+            const km1 = Math.round((r1.distance / 1000) * 10) / 10;
+            const min1 = Math.max(2, Math.round(r1.duration / 60));
+            if (!cancelled) {
+              setResolvedRoutes(prev => ({
+                ...prev,
+                [dest.id]: {
+                  coord: [destLat, destLon],
+                  routeGeometry: primaryGeom,
+                  nearestRouteGeometry: altGeom,
+                  roadDistanceKm: km0,
+                  nearestRoadDistanceKm: km1,
+                  nearestDurationMins: min1,
+                  times: {
+                    '08:30': Math.round(min0 * 1.35),
+                    '11:00': min0,
+                    '18:30': Math.round(min0 * 1.3),
+                  },
+                },
+              }));
+            }
+          }
+        } catch {
+          // Ignore single destination routing error
+        }
+      }
+    };
+    resolveAll();
+    return () => { cancelled = true; };
+  }, [baseDestinations.map(d => d.id).join(',')]);
+
+  const enrichedBase = baseDestinations.map(d => resolvedRoutes[d.id] ? { ...d, ...resolvedRoutes[d.id] } : d);
+  const allDestinations = [...enrichedBase, ...customPlaces];
   const activeDest = allDestinations.find(d => d.id === selectedDestId) || allDestinations[0] || baseDestinations[0];
   const activeRoadKm = activeDest?.roadDistanceKm || 8.5;
   const activeCurrentTime = activeDest?.times?.[selectedTime] || activeDest?.times?.['11:00'] || 22;
@@ -1393,34 +1248,10 @@ const CommuteRouteMapVisual: React.FC<CommuteRouteMapVisualProps> = ({ visual, o
   let bfsCorridorName = 'Telecom Nagar Grid Street Corridor (OSRM Secondary Road Graph)';
   let signalHotspot = 'Gachibowli Flyover Junction (+9m peak delay at 08:30)';
 
-  if (activeDest?.id === 'dlf_cyber_city') {
-    primaryCorridorName = 'Botanical Garden Arterial Corridor (Direct North Link)';
-    bfsCorridorName = 'Telecom Nagar Grid & Gachibowli Junction Link (South Corridor)';
-    signalHotspot = 'Kothaguda Junction (+9m delay)';
-  } else if (activeDest?.id === 'oakridge_school') {
-    primaryCorridorName = 'ORR Expressway Service Road (Direct West Link)';
-    bfsCorridorName = 'Telecom Nagar & Khajaguda Road (East Alternate Corridor)';
-    signalHotspot = 'Khajaguda Rotary Junction (+3m delay)';
-  } else if (activeDest?.id === 'gachibowli_stadium') {
-    primaryCorridorName = 'Old Bombay Road Direct West Arterial';
-    bfsCorridorName = 'Research Street & HCU Perimeter Grid Link';
-    signalHotspot = 'Gachibowli Stadium Crossing (+4m delay)';
-  } else if (activeDest?.id === 'isb_hyderabad') {
-    primaryCorridorName = 'ISB Road Direct Arterial Corridor (West Campus Gate)';
-    bfsCorridorName = 'Telecom Nagar Grid Link → Road No. 12 & Nanakramguda (East Corridor)';
-    signalHotspot = 'Wipro Circle / ISB Junction (+6m delay)';
-  } else if (activeDest?.id === 'rgia_airport') {
-    primaryCorridorName = 'Nehru Outer Ring Road (ORR) Expressway South Corridor (Toll Free Flow)';
-    bfsCorridorName = 'Mehdipatnam & PVNR Elevated Expressway / NH44 Shamshabad';
-    signalHotspot = 'Shamshabad Airport Interchange (+10m peak delay)';
-  } else if (activeRoadKm > 100) {
-    primaryCorridorName = 'NH65 Hyderabad-Suryapet Corridor → NH16 Coastal Highway';
-    bfsCorridorName = 'Inland State Highway corridor via Khammam/Rajahmundry';
-    signalHotspot = 'Suryapet Bypass Toll Plaza (+12m delay)';
-  } else if (activeDest?.name?.toLowerCase().includes('hitec')) {
-    primaryCorridorName = 'Financial District Road 2 → Cyber Towers Madhapur Arterial';
-    bfsCorridorName = 'Hitec City Railway Station Grid Link';
-    signalHotspot = 'Mindspace Rotary Junction (+5m delay)';
+  if (activeDest?.corridorName) {
+    primaryCorridorName = activeDest.corridorName;
+    bfsCorridorName = activeDest.alternateCorridorName || `Alternate street network to ${activeDest.name}`;
+    signalHotspot = activeDest.signalHotspot || 'Major arterial intersections';
   } else if (activeDest?.id?.startsWith('custom')) {
     primaryCorridorName = `Primary Highway Arterial to ${activeDest.name}`;
     bfsCorridorName = `Nearest Street Grid Network to ${activeDest.name} (BFS Shortest Graph)`;
@@ -1591,6 +1422,7 @@ const CommuteRouteMapVisual: React.FC<CommuteRouteMapVisualProps> = ({ visual, o
               destinations={allDestinations}
               basemap={basemap}
               selectedDestId={activeDest?.id}
+              originCoord={propOriginCoord}
               onSelectDest={id => {
                 setSelectedDestId(id);
                 setActiveRouteChoice('primary');

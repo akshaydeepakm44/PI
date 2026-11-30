@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { propertyApi } from '../../services/api';
 import {
   Search,
   MapPin,
@@ -15,57 +17,17 @@ import {
   ChevronRight
 } from 'lucide-react';
 
-interface FeaturedProject {
-  id: string | number;
-  propId: number;
-  name: string;
-  location: string;
-  city: string;
-  builder: string;
-  status: string;
-  priceMin: string;
-  image: string;
-}
-
-const FEATURED_PROJECTS: FeaturedProject[] = [
-  {
-    id: 'ramky',
-    propId: 1,
-    name: 'Ramky Kingston Park Orbit',
-    location: 'Gopanapally',
-    city: 'Hyderabad',
-    builder: 'Ramky Estates',
-    status: 'Under construction',
-    priceMin: '₹1.12 Cr',
-    image: '/design/buyer-1.jpeg'
-  },
-  {
-    id: 'aurelia',
-    propId: 2,
-    name: 'Aurelia Heights',
-    location: 'Puppalaguda',
-    city: 'Hyderabad',
-    builder: 'Aurelia Developers',
-    status: 'Under construction',
-    priceMin: '₹1.58 Cr',
-    image: '/design/buyer-2.jpeg'
-  },
-  {
-    id: 'sattva',
-    propId: 3,
-    name: 'Sattva Greenwood',
-    location: 'Kokapet',
-    city: 'Hyderabad',
-    builder: 'Sattva Group',
-    status: 'Ready to move',
-    priceMin: '₹1.52 Cr',
-    image: '/design/buyer-3.jpeg'
-  }
-];
-
 export const LandingPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const navigate = useNavigate();
+
+  const { data: properties = [] } = useQuery({
+    queryKey: ['landing-properties'],
+    queryFn: () => propertyApi.getProperties()
+  });
+
+  const featuredProjects = properties.slice(0, 3);
+  const spotlight = properties[0] || null;
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,11 +44,10 @@ export const LandingPage: React.FC = () => {
 
   return (
     <div className="portal-home">
-      {/* Hero Section matching client portal */}
       <section className="home-hero" aria-labelledby="home-title">
         <div className="home-hero-copy">
           <p className="home-eyebrow">
-            <MapPin size={15} /> Find your place in Hyderabad
+            <MapPin size={15} /> Real-time property directory
           </p>
           <h1 id="home-title">
             A home that fits.
@@ -94,10 +55,9 @@ export const LandingPage: React.FC = () => {
             <span>A life that flows.</span>
           </h1>
           <p className="home-hero-description">
-            Find a neighbourhood you love, a commute that works, and a home that feels like yours.
+            Explore verified property listings, builder documents, and evidence-backed location analysis in one place.
           </p>
 
-          {/* Search form matching client styling */}
           <form className="home-search" role="search" onSubmit={handleSearch}>
             <label htmlFor="home-project-search">Where would you like to live?</label>
             <div>
@@ -116,39 +76,36 @@ export const LandingPage: React.FC = () => {
             </div>
           </form>
 
-          {/* Quick Locality Chips */}
-          <div className="home-popular">
-            <span>Explore</span>
-            {['Gopanapally', 'Kokapet', 'Tellapur'].map((locality) => (
-              <button
-                key={locality}
-                type="button"
-                onClick={() => handleLocalityClick(locality)}
-                className="inline-flex items-center gap-1 cursor-pointer hover:underline"
-              >
-                {locality}
-                <ArrowUpRight size={13} />
-              </button>
-            ))}
-          </div>
+          {properties.length > 0 && (
+            <div className="home-popular">
+              <span>Explore</span>
+              {Array.from(new Set(properties.map((p) => p.locality).filter(Boolean))).slice(0, 3).map((locality) => (
+                <button
+                  key={locality}
+                  type="button"
+                  onClick={() => handleLocalityClick(locality)}
+                  className="inline-flex items-center gap-1 cursor-pointer hover:underline"
+                >
+                  {locality}
+                  <ArrowUpRight size={13} />
+                </button>
+              ))}
+            </div>
+          )}
 
-          <div className="flex flex-wrap items-center gap-4 mt-2">
-            <Link to="/directory" className="home-browse-link">
-              Browse all 7 projects <ArrowRight size={17} />
+          <div className="mt-6 flex items-center gap-3 flex-wrap text-xs text-[#5c5c5c]">
+            <Link to="/directory" className="inline-flex items-center gap-1.5 font-medium hover:text-[#111111]">
+              <Building2 size={14} />
+              <span>Browse all listings</span>
             </Link>
-            <span className="text-[#d1d5db]">|</span>
-            <Link
-              to="/builder"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition-colors"
-            >
-              <Building2 size={14} className="text-emerald-700" />
+            <span>·</span>
+            <Link to="/builder" className="inline-flex items-center gap-1.5 font-medium hover:text-[#111111]">
               <span>Builder Console</span>
               <ArrowUpRight size={13} />
             </Link>
           </div>
         </div>
 
-        {/* Hero Visual on Right with Floating Spotlight Card */}
         <div className="home-hero-visual">
           <img
             src="/design/hero.jpeg"
@@ -156,61 +113,73 @@ export const LandingPage: React.FC = () => {
             fetchPriority="high"
           />
           <span className="home-image-label">A little closer to your everyday.</span>
-          <Link to="/properties/1" className="home-spotlight">
-            <div>
-              <small>Spaces to come home to</small>
-              <strong>Ramky Kingston Park Orbit</strong>
-              <span>Gopanapally, Hyderabad</span>
-            </div>
-            <span className="home-spotlight-arrow">
-              <ArrowUpRight size={23} />
-            </span>
-          </Link>
+          {spotlight && (
+            <Link to={`/properties/${spotlight.id}`} className="home-spotlight">
+              <div>
+                <small>Published listing</small>
+                <strong>{spotlight.name}</strong>
+                <span>{spotlight.locality}, {spotlight.city}</span>
+              </div>
+              <span className="home-spotlight-arrow">
+                <ArrowUpRight size={23} />
+              </span>
+            </Link>
+          )}
         </div>
       </section>
 
-      {/* Featured Projects Section matching client portal */}
       <section className="home-featured" aria-labelledby="home-featured-title">
         <div className="home-section-heading">
           <div>
-            <p className="home-eyebrow">Your next chapter</p>
-            <h2 id="home-featured-title">Start with a few favourites.</h2>
-            <p>Explore homes across Hyderabad, with the details in one place.</p>
+            <p className="home-eyebrow">Published properties</p>
+            <h2 id="home-featured-title">Latest listings</h2>
+            <p>Properties published by builders in the database.</p>
           </div>
           <Link to="/directory" className="inline-flex items-center gap-1.5 font-medium hover:underline text-sm">
             View all projects <ArrowRight size={18} />
           </Link>
         </div>
 
-        <div className="home-project-grid">
-          {FEATURED_PROJECTS.map((project) => (
-            <Link
-              key={project.id}
-              to={`/properties/${project.propId}`}
-              className="home-project group"
-            >
-              <div className="home-project-image">
-                <img src={project.image} alt={project.name} loading="lazy" />
-                <span>{project.status}</span>
-              </div>
-              <div className="home-project-copy">
-                <p>
-                  <MapPin size={14} className="inline mr-1 text-[#5c5c5c]" />
-                  {project.location}, {project.city}
-                </p>
-                <h3 className="group-hover:text-[#1e6b3a] transition-colors">{project.name}</h3>
-                <small>by {project.builder}</small>
-                <div>
-                  <strong>{project.priceMin} onwards</strong>
-                  <ArrowUpRight size={20} className="text-[#5c5c5c] group-hover:text-[#1e6b3a] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                </div>
-              </div>
-            </Link>
-          ))}
-        </div>
+        {featuredProjects.length === 0 ? (
+          <div className="p-8 rounded-xl border border-slate-200 bg-white text-center text-sm text-slate-600">
+            No published properties yet. Builders can add and publish properties from the{' '}
+            <Link to="/builder" className="underline font-semibold text-slate-900">Builder Console</Link>.
+          </div>
+        ) : (
+          <div className="home-project-grid">
+            {featuredProjects.map((project) => {
+              const photoUrl = (project.photos && project.photos.length > 0 && typeof project.photos[0] === 'object' && project.photos[0].url)
+                ? project.photos[0].url
+                : '/design/buyer-1.jpeg';
+              return (
+                <Link
+                  key={project.id}
+                  to={`/properties/${project.id}`}
+                  className="home-project group"
+                >
+                  <div className="home-project-image">
+                    <img src={photoUrl} alt={project.name} loading="lazy" />
+                    <span>{project.construction_status || 'Published'}</span>
+                  </div>
+                  <div className="home-project-copy">
+                    <p>
+                      <MapPin size={14} className="inline mr-1 text-[#5c5c5c]" />
+                      {project.locality}, {project.city}
+                    </p>
+                    <h3 className="group-hover:text-[#1e6b3a] transition-colors">{project.name}</h3>
+                    <small>by {project.seller_name}</small>
+                    <div>
+                      <strong>{project.asking_price || 'Price on request'}</strong>
+                      <ArrowUpRight size={20} className="text-[#5c5c5c] group-hover:text-[#1e6b3a] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
       </section>
 
-      {/* Editorial Value Proposition / Tools Section */}
       <section className="home-tools" aria-label="Tools for your home search">
         <div>
           <p className="home-eyebrow">Make room for what matters</p>
@@ -228,53 +197,33 @@ export const LandingPage: React.FC = () => {
             icon: Columns,
             title: 'See the whole picture',
             desc: 'Compare prices, spaces and neighbourhoods side by side.',
-            link: '/dashboard?tab=comparison'
+            link: '/compare'
           },
           {
             icon: Route,
-            title: 'Picture your everyday',
-            desc: 'Keep work, school and your favourite places in the picture.',
-            link: '/dashboard?tab=commute'
+            title: 'Check your daily drive',
+            desc: 'Measure real road distances from each property to your places.',
+            link: '/commute'
+          },
+          {
+            icon: Sparkles,
+            title: 'Evidence-first intelligence',
+            desc: 'Every figure traces to builder entries, documents, or live providers.',
+            link: '/directory'
           }
-        ].map(({ icon: Icon, title, desc, link }) => (
-          <Link key={title} to={link} className="hover:border-[#10261a] transition-colors">
-            <Icon size={23} className="text-[#10261a]" />
-            <h3>{title}</h3>
-            <p>{desc}</p>
-            <span>
-              Explore <ArrowRight size={16} />
-            </span>
-          </Link>
-        ))}
-      </section>
-
-      {/* Real-time AI Intelligence Engine Showcase Banner */}
-      <section className="mt-16 p-8 rounded-2xl bg-[#f7f7f7] border border-[#e6e6e6] flex flex-col md:flex-row items-center justify-between gap-6">
-        <div className="space-y-2 max-w-2xl">
-          <div className="flex items-center gap-2">
-            <span className="w-6 h-6 rounded-md bg-[#10261a] text-[#8bcaa0] flex items-center justify-center">
-              <Sparkles size={14} />
-            </span>
-            <span className="text-xs font-semibold tracking-wide uppercase text-[#1e6b3a] font-mono">
-              Property Intelligence Engine Active
-            </span>
-          </div>
-          <h3 className="text-xl font-heading font-semibold text-[#111111]">
-            Deterministic due-diligence, spatial intelligence & verified numbers.
-          </h3>
-          <p className="text-xs text-[#5c5c5c] leading-relaxed">
-            Unlike static portals with placeholder buttons, HiiN actively computes incremental carpet costs (₹12,500/sqft), room connectivity ratios, cross-ventilation azimuths, and live CPCB atmospheric telemetry across all 9 property modules.
-          </p>
-        </div>
-        <div className="flex items-center gap-3 w-full md:w-auto">
-          <Link
-            to="/properties/1"
-            className="w-full md:w-auto px-5 py-2.5 rounded-lg bg-[#10261a] text-white font-medium text-xs hover:bg-[#1e6b3a] transition-colors flex items-center justify-center gap-2"
-          >
-            <span>Test Ramky Kingston Engine</span>
-            <ArrowRight size={14} />
-          </Link>
-        </div>
+        ].map((tool) => {
+          const Icon = tool.icon;
+          return (
+            <Link key={tool.title} to={tool.link} className="home-tool group">
+              <div className="flex items-center justify-between mb-2">
+                <Icon size={20} className="text-[#1e6b3a]" />
+                <ChevronRight size={16} className="text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+              </div>
+              <h3>{tool.title}</h3>
+              <p>{tool.desc}</p>
+            </Link>
+          );
+        })}
       </section>
     </div>
   );

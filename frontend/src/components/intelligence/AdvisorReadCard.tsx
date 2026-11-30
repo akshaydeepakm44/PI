@@ -25,6 +25,7 @@ import {
   SAMPLE_ADVISOR_READ_FOR_YOU
 } from '../../demo/sampleAnalyses';
 import { featureIntelligenceApi } from '../../services/api';
+import { AdminFeedback } from '../admin/AdminFeedback';
 
 export interface AdvisorReadCardProps {
   propertyId: number;
@@ -62,7 +63,7 @@ export const AdvisorReadCard: React.FC<AdvisorReadCardProps> = ({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const analysisMode = (import.meta.env.VITE_AI_ANALYSIS_MODE || 'demo').toLowerCase();
+  const analysisMode = (import.meta.env.VITE_AI_ANALYSIS_MODE || 'live').toLowerCase();
 
   useEffect(() => {
     return () => {
@@ -290,6 +291,18 @@ export const AdvisorReadCard: React.FC<AdvisorReadCardProps> = ({
             <p className="text-[17px] font-semibold text-[#0f172a] leading-relaxed">
               "{advisorData.signature_line}"
             </p>
+            <AdminFeedback
+              target={{
+                target_type: 'advisor_read',
+                target_key: `advisor:${propertyId}:signature`,
+                property_id: propertyId,
+                module: 'advisor_read',
+                section: 'advisor_read',
+                analytical_move: 'signature_line',
+                generated_by: analysisMode === 'demo' ? 'demo' : 'llm',
+                content_snapshot: { signature_line: advisorData.signature_line },
+              }}
+            />
           </div>
 
           {/* Perspective Switcher: General vs For You */}
@@ -429,6 +442,18 @@ export const AdvisorReadCard: React.FC<AdvisorReadCardProps> = ({
                   <div className="mt-3">
                     {renderSourceChip(item.family, item.source, item.date)}
                   </div>
+                  <AdminFeedback
+                    target={{
+                      target_type: 'advisor_read',
+                      target_key: `advisor:${propertyId}:finding:${item.id || idx}`,
+                      property_id: propertyId,
+                      module: 'advisor_read',
+                      section: 'advisor_read',
+                      analytical_move: item.family || 'finding',
+                      generated_by: analysisMode === 'demo' ? 'demo' : 'llm',
+                      content_snapshot: { claim: item.claim, why: item.why, changes_if: item.changes_if },
+                    }}
+                  />
                 </div>
               ))}
             </div>
@@ -455,6 +480,18 @@ export const AdvisorReadCard: React.FC<AdvisorReadCardProps> = ({
                   ))}
                 </div>
               )}
+              <AdminFeedback
+                target={{
+                  target_type: 'advisor_read',
+                  target_key: `advisor:${propertyId}:tension`,
+                  property_id: propertyId,
+                  module: 'advisor_read',
+                  section: 'advisor_read',
+                  analytical_move: 'tension',
+                  generated_by: analysisMode === 'demo' ? 'demo' : 'llm',
+                  content_snapshot: { text: advisorData.tension.text },
+                }}
+              />
             </div>
           )}
 
@@ -473,6 +510,21 @@ export const AdvisorReadCard: React.FC<AdvisorReadCardProps> = ({
               <p className="text-[15px] text-[#475569] leading-relaxed mt-1">
                 {advisorData.settle_first.why}
               </p>
+              <AdminFeedback
+                target={{
+                  target_type: 'advisor_read',
+                  target_key: `advisor:${propertyId}:settle_first`,
+                  property_id: propertyId,
+                  module: 'advisor_read',
+                  section: 'advisor_read',
+                  analytical_move: 'settle_first',
+                  generated_by: analysisMode === 'demo' ? 'demo' : 'llm',
+                  content_snapshot: {
+                    question: advisorData.settle_first.question,
+                    why: advisorData.settle_first.why,
+                  },
+                }}
+              />
             </div>
           )}
 
@@ -650,7 +702,7 @@ export const AdvisorReadCard: React.FC<AdvisorReadCardProps> = ({
                   type="text"
                   value={newPlaceName}
                   onChange={e => setNewPlaceName(e.target.value)}
-                  placeholder="e.g. Oakridge School, DLF Cyber City"
+                  placeholder="e.g. Central Station, Tech Park"
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600"
                 />
               </div>

@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-hi_in_db}
       POSTGRES_USER: ${POSTGRES_USER:-hi_in_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hi_in_strong_password_2026}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hi_in_change_me}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -15,6 +15,49 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    container_name: pi-redis
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  searxng:
+    image: searxng/searxng:latest
+    container_name: pi-searxng
+    restart: unless-stopped
+    environment:
+      - SEARXNG_SECRET=${SEARXNG_SECRET:-change_searxng_secret}
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    expose:
+      - "8080"
+    networks:
+      - default
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- 'http://127.0.0.1:8080/search?q=test&format=json' >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  crawl4ai:
+    profiles: ["js-render"]
+    image: unclecode/crawl4ai:latest
+    container_name: pi-crawl4ai
+    restart: unless-stopped
+    environment:
+      - HTTP_PROXY=${SSRF_PROXY_URL:-}
+      - HTTPS_PROXY=${SSRF_PROXY_URL:-}
+    networks:
+      - crawl4ai_isolated
+    expose:
+      - "11235"
+
   backend:
     build:
       context: ./backend
@@ -22,19 +65,81 @@ services:
     container_name: pi-backend
     restart: unless-stopped
     environment:
-      - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg2://${POSTGRES_USER:-hi_in_user}:${POSTGRES_PASSWORD:-hi_in_strong_password_2026}@postgres:5432/${POSTGRES_DB:-hi_in_db}}
+      - APP_ENV=${APP_ENV:-staging}
+      - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg2://${POSTGRES_USER:-hi_in_user}:${POSTGRES_PASSWORD:-hi_in_change_me}@postgres:5432/${POSTGRES_DB:-hi_in_db}}
+      - TEST_DATABASE_URL=${TEST_DATABASE_URL:-postgresql+psycopg2://${POSTGRES_USER:-hi_in_user}:${POSTGRES_PASSWORD:-hi_in_change_me}@postgres:5432/hi_in_test}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - DEMO_MODE=${DEMO_MODE:-false}
-      - SECRET_KEY=${SECRET_KEY:-hi_in_super_secret_jwt_key_development_2026}
+      - SECRET_KEY=${SECRET_KEY:-change_me_in_env}
       - AI_PROVIDER=${AI_PROVIDER:-openai_compatible}
       - AI_BASE_URL=${AI_BASE_URL:-}
       - AI_MODEL=${AI_MODEL:-current-model}
       - AI_API_KEY=${AI_API_KEY:-}
+      - AI_TIMEOUT_SECONDS=${AI_TIMEOUT_SECONDS:-30}
+      - SIMILARITY_THRESHOLD=${SIMILARITY_THRESHOLD:-0.85}
+      - PROPERTY_ANALYSIS_MODE=${PROPERTY_ANALYSIS_MODE:-live}
+      - SEARXNG_URL=${SEARXNG_URL:-http://searxng:8080}
+      - LLM_TEXT_BASE_URL=${LLM_TEXT_BASE_URL:-}
+      - LLM_TEXT_MODEL=${LLM_TEXT_MODEL:-}
+      - LLM_TEXT_API_KEY=${LLM_TEXT_API_KEY:-}
+      - LLM_VISION_BASE_URL=${LLM_VISION_BASE_URL:-}
+      - LLM_VISION_MODEL=${LLM_VISION_MODEL:-}
+      - LLM_VISION_API_KEY=${LLM_VISION_API_KEY:-}
+      - EMBEDDING_MODEL=${EMBEDDING_MODEL:-}
+      - RERANKER_MODEL=${RERANKER_MODEL:-}
+      - RENDER_JS_PAGES=${RENDER_JS_PAGES:-false}
     volumes:
       - backend_uploads:/app/uploads
+      - backend_backups:/app/backups
     expose:
       - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: pi-worker
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    environment:
+      - APP_ENV=${APP_ENV:-staging}
+      - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg2://${POSTGRES_USER:-hi_in_user}:${POSTGRES_PASSWORD:-hi_in_change_me}@postgres:5432/${POSTGRES_DB:-hi_in_db}}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - DEMO_MODE=${DEMO_MODE:-false}
+      - AI_PROVIDER=${AI_PROVIDER:-openai_compatible}
+      - AI_BASE_URL=${AI_BASE_URL:-}
+      - AI_MODEL=${AI_MODEL:-current-model}
+      - AI_API_KEY=${AI_API_KEY:-}
+      - AI_TIMEOUT_SECONDS=${AI_TIMEOUT_SECONDS:-30}
+      - SIMILARITY_THRESHOLD=${SIMILARITY_THRESHOLD:-0.85}
+      - PROPERTY_ANALYSIS_MODE=${PROPERTY_ANALYSIS_MODE:-live}
+      - SEARXNG_URL=${SEARXNG_URL:-http://searxng:8080}
+      - LLM_TEXT_BASE_URL=${LLM_TEXT_BASE_URL:-}
+      - LLM_TEXT_MODEL=${LLM_TEXT_MODEL:-}
+      - LLM_TEXT_API_KEY=${LLM_TEXT_API_KEY:-}
+      - LLM_VISION_BASE_URL=${LLM_VISION_BASE_URL:-}
+      - LLM_VISION_MODEL=${LLM_VISION_MODEL:-}
+      - LLM_VISION_API_KEY=${LLM_VISION_API_KEY:-}
+      - EMBEDDING_MODEL=${EMBEDDING_MODEL:-}
+      - RERANKER_MODEL=${RERANKER_MODEL:-}
+      - RENDER_JS_PAGES=${RENDER_JS_PAGES:-false}
+    volumes:
+      - backend_uploads:/app/uploads
+      - backend_backups:/app/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   frontend:
@@ -42,8 +147,8 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        VITE_AI_ANALYSIS_MODE: ${VITE_AI_ANALYSIS_MODE:-demo}
-        VITE_PROPERTY_ANALYSIS_DEMO: ${VITE_PROPERTY_ANALYSIS_DEMO:-true}
+        VITE_AI_ANALYSIS_MODE: ${VITE_AI_ANALYSIS_MODE:-live}
+        VITE_PROPERTY_ANALYSIS_DEMO: ${VITE_PROPERTY_ANALYSIS_DEMO:-false}
     container_name: pi-frontend-proxy
     restart: unless-stopped
     ports:
@@ -51,6 +156,41 @@ services:
     depends_on:
       - backend
 
+  frontend-dev:
+    profiles: ["dev"]
+    image: node:20-alpine
+    working_dir: /app
+    command: ["sh", "-c", "npm ci && npm run dev -- --host 0.0.0.0"]
+    volumes:
+      - ./frontend:/app
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_AI_ANALYSIS_MODE=${VITE_AI_ANALYSIS_MODE:-live}
+      - VITE_PROPERTY_ANALYSIS_DEMO=${VITE_PROPERTY_ANALYSIS_DEMO:-false}
+    depends_on:
+      - backend
+
+  staging-backup:
+    profiles: ["staging"]
+    image: postgres:16-alpine
+    restart: unless-stopped
+    entrypoint: ["sh", "-c", "while true; do pg_dump -h postgres -U ${POSTGRES_USER:-hi_in_user} -d ${POSTGRES_DB:-hi_in_db} > /backups/nightly_$(date +%Y%m%d).sql; sleep 86400; done"]
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-hi_in_change_me}
+    volumes:
+      - backend_backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   postgres_data:
+  redis_data:
   backend_uploads:
+  backend_backups:
+
+networks:
+  default:
+  crawl4ai_isolated:
+    internal: true

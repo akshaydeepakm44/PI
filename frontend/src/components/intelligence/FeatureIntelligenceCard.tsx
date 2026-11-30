@@ -726,7 +726,7 @@ export const FeatureIntelligenceCard: React.FC<FeatureIntelligenceCardProps> = (
           {module === 'commute' && (
             <button
               type="button"
-              onClick={() => alert('Add places dialog opened')}
+              onClick={() => { window.location.href = '/commute'; }}
               className="py-2 px-4 rounded-lg bg-white hover:bg-slate-50 text-[#0f172a] border border-slate-300 font-semibold text-sm shadow-xs transition-colors cursor-pointer"
             >
               Add my places

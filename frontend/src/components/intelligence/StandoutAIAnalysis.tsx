@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Sparkles, Loader2, RefreshCw, ChevronDown, ChevronUp, AlertCircle, Info, ShieldAlert } from 'lucide-react';
 import { SAMPLE_STANDOUT, StandoutAnalysisData } from '../../demo/sampleAnalyses';
 import { featureIntelligenceApi } from '../../services/api';
+import { AdminFeedback } from '../admin/AdminFeedback';
 
 export interface StandoutAIAnalysisProps {
   propertyId: number;
@@ -23,7 +24,7 @@ export const StandoutAIAnalysis: React.FC<StandoutAIAnalysisProps> = ({
   const cardRef = useRef<HTMLDivElement>(null);
   const loadingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const analysisMode = (import.meta.env.VITE_AI_ANALYSIS_MODE || 'demo').toLowerCase();
+  const analysisMode = (import.meta.env.VITE_AI_ANALYSIS_MODE || 'live').toLowerCase();
 
   useEffect(() => {
     return () => {
@@ -53,13 +54,7 @@ export const StandoutAIAnalysis: React.FC<StandoutAIAnalysisProps> = ({
           setData({
             signature_line: liveRes.signature_line,
             standouts: liveRes.standouts || [],
-            worth_weighing: liveRes.worth_weighing || {
-              id: 'worth_weighing_default',
-              metric: 'data_completeness',
-              claim: 'Data completeness blocks additional comparison',
-              why: 'Several detailed architectural specifications were not listed in the prospectus.',
-              changes_if: 'The builder uploads comprehensive architectural filings.'
-            },
+            worth_weighing: liveRes.worth_weighing || null,
             questions: liveRes.questions || [],
             data_that_would_strengthen: liveRes.data_that_would_strengthen || [],
             footer: liveRes.footer || {
@@ -229,6 +224,18 @@ export const StandoutAIAnalysis: React.FC<StandoutAIAnalysisProps> = ({
             <p className="text-lg font-heading font-bold text-[#0f172a] leading-snug">
               {data.signature_line}
             </p>
+            <AdminFeedback
+              target={{
+                target_type: 'standout',
+                target_key: `standout:${propertyId}:signature`,
+                property_id: propertyId,
+                module: 'standout',
+                section: 'standout',
+                analytical_move: 'signature_line',
+                generated_by: analysisMode === 'demo' ? 'demo' : 'llm',
+                content_snapshot: { signature_line: data.signature_line },
+              }}
+            />
           </div>
 
           {/* STANDOUTS (Up to 3 cards) */}
@@ -268,6 +275,18 @@ export const StandoutAIAnalysis: React.FC<StandoutAIAnalysisProps> = ({
                       {st.changes_if}
                     </div>
                   )}
+                  <AdminFeedback
+                    target={{
+                      target_type: 'standout',
+                      target_key: `standout:${propertyId}:finding:${st.id || idx}`,
+                      property_id: propertyId,
+                      module: 'standout',
+                      section: 'standout',
+                      analytical_move: st.peer_context || 'standout_metric',
+                      generated_by: analysisMode === 'demo' ? 'demo' : 'llm',
+                      content_snapshot: { claim: st.claim, why: st.why, changes_if: st.changes_if },
+                    }}
+                  />
                 </div>
               ))}
             </div>
@@ -293,6 +312,22 @@ export const StandoutAIAnalysis: React.FC<StandoutAIAnalysisProps> = ({
                   {data.worth_weighing.changes_if}
                 </div>
               )}
+              <AdminFeedback
+                target={{
+                  target_type: 'standout',
+                  target_key: `standout:${propertyId}:worth_weighing`,
+                  property_id: propertyId,
+                  module: 'standout',
+                  section: 'standout',
+                  analytical_move: 'worth_weighing',
+                  generated_by: analysisMode === 'demo' ? 'demo' : 'llm',
+                  content_snapshot: {
+                    claim: data.worth_weighing.claim,
+                    why: data.worth_weighing.why,
+                    changes_if: data.worth_weighing.changes_if,
+                  },
+                }}
+              />
             </div>
           )}
 

@@ -23,14 +23,47 @@ import {
 import { Property, BuyerPreferences } from '../../types';
 import { Badge } from '../common/Badge';
 import { featureIntelligenceApi } from '../../services/api';
-import {
-  ChatMessage,
-  EvidenceSourceType,
-  SUGGESTED_QUESTIONS,
-  getCurrentTimeFormatted,
-  getInitialDemoMessages,
-  simulateAssistantResponse
-} from '../../services/mockAssistantSimulator';
+
+export type EvidenceSourceType =
+  | 'Seller-provided information'
+  | 'Property listing'
+  | 'Location research'
+  | 'Calculated from listing data'
+  | 'Information unavailable';
+
+export interface ChatMessage {
+  id: string;
+  sender: 'buyer' | 'assistant';
+  text: string;
+  timestamp: string;
+  sources?: EvidenceSourceType[];
+  notVerifiedNotice?: boolean;
+}
+
+const SUGGESTED_QUESTIONS = [
+  'What are the key specifications of this property?',
+  'What documents or approvals are missing?',
+  'What questions should I ask the builder?',
+  'What does the location research show?'
+];
+
+function getCurrentTimeFormatted(): string {
+  return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function getInitialMessages(property?: Property | null): ChatMessage[] {
+  const name = property?.name || 'this property';
+  return [
+    {
+      id: 'init-1',
+      sender: 'assistant',
+      text: `Ask a question about **${name}**. Answers are grounded in builder entries, confirmed documents, and live provider data.`,
+      timestamp: getCurrentTimeFormatted(),
+      sources: ['Property listing'],
+      notVerifiedNotice: false
+    }
+  ];
+}
 
 interface AIAssistantChatProps {
   property?: Property | null;
@@ -47,7 +80,7 @@ export const AIAssistantChat: React.FC<AIAssistantChatProps> = ({
   isCompact = false,
   initialContext
 }) => {
-  const [messages, setMessages] = useState<ChatMessage[]>(() => getInitialDemoMessages(property));
+  const [messages, setMessages] = useState<ChatMessage[]>(() => getInitialMessages(property));
   const [inputQuery, setInputQuery] = useState(initialContext || '');
   const [isTyping, setIsTyping] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -93,28 +126,43 @@ export const AIAssistantChat: React.FC<AIAssistantChatProps> = ({
           text: res.answer,
           timestamp: getCurrentTimeFormatted(),
           sources: res.source === 'llm'
-            ? ['Seller-provided information', 'Sample calculation']
-            : ['Sample calculation', 'Property listing'],
+            ? ['Seller-provided information', 'Calculated from listing data']
+            : ['Calculated from listing data', 'Property listing'],
           notVerifiedNotice: false
         };
         setMessages((prev) => [...prev, assistantResponse]);
       } else {
-        const assistantResponse = await simulateAssistantResponse(textToSend, property, buyerPreferences);
-        setMessages((prev) => [...prev, assistantResponse]);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `asst-${Date.now()}`,
+            sender: 'assistant',
+            text: 'Select a property first to ask evidence-grounded questions.',
+            timestamp: getCurrentTimeFormatted(),
+            sources: ['Information unavailable']
+          }
+        ]);
       }
-    } catch (err: any) {
-      console.warn('Real agent follow-up failed, using fallback:', err);
-      const fallbackResponse = await simulateAssistantResponse(textToSend, property, buyerPreferences);
-      setMessages((prev) => [...prev, fallbackResponse]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `asst-${Date.now()}`,
+          sender: 'assistant',
+          text: 'Assistant is unavailable right now. Please try again shortly.',
+          timestamp: getCurrentTimeFormatted(),
+          sources: ['Information unavailable']
+        }
+      ]);
     } finally {
       setIsTyping(false);
       inputRef.current?.focus();
     }
   };
 
-  // Reset to sample initial state for presentation demo
+  // Reset to initial state
   const handleResetDemo = () => {
-    setMessages(getInitialDemoMessages(property));
+    setMessages(getInitialMessages(property));
     setInputQuery('');
     setIsTyping(false);
   };
@@ -159,14 +207,14 @@ export const AIAssistantChat: React.FC<AIAssistantChatProps> = ({
             Location research
           </span>
         );
-      case 'Sample calculation':
+      case 'Calculated from listing data':
         return (
           <span
             key={source}
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-purple-50 text-purple-700 border border-purple-200"
           >
             <Sparkles size={10} className="text-purple-500" />
-            Sample calculation
+            Calculated from listing data
           </span>
         );
       case 'Information unavailable':

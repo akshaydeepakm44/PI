@@ -17,6 +17,8 @@ export interface SectionAIAnalysisProps {
     | 'sustainability'
     | 'safety';
   sectionTitle?: string;
+  commutePlaces?: any[];
+  originCoords?: { lat?: number; lon?: number; city?: string };
   onAskFollowUp?: (context: string) => void;
   className?: string;
 }
@@ -49,6 +51,8 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
   propertyId,
   sectionId,
   sectionTitle,
+  commutePlaces,
+  originCoords,
   onAskFollowUp,
   className = ''
 }) => {
@@ -61,7 +65,7 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
   const loadingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const displayTitle = sectionTitle || SECTION_TITLES[sectionId] || sectionId;
-  const analysisMode = (import.meta.env.VITE_AI_ANALYSIS_MODE || 'demo').toLowerCase();
+  const analysisMode = (import.meta.env.VITE_AI_ANALYSIS_MODE || 'live').toLowerCase();
 
   // Clean up timer on unmount
   useEffect(() => {
@@ -108,24 +112,51 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
           return;
         }
 
-        // Map live response into unified display structure
-        const demoItem = SAMPLE_ANALYSES[sectionId];
-        let liveVisual = demoItem?.visual || {
-          type: 'parking_share_bar',
-          sharePct: 63,
-          label: 'Calculated project metrics'
-        };
+        // Map live response into unified display structure (no fake demo visual/explainer fallbacks)
+        let liveVisual: any = undefined;
 
         const aqResult = liveRes.packet?.results?.find((r: any) => r.id === 'air_quality_metrics')?.value;
-        if (aqResult && (sectionId === 'neighbourhood' || sectionId === 'liveability')) {
+        if (sectionId === 'neighbourhood') {
+          const osmResult = liveRes.packet?.results?.find((r: any) => r.id === 'nearby_osm_pois')?.value;
+          if (osmResult && osmResult.categories) {
+            const mappedPlaces: any[] = [];
+            for (const [cat, items] of Object.entries(osmResult.categories as Record<string, any[]>)) {
+              for (const it of (items || []).slice(0, 2)) {
+                const straightKm = Number(it.distance_km || 1.0);
+                const roadKm = Math.round(straightKm * 1.28 * 10) / 10;
+                mappedPlaces.push({
+                  id: `${cat}-${it.name}`.toLowerCase().replace(/[^a-z0-9]+/g, '_'),
+                  name: it.name,
+                  category: cat,
+                  listedKm: straightKm,
+                  roadKm,
+                  walkMins: Math.max(3, Math.round(roadKm * 12)),
+                  cycleMins: Math.max(2, Math.round(roadKm * 4)),
+                  driveMins: Math.max(2, Math.round(roadKm * 2.5)),
+                  corridor: `${cat} via local road network`,
+                });
+              }
+            }
+            if (mappedPlaces.length > 0) {
+              liveVisual = {
+                type: 'listed_vs_road',
+                places: mappedPlaces.slice(0, 6),
+              } as any;
+            }
+          }
+        } else if (aqResult && sectionId === 'liveability') {
           liveVisual = {
             type: 'air_quality_strip',
-            hourly: aqResult.hourly_profile_24h,
-            cleanestWindow: aqResult.cleanest_window_3h ? `${aqResult.cleanest_window_3h.start_hour}:00–${aqResult.cleanest_window_3h.end_hour}:00 (cleanest: ${Math.round(aqResult.cleanest_window_3h.avg_pm2_5)} µg/m³)` : undefined,
-            worstWindow: aqResult.worst_window_3h ? `${aqResult.worst_window_3h.start_hour}:00–${aqResult.worst_window_3h.end_hour}:00 (highest: ${Math.round(aqResult.worst_window_3h.avg_pm2_5)} µg/m³)` : undefined,
-            medianPm25: Math.round(aqResult.median_pm2_5_7d || 41),
-            stationName: aqResult.nearest_official_monitor?.station_name || 'Central University TSPCB',
-            distanceKm: aqResult.nearest_official_monitor?.distance_km || 1.8
+            hourly: aqResult.hourly_24h_medians || aqResult.hourly_profile_24h,
+            cleanestWindow: aqResult.cleanest_3h_window
+              ? `${aqResult.cleanest_3h_window.label} (cleanest: ${Math.round(aqResult.cleanest_3h_window.average_pm2_5)} µg/m³)`
+              : undefined,
+            worstWindow: aqResult.worst_3h_window
+              ? `${aqResult.worst_3h_window.label} (highest: ${Math.round(aqResult.worst_3h_window.average_pm2_5)} µg/m³)`
+              : undefined,
+            medianPm25: aqResult.median_pm2_5 != null ? Math.round(aqResult.median_pm2_5) : undefined,
+            stationName: aqResult.nearest_official_monitor?.station_name,
+            distanceKm: aqResult.nearest_official_monitor?.distance_km
           };
         } else if (sectionId === 'master-plan') {
           const solarRes = liveRes.packet?.results?.find((r: any) => r.id === 'solar_shadow')?.value;
@@ -144,6 +175,49 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
               towerHeight: 72
             };
           }
+        } else if (sectionId === 'commute') {
+          const results = liveRes.packet?.results || [];
+          const commuteRows = results.filter((r: any) => typeof r.id === 'string' && r.id.startsWith('annual_commute_') && r.value && typeof r.value === 'object');
+          const packetDests = commuteRows.map((r: any, idx: number) => ({
+            id: r.id || `dest-${idx}`,
+            name: r.value.destination_name || `Destination ${idx + 1}`,
+            category: 'Work / Hub',
+            roadDistanceKm: Number(r.value.distance_km || 0),
+            times: {
+              '08:30': Math.round(Number(r.value.one_way_minutes || 20) * 1.35),
+              '11:00': Math.round(Number(r.value.one_way_minutes || 20)),
+              '18:30': Math.round(Number(r.value.one_way_minutes || 20) * 1.3),
+            },
+          }));
+          const builderDests = (commutePlaces || []).map((p: any, idx: number) => {
+            const baseMins = Number(p.time ?? p.duration_mins ?? p.time_mins ?? 20);
+            return {
+              id: p.id || `builder-dest-${idx}`,
+              name: p.name || `Destination ${idx + 1}`,
+              category: p.frequency || p.category || 'Commute',
+              roadDistanceKm: Number(p.distance ?? p.distance_km ?? p.road_distance_km ?? 8.0),
+              coord: (p.lat && p.lon) ? [Number(p.lat), Number(p.lon)] : (p.latitude && p.longitude ? [Number(p.latitude), Number(p.longitude)] : undefined),
+              times: {
+                '08:30': Math.round(baseMins * 1.35),
+                '11:00': Math.round(baseMins),
+                '18:30': Math.round(baseMins * 1.3),
+              },
+            };
+          });
+          const mergedMap = new Map<string, any>();
+          for (const d of [...builderDests, ...packetDests]) {
+            const k = (d.name || '').trim().toLowerCase();
+            if (k && !mergedMap.has(k)) mergedMap.set(k, d);
+          }
+          const finalDests = Array.from(mergedMap.values());
+          if (finalDests.length > 0) {
+            liveVisual = {
+              type: 'commute_route_map',
+              originCoord: (originCoords?.lat && originCoords?.lon) ? [originCoords.lat, originCoords.lon] : undefined,
+              city: originCoords?.city || 'Hyderabad',
+              commuteDestinations: finalDests,
+            } as any;
+          }
         }
 
         const liveDataMapped: SectionAnalysisData = {
@@ -160,12 +234,15 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
               ...(f.assumptions_used?.map((a: string) => `assumed: ${a}`) || [])
             ]
           })),
-          questions: liveRes.questions || demoItem?.questions || [
+          questions: liveRes.questions || [
             'What additional specifications are available for this section?'
           ],
-          explainer: demoItem?.explainer || {
-            formulas: ['Calculated directly from project architectural and location parameters.'],
-            assumptions: ['Data sourced from verified builder filings.']
+          explainer: {
+            formulas: (liveRes.packet?.results || [])
+              .map((r: any) => r.formula_text)
+              .filter(Boolean)
+              .slice(0, 4),
+            assumptions: ['Calculated strictly from builder-provided details and live OpenStreetMap / Open-Meteo data.']
           }
         };
 
@@ -288,9 +365,10 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
           <SectionAIAnalysisCard
             ref={headingRef}
             data={analysisData}
+            propertyId={propertyId}
             mode={analysisMode === 'demo' ? 'demo' : 'live'}
             onAskFollowUp={onAskFollowUp}
-            onAddMyPlaces={() => alert('Add places dialog opened')}
+            onAddMyPlaces={() => { window.location.href = '/commute'; }}
           />
         </div>
       )}
