@@ -78,22 +78,27 @@ async def extract_from_link(
 
     if fetched.ok:
         visible_text, structured, injections = extract_visible_text_and_structured(fetched.text, url=final_url)
-    else:
-        # When a portal blocks datacenter IPs (e.g. 403), fall back to indexed search snippets via SearXNG / DDG
+
+    # If direct fetch failed (e.g. 403) OR returned thin JS-shell HTML (<300 chars and no structured JSON-LD),
+    # enrich from indexed search snippets via SearXNG / DDG using the cleaned project/locality slug.
+    has_structured = bool(structured and any(structured.values()))
+    if (not fetched.ok) or (len(visible_text.strip()) < 300 and not has_structured):
         try:
             parsed = urlparse(payload.url)
             slug = re.sub(r"[-_/]+", " ", parsed.path or "").strip()
+            slug = re.sub(r"\bnpxid\b.*$", "", slug, flags=re.I)
             slug = re.sub(r"\b(propertyDetails|te in|hi in|for sale|id [a-z0-9]+)\b", " ", slug, flags=re.I)
             slug = re.sub(r"\s+", " ", slug).strip()[:120]
-            provider = SearXNGSearchProvider() if settings.SEARXNG_URL else DuckDuckGoSearchProvider()
-            hits = await provider.search(f"{parsed.netloc} {slug}".strip(), max_results=5)
-            snippet_lines = [f"{h.title}. {h.snippet}" for h in hits if (h.title or h.snippet)]
-            if snippet_lines:
-                visible_text = "\n".join(snippet_lines)
+            if slug:
+                provider = SearXNGSearchProvider() if settings.SEARXNG_URL else DuckDuckGoSearchProvider()
+                hits = await provider.search(slug, max_results=6)
+                snippet_lines = [f"{h.title}. {h.snippet}" for h in hits if (h.title or h.snippet)]
+                if snippet_lines:
+                    visible_text = (visible_text + "\n" + "\n".join(snippet_lines)).strip()
         except Exception:
-            visible_text = ""
+            pass
 
-        if not visible_text:
+        if not fetched.ok and not visible_text.strip():
             job = models.PropertyAnalysisJob(
                 user_id=current_user.id if current_user else None,
                 source_type="link",
