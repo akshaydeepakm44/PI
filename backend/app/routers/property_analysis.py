@@ -1,4 +1,6 @@
+import re
 from typing import Any, Dict, Optional
+from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -10,6 +12,7 @@ from app.database import get_db
 from app.services.geocoding import forward_geocode
 from app.services.web_extractor import extract_listing_fields, extract_visible_text_and_structured, detect_prompt_injection
 from app.services.web_fetcher import fetch_safe_url, validate_and_resolve_url
+from app.services.web_search import DuckDuckGoSearchProvider, SearXNGSearchProvider
 
 router = APIRouter(prefix="/v1/property-analysis", tags=["Property Analysis"])
 
@@ -68,28 +71,49 @@ async def extract_from_link(
         raise HTTPException(status_code=400, detail=f"Invalid or blocked URL: {exc}")
 
     fetched = await fetch_safe_url(payload.url)
-    if not fetched.ok:
-        job = models.PropertyAnalysisJob(
-            user_id=current_user.id if current_user else None,
-            source_type="link",
-            source_url=payload.url,
-            status="blocked",
-            blocked_reason=fetched.blocked_reason,
-            extracted_fields={},
-            confirmed_fields={},
-        )
-        db.add(job)
-        db.commit()
-        db.refresh(job)
-        return {
-            "job_id": job.id,
-            "status": "blocked",
-            "blocked": True,
-            "blocked_reason": fetched.blocked_reason,
-            "message": "We couldn't read this page. Paste the text or upload a screenshot instead.",
-        }
+    visible_text = ""
+    structured: Dict[str, Any] = {}
+    injections = []
+    final_url = fetched.final_url or payload.url
 
-    visible_text, structured, injections = extract_visible_text_and_structured(fetched.text, url=fetched.final_url)
+    if fetched.ok:
+        visible_text, structured, injections = extract_visible_text_and_structured(fetched.text, url=final_url)
+    else:
+        # When a portal blocks datacenter IPs (e.g. 403), fall back to indexed search snippets via SearXNG / DDG
+        try:
+            parsed = urlparse(payload.url)
+            slug = re.sub(r"[-_/]+", " ", parsed.path or "").strip()
+            slug = re.sub(r"\b(propertyDetails|te in|hi in|for sale|id [a-z0-9]+)\b", " ", slug, flags=re.I)
+            slug = re.sub(r"\s+", " ", slug).strip()[:120]
+            provider = SearXNGSearchProvider() if settings.SEARXNG_URL else DuckDuckGoSearchProvider()
+            hits = await provider.search(f"{parsed.netloc} {slug}".strip(), max_results=5)
+            snippet_lines = [f"{h.title}. {h.snippet}" for h in hits if (h.title or h.snippet)]
+            if snippet_lines:
+                visible_text = "\n".join(snippet_lines)
+        except Exception:
+            visible_text = ""
+
+        if not visible_text:
+            job = models.PropertyAnalysisJob(
+                user_id=current_user.id if current_user else None,
+                source_type="link",
+                source_url=payload.url,
+                status="blocked",
+                blocked_reason=fetched.blocked_reason,
+                extracted_fields={},
+                confirmed_fields={},
+            )
+            db.add(job)
+            db.commit()
+            db.refresh(job)
+            return {
+                "job_id": job.id,
+                "status": "blocked",
+                "blocked": True,
+                "blocked_reason": fetched.blocked_reason,
+                "message": "We couldn't read this page. Paste the text or upload a screenshot instead.",
+            }
+
     fields = await extract_listing_fields(visible_text, structured_data=structured)
 
     lat = None
@@ -108,7 +132,7 @@ async def extract_from_link(
     job = models.PropertyAnalysisJob(
         user_id=current_user.id if current_user else None,
         source_type="link",
-        source_url=fetched.final_url,
+        source_url=final_url,
         status="awaiting_confirmation",
         current_step="Extracted listing fields; awaiting user confirmation",
         extracted_fields=fields,
