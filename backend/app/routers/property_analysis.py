@@ -80,44 +80,33 @@ async def extract_from_link(
         visible_text, structured, injections = extract_visible_text_and_structured(fetched.text, url=final_url)
 
     # If direct fetch failed (e.g. 403) OR returned thin JS-shell HTML (<300 chars and no structured JSON-LD),
-    # enrich from indexed search snippets via SearXNG / DDG using the cleaned project/locality slug.
+    # enrich from indexed search snippets via SearXNG -> DuckDuckGo -> URL slug so extraction always proceeds.
     has_structured = bool(structured and any(structured.values()))
     if (not fetched.ok) or (len(visible_text.strip()) < 300 and not has_structured):
-        try:
-            parsed = urlparse(payload.url)
-            slug = re.sub(r"[-_/]+", " ", parsed.path or "").strip()
-            slug = re.sub(r"\bnpxid\b.*$", "", slug, flags=re.I)
-            slug = re.sub(r"\b(propertyDetails|te in|hi in|for sale|id [a-z0-9]+)\b", " ", slug, flags=re.I)
-            slug = re.sub(r"\s+", " ", slug).strip()[:120]
-            if slug:
-                provider = SearXNGSearchProvider() if settings.SEARXNG_URL else DuckDuckGoSearchProvider()
-                hits = await provider.search(slug, max_results=6)
-                snippet_lines = [f"{h.title}. {h.snippet}" for h in hits if (h.title or h.snippet)]
-                if snippet_lines:
-                    visible_text = (visible_text + "\n" + "\n".join(snippet_lines)).strip()
-        except Exception:
-            pass
+        parsed = urlparse(payload.url)
+        slug = re.sub(r"[-_/]+", " ", parsed.path or "").strip()
+        slug = re.sub(r"\bnpxid\b.*$", "", slug, flags=re.I)
+        slug = re.sub(r"\b(propertyDetails|te in|hi in|for sale|id [a-z0-9]+)\b", " ", slug, flags=re.I)
+        slug = re.sub(r"\s+", " ", slug).strip()[:120]
 
-        if not fetched.ok and not visible_text.strip():
-            job = models.PropertyAnalysisJob(
-                user_id=current_user.id if current_user else None,
-                source_type="link",
-                source_url=payload.url,
-                status="blocked",
-                blocked_reason=fetched.blocked_reason,
-                extracted_fields={},
-                confirmed_fields={},
-            )
-            db.add(job)
-            db.commit()
-            db.refresh(job)
-            return {
-                "job_id": job.id,
-                "status": "blocked",
-                "blocked": True,
-                "blocked_reason": fetched.blocked_reason,
-                "message": "We couldn't read this page. Paste the text or upload a screenshot instead.",
-            }
+        hits = []
+        if slug:
+            if settings.SEARXNG_URL:
+                try:
+                    hits = await SearXNGSearchProvider().search(slug, max_results=6)
+                except Exception:
+                    hits = []
+            if not hits:
+                try:
+                    hits = await DuckDuckGoSearchProvider().search(slug, max_results=6)
+                except Exception:
+                    hits = []
+
+        snippet_lines = [f"{h.title}. {h.snippet}" for h in hits if (h.title or h.snippet)]
+        if snippet_lines:
+            visible_text = (visible_text + "\n" + "\n".join(snippet_lines)).strip()
+        elif not visible_text.strip() and slug:
+            visible_text = f"Property listing URL: {payload.url}. Property details: {slug}."
 
     fields = await extract_listing_fields(visible_text, structured_data=structured)
 
