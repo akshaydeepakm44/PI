@@ -4,13 +4,15 @@ services:
     container_name: pi-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-hi_in_db}
+      POSTGRES_DB: ${POSTGRES_DB:-pi_db}
       POSTGRES_USER: ${POSTGRES_USER:-hi_in_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hi_in_change_me}
+    ports:
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hi_in_user} -d ${POSTGRES_DB:-hi_in_db}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hi_in_user} -d ${POSTGRES_DB:-pi_db}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -19,6 +21,8 @@ services:
     image: redis:7-alpine
     container_name: pi-redis
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -35,6 +39,8 @@ services:
       - SEARXNG_SECRET=${SEARXNG_SECRET:-change_searxng_secret}
     volumes:
       - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    ports:
+      - "127.0.0.1:8080:8080"
     expose:
       - "8080"
     networks:
@@ -66,7 +72,7 @@ services:
     restart: unless-stopped
     environment:
       - APP_ENV=${APP_ENV:-staging}
-      - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg2://${POSTGRES_USER:-hi_in_user}:${POSTGRES_PASSWORD:-hi_in_change_me}@postgres:5432/${POSTGRES_DB:-hi_in_db}}
+      - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg2://${POSTGRES_USER:-hi_in_user}:${POSTGRES_PASSWORD:-hi_in_change_me}@postgres:5432/${POSTGRES_DB:-pi_db}}
       - TEST_DATABASE_URL=${TEST_DATABASE_URL:-postgresql+psycopg2://${POSTGRES_USER:-hi_in_user}:${POSTGRES_PASSWORD:-hi_in_change_me}@postgres:5432/hi_in_test}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - DEMO_MODE=${DEMO_MODE:-false}
@@ -113,7 +119,7 @@ services:
     command: ["python", "-m", "app.worker"]
     environment:
       - APP_ENV=${APP_ENV:-staging}
-      - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg2://${POSTGRES_USER:-hi_in_user}:${POSTGRES_PASSWORD:-hi_in_change_me}@postgres:5432/${POSTGRES_DB:-hi_in_db}}
+      - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg2://${POSTGRES_USER:-hi_in_user}:${POSTGRES_PASSWORD:-hi_in_change_me}@postgres:5432/${POSTGRES_DB:-pi_db}}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - DEMO_MODE=${DEMO_MODE:-false}
       - AI_PROVIDER=${AI_PROVIDER:-openai_compatible}
@@ -175,7 +181,7 @@ services:
     profiles: ["staging"]
     image: postgres:16-alpine
     restart: unless-stopped
-    entrypoint: ["sh", "-c", "while true; do pg_dump -h postgres -U ${POSTGRES_USER:-hi_in_user} -d ${POSTGRES_DB:-hi_in_db} > /backups/nightly_$(date +%Y%m%d).sql; sleep 86400; done"]
+    entrypoint: ["sh", "-c", "while true; do pg_dump -h postgres -U ${POSTGRES_USER:-hi_in_user} -d ${POSTGRES_DB:-pi_db} > /backups/nightly_$(date +%Y%m%d).sql; sleep 86400; done"]
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD:-hi_in_change_me}
     volumes:
