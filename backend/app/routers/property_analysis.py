@@ -119,7 +119,8 @@ async def extract_from_link(
         if not relevant_hits:
             relevant_hits = hits[:3]
 
-        # If original URL failed/timed out, skip the timed-out domain and fetch another portal/builder page
+        # If original URL failed/timed out, skip the timed-out domain and fetch up to 2 alternate portal/builder pages
+        fetched_texts: list[str] = []
         if not fetched.ok and relevant_hits:
             orig_host = (parsed.netloc or "").lower().lstrip("www.")
             alt_candidates = [h for h in relevant_hits if orig_host not in (h.domain or "").lower()] or relevant_hits
@@ -129,17 +130,26 @@ async def extract_from_link(
                     if alt_fetch.ok and len(alt_fetch.text or "") > 300:
                         alt_vis, alt_st, alt_inj = extract_visible_text_and_structured(alt_fetch.text, url=alt_fetch.final_url)
                         if len(alt_vis.strip()) >= 200:
-                            visible_text = alt_vis
-                            structured = alt_st
-                            injections = alt_inj
-                            break
+                            fetched_texts.append(alt_vis[:4000])
+                            if not structured and alt_st:
+                                structured = alt_st
+                            injections.extend(alt_inj)
+                            if len(fetched_texts) >= 2:
+                                break
                 except Exception:
                     continue
 
+        # Put concise SearXNG snippets FIRST (often contain price, area, units, address), then fetched page bodies
         snippet_lines = [f"{h.title}. {h.snippet}" for h in relevant_hits if (h.title or h.snippet)]
+        parts = []
         if snippet_lines:
-            visible_text = (visible_text + "\n" + "\n".join(snippet_lines)).strip()
-        elif not visible_text.strip() and slug:
+            parts.append("\n".join(snippet_lines))
+        if visible_text.strip():
+            parts.append(visible_text.strip()[:4000])
+        parts.extend(fetched_texts)
+        if parts:
+            visible_text = "\n\n".join(parts)
+        elif slug:
             visible_text = f"Property listing URL: {payload.url}. Property details: {slug}."
 
     fields = await extract_listing_fields(visible_text, structured_data=structured)
