@@ -91,28 +91,39 @@ async def extract_from_link(
 
         hits = []
         if slug:
-            query_str = f"{slug} property India"
-            if settings.SEARXNG_URL:
-                try:
-                    hits = await SearXNGSearchProvider().search(query_str, language="en-IN", max_results=8)
-                except Exception:
-                    hits = []
-            if not hits:
-                try:
-                    hits = await DuckDuckGoSearchProvider().search(query_str, language="en-IN", max_results=6)
-                except Exception:
-                    hits = []
+            queries_to_try = [f"{slug} property India", f"{slug} price sq ft possession RERA"]
+            for q_try in queries_to_try:
+                q_hits = []
+                if settings.SEARXNG_URL:
+                    try:
+                        q_hits = await SearXNGSearchProvider().search(q_try, language="en-IN", max_results=6)
+                    except Exception:
+                        q_hits = []
+                if not q_hits:
+                    try:
+                        q_hits = await DuckDuckGoSearchProvider().search(q_try, language="en-IN", max_results=5)
+                    except Exception:
+                        q_hits = []
+                hits.extend(q_hits)
 
-        # Keep only hits relevant to the slug words (avoids off-topic regional results like French MVV)
+        # Keep only hits relevant to the slug words (avoids off-topic regional results)
         slug_tokens = [t.lower() for t in slug.split() if len(t) >= 4]
-        relevant_hits = [
-            h for h in hits
-            if any(tok in f"{h.title} {h.snippet} {h.url}".lower() for tok in slug_tokens)
-        ] or hits[:2]
+        seen_hit_urls = set()
+        relevant_hits = []
+        for h in hits:
+            if h.canonical_url in seen_hit_urls:
+                continue
+            seen_hit_urls.add(h.canonical_url)
+            if any(tok in f"{h.title} {h.snippet} {h.url}".lower() for tok in slug_tokens):
+                relevant_hits.append(h)
+        if not relevant_hits:
+            relevant_hits = hits[:3]
 
-        # If original URL failed/timed out, try fetching the top relevant search hit for full text
+        # If original URL failed/timed out, skip the timed-out domain and fetch another portal/builder page
         if not fetched.ok and relevant_hits:
-            for cand_hit in relevant_hits[:2]:
+            orig_host = (parsed.netloc or "").lower().lstrip("www.")
+            alt_candidates = [h for h in relevant_hits if orig_host not in (h.domain or "").lower()] or relevant_hits
+            for cand_hit in alt_candidates[:4]:
                 try:
                     alt_fetch = await fetch_safe_url(cand_hit.url)
                     if alt_fetch.ok and len(alt_fetch.text or "") > 300:
@@ -140,6 +151,8 @@ async def extract_from_link(
     if loc or city:
         try:
             geos = forward_geocode(f"{loc or ''} {city or ''}".strip(), limit=1)
+            if not geos and city:
+                geos = forward_geocode(str(city).strip(), limit=1)
             if geos:
                 lat = geos[0].get("latitude")
                 lon = geos[0].get("longitude")
