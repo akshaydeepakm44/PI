@@ -91,17 +91,17 @@ async def extract_from_link(
 
         hits = []
         if slug:
-            queries_to_try = [f"{slug} property India", f"{slug} price sq ft possession RERA"]
+            queries_to_try = [f"{slug} property India", f"{slug} price sq ft possession RERA", slug]
             for q_try in queries_to_try:
                 q_hits = []
                 if settings.SEARXNG_URL:
                     try:
-                        q_hits = await SearXNGSearchProvider().search(q_try, language="en-IN", max_results=6)
+                        q_hits = await SearXNGSearchProvider().search(q_try, language="en", max_results=6)
                     except Exception:
                         q_hits = []
                 if not q_hits:
                     try:
-                        q_hits = await DuckDuckGoSearchProvider().search(q_try, language="en-IN", max_results=5)
+                        q_hits = await DuckDuckGoSearchProvider().search(q_try, language="en", max_results=5)
                     except Exception:
                         q_hits = []
                 hits.extend(q_hits)

@@ -24,6 +24,14 @@ outgoing:
   pool_maxsize: 10
 
 engines:
+  - name: google
+    engine: google
+    shortcut: g
+    disabled: false
+  - name: brave
+    engine: brave
+    shortcut: br
+    disabled: false
   - name: duckduckgo
     engine: duckduckgo
     shortcut: ddg
