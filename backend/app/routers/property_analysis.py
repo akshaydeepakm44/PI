@@ -1,3 +1,4 @@
+import asyncio
 import re
 from typing import Any, Dict, Optional
 from urllib.parse import urlparse
@@ -91,20 +92,25 @@ async def extract_from_link(
 
         hits = []
         if slug:
-            queries_to_try = [f"{slug} property India", f"{slug} price sq ft possession RERA", slug]
-            for q_try in queries_to_try:
-                q_hits = []
-                if settings.SEARXNG_URL:
-                    try:
-                        q_hits = await SearXNGSearchProvider().search(q_try, language="en", max_results=6)
-                    except Exception:
-                        q_hits = []
-                if not q_hits:
-                    try:
-                        q_hits = await DuckDuckGoSearchProvider().search(q_try, language="en", max_results=5)
-                    except Exception:
-                        q_hits = []
-                hits.extend(q_hits)
+            queries_to_try = [f"{slug} property India", f"{slug} price sq ft possession RERA"]
+            if settings.SEARXNG_URL:
+                searx = SearXNGSearchProvider()
+                res_lists = await asyncio.gather(
+                    *[searx.search(q, language="en", max_results=6) for q in queries_to_try],
+                    return_exceptions=True,
+                )
+                for rl in res_lists:
+                    if isinstance(rl, list):
+                        hits.extend(rl)
+            else:
+                ddg = DuckDuckGoSearchProvider()
+                res_lists = await asyncio.gather(
+                    *[ddg.search(q, language="en", max_results=5) for q in queries_to_try],
+                    return_exceptions=True,
+                )
+                for rl in res_lists:
+                    if isinstance(rl, list):
+                        hits.extend(rl)
 
         # Keep only hits relevant to the slug words (avoids off-topic regional results)
         slug_tokens = [t.lower() for t in slug.split() if len(t) >= 4]
@@ -119,25 +125,27 @@ async def extract_from_link(
         if not relevant_hits:
             relevant_hits = hits[:3]
 
-        # If original URL failed/timed out, skip the timed-out domain and fetch up to 2 alternate portal/builder pages
+        # If original URL failed/timed out, skip the timed-out domain and fetch up to 3 alternate pages in parallel
         fetched_texts: list[str] = []
         if not fetched.ok and relevant_hits:
             orig_host = (parsed.netloc or "").lower().lstrip("www.")
             alt_candidates = [h for h in relevant_hits if orig_host not in (h.domain or "").lower()] or relevant_hits
-            for cand_hit in alt_candidates[:4]:
-                try:
-                    alt_fetch = await fetch_safe_url(cand_hit.url)
-                    if alt_fetch.ok and len(alt_fetch.text or "") > 300:
-                        alt_vis, alt_st, alt_inj = extract_visible_text_and_structured(alt_fetch.text, url=alt_fetch.final_url)
-                        if len(alt_vis.strip()) >= 200:
-                            fetched_texts.append(alt_vis[:4000])
-                            if not structured and alt_st:
-                                structured = alt_st
-                            injections.extend(alt_inj)
-                            if len(fetched_texts) >= 2:
-                                break
-                except Exception:
+            alt_results = await asyncio.gather(
+                *[fetch_safe_url(cand.url) for cand in alt_candidates[:3]],
+                return_exceptions=True,
+            )
+            for alt_fetch in alt_results:
+                if isinstance(alt_fetch, Exception) or not getattr(alt_fetch, "ok", False):
                     continue
+                if len(alt_fetch.text or "") > 300:
+                    alt_vis, alt_st, alt_inj = extract_visible_text_and_structured(alt_fetch.text, url=alt_fetch.final_url)
+                    if len(alt_vis.strip()) >= 200:
+                        fetched_texts.append(alt_vis[:4000])
+                        if not structured and alt_st:
+                            structured = alt_st
+                        injections.extend(alt_inj)
+                        if len(fetched_texts) >= 2:
+                            break
 
         # Put concise SearXNG snippets FIRST (often contain price, area, units, address), then fetched page bodies
         snippet_lines = [f"{h.title}. {h.snippet}" for h in relevant_hits if (h.title or h.snippet)]
