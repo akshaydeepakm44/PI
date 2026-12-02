@@ -67,10 +67,104 @@ def classify_domain_tier(url: str, builder_domain: Optional[str] = None, policy:
     for pt in pol.get("portal_domains", []):
         if host == pt or host.endswith("." + pt) or domain == pt:
             return "portal"
+
+
+def get_domain_policy(url: str, policy: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """
+    Return domain policy dict:
+    {"domain": str, "policy": "allow"|"user_content_only"|"blocked", "terms_checked_date": str|None, "notes": str}
+    """
+    pol = policy or load_source_policy()
+    ext = tldextract.extract(url or "")
+    domain = f"{ext.domain}.{ext.suffix}".lower() if ext.suffix else ext.domain.lower()
+    host = (urlparse(url or "").hostname or "").lower()
+
+    for deny in pol.get("deny_domains", []):
+        if host == deny or host.endswith("." + deny) or domain == deny:
+            return {
+                "domain": domain or host,
+                "policy": "blocked",
+                "terms_checked_date": None,
+                "notes": "Domain is in deny_domains.",
+            }
+
+    domain_policies = pol.get("domain_policies", {})
+    for candidate in (host, domain):
+        if candidate and candidate in domain_policies:
+            entry = domain_policies[candidate]
+            return {
+                "domain": candidate,
+                "policy": entry.get("policy", "user_content_only"),
+                "terms_checked_date": entry.get("terms_checked_date"),
+                "notes": entry.get("notes", ""),
+            }
+
+    for pt in pol.get("portal_domains", []):
+        if host == pt or host.endswith("." + pt) or domain == pt:
+            return {
+                "domain": domain or host,
+                "policy": "user_content_only",
+                "terms_checked_date": None,
+                "notes": "Portal domain defaults to user_content_only until human confirms permission or licensed data access.",
+            }
+
+    return {
+        "domain": domain or host,
+        "policy": "allow",
+        "terms_checked_date": None,
+        "notes": "Default allow subject to robots.txt, noindex, and rate limits.",
+    }
     for cm in pol.get("community_domains", []):
         if host == cm or host.endswith("." + cm) or domain == cm:
             return "community"
     return "portal"
+
+
+def get_domain_policy(url: str, policy: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """
+    Return domain policy dict:
+    {"domain": str, "policy": "allow"|"user_content_only"|"blocked", "terms_checked_date": str|None, "notes": str}
+    """
+    pol = policy or load_source_policy()
+    ext = tldextract.extract(url or "")
+    domain = f"{ext.domain}.{ext.suffix}".lower() if ext.suffix else ext.domain.lower()
+    host = (urlparse(url or "").hostname or "").lower()
+
+    for deny in pol.get("deny_domains", []):
+        if host == deny or host.endswith("." + deny) or domain == deny:
+            return {
+                "domain": domain or host,
+                "policy": "blocked",
+                "terms_checked_date": None,
+                "notes": "Domain is in deny_domains.",
+            }
+
+    domain_policies = pol.get("domain_policies", {})
+    for candidate in (host, domain):
+        if candidate and candidate in domain_policies:
+            entry = domain_policies[candidate]
+            return {
+                "domain": candidate,
+                "policy": entry.get("policy", "user_content_only"),
+                "terms_checked_date": entry.get("terms_checked_date"),
+                "notes": entry.get("notes", ""),
+            }
+
+    for pt in pol.get("portal_domains", []):
+        if host == pt or host.endswith("." + pt) or domain == pt:
+            return {
+                "domain": domain or host,
+                "policy": "user_content_only",
+                "terms_checked_date": None,
+                "notes": "Portal domain defaults to user_content_only until human confirms permission or licensed data access.",
+            }
+
+    return {
+        "domain": domain or host,
+        "policy": "allow",
+        "terms_checked_date": None,
+        "notes": "Default allow subject to robots.txt, noindex, and rate limits.",
+    }
 
 
 @dataclass
@@ -244,7 +338,7 @@ class DuckDuckGoSearchProvider(SearchProvider):
             return cached[1][:max_results]
 
         headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "User-Agent": settings.FETCH_USER_AGENT,
             "Accept-Language": "en-IN,en;q=0.9",
         }
         async with httpx.AsyncClient(timeout=self.timeout_seconds, follow_redirects=True) as client:

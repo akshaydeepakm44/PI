@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "")
     RERANKER_MODEL: str = os.getenv("RERANKER_MODEL", "")
     RENDER_JS_PAGES: bool = os.getenv("RENDER_JS_PAGES", "false").lower() in ("true", "1", "yes")
+    CRAWL4AI_URL: str = os.getenv("CRAWL4AI_URL", "")
     SEARCH_MAX_QUERIES: int = int(os.getenv("SEARCH_MAX_QUERIES", "8"))
     FETCH_MAX_PAGES: int = int(os.getenv("FETCH_MAX_PAGES", "12"))
     FETCH_USER_AGENT: str = os.getenv("FETCH_USER_AGENT", "HI-IN-PropertyAnalysis/1.0 (+https://example.invalid/bot)")

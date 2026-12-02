@@ -65,17 +65,89 @@ def detect_prompt_injection(text: str) -> List[str]:
     return found
 
 
+def _flatten_json_to_lines(obj: Any, prefix: str = "", out: Optional[List[str]] = None, limit: int = 80) -> List[str]:
+    """Flatten nested JSON/dict/list into concise 'key: value' lines using pure JSON data (no script execution)."""
+    if out is None:
+        out = []
+    if len(out) >= limit:
+        return out
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if len(out) >= limit:
+                break
+            k_str = str(k).strip()
+            if k_str.startswith("@") and k_str not in ("@type", "@id"):
+                continue
+            nxt = f"{prefix}.{k_str}" if prefix else k_str
+            _flatten_json_to_lines(v, nxt, out, limit)
+    elif isinstance(obj, list):
+        for idx, item in enumerate(obj[:10]):
+            if len(out) >= limit:
+                break
+            _flatten_json_to_lines(item, f"{prefix}[{idx}]" if prefix else f"[{idx}]", out, limit)
+    elif obj is not None:
+        val_s = re.sub(r"\s+", " ", str(obj)).strip()
+        if val_s and len(val_s) <= 220:
+            out.append(f"{prefix}: {val_s}" if prefix else val_s)
+    return out
+
+
+def _extract_script_json_blocks(raw_html: str) -> List[Tuple[str, Any]]:
+    """
+    Safely parse JSON data blocks inside <script> tags using json.loads / raw_decode.
+    Never executes scripts and never passes raw JS to the model.
+    """
+    soup = BeautifulSoup(raw_html or "", "html.parser")
+    blocks: List[Tuple[str, Any]] = []
+    decoder = json.JSONDecoder()
+    for sc in soup.find_all("script"):
+        stype = (sc.get("type") or "").strip().lower()
+        sid = (sc.get("id") or "").strip()
+        raw_txt = (sc.string or sc.get_text() or "").strip()
+        if not raw_txt or len(raw_txt) > 500_000:
+            continue
+        if stype in ("application/json", "application/ld+json") or sid in ("__NEXT_DATA__", "__NUXT_DATA__"):
+            try:
+                parsed = json.loads(raw_txt)
+                label = "JSON-LD" if stype == "application/ld+json" else f"ScriptJSON({sid or 'json'})"
+                blocks.append((label, parsed))
+                continue
+            except Exception:
+                pass
+        # Match safe static assignments like window.__INITIAL_STATE__ = {...};
+        m = re.search(r"(?:window\.__[A-Z0-9_]+__|__INITIAL_STATE__|__DATA__)\s*=\s*(\{)", raw_txt)
+        if m:
+            try:
+                parsed, _ = decoder.raw_decode(raw_txt[m.start(1):])
+                blocks.append(("ScriptJSON(window_state)", parsed))
+            except Exception:
+                pass
+    return blocks
+
+
 def extract_visible_text_and_structured(raw_html: str, url: str = "") -> Tuple[str, Dict[str, Any], List[str]]:
     """
-    Strip scripts/styles/hidden elements, extract visible main text via trafilatura (+BS4 fallback),
-    and structured JSON-LD / microdata via extruct.
+    Parse JSON-LD, microdata, Open Graph tags, and script JSON blocks with a JSON parser,
+    strip executable scripts/styles/hidden elements, extract visible main text via trafilatura (+BS4 fallback),
+    and flatten embedded data to labelled text for strict quote-checked extraction.
     """
+    raw_soup = BeautifulSoup(raw_html or "", "html.parser")
+    script_json_blocks = _extract_script_json_blocks(raw_html)
+
     cleaned_html = _strip_hidden_html(raw_html)
     structured: Dict[str, Any] = {}
     try:
         structured = extruct.extract(cleaned_html, base_url=url or None, syntaxes=["json-ld", "microdata"]) or {}
     except Exception:
         structured = {}
+
+    # Also capture JSON-LD parsed directly from raw_html in case _strip_hidden_html removed script tags
+    raw_json_ld = [blk for lbl, blk in script_json_blocks if lbl == "JSON-LD"]
+    if raw_json_ld and not structured.get("json-ld"):
+        structured["json-ld"] = raw_json_ld
+    other_script_json = [blk for lbl, blk in script_json_blocks if lbl != "JSON-LD"]
+    if other_script_json:
+        structured["script-json"] = other_script_json
 
     main_text = ""
     try:
@@ -84,22 +156,46 @@ def extract_visible_text_and_structured(raw_html: str, url: str = "") -> Tuple[s
         main_text = ""
 
     soup = BeautifulSoup(cleaned_html, "html.parser")
-    meta_parts: List[str] = []
-    if soup.title and soup.title.string:
-        meta_parts.append(soup.title.string.strip())
-    for m_name in ("description", "og:title", "og:description"):
-        tag = soup.find("meta", attrs={"name": m_name}) or soup.find("meta", attrs={"property": m_name})
-        if tag and tag.get("content"):
-            meta_parts.append(str(tag["content"]).strip())
+    labelled_parts: List[str] = []
+    embedded_types: List[str] = []
+
+    if raw_soup.title and raw_soup.title.string:
+        labelled_parts.append(f"[Title] {raw_soup.title.string.strip()}")
+
+    # Open Graph & description meta tags
+    og_found = False
+    for tag in raw_soup.find_all("meta"):
+        prop = (tag.get("property") or tag.get("name") or "").strip()
+        content = (tag.get("content") or "").strip()
+        if not content:
+            continue
+        if prop.lower().startswith("og:") or prop.lower() in ("description", "keywords"):
+            labelled_parts.append(f"[OpenGraph] {prop}: {content}")
+            if prop.lower().startswith("og:"):
+                og_found = True
+    if og_found:
+        embedded_types.append("opengraph")
+
     if structured.get("json-ld"):
-        try:
-            meta_parts.append(json.dumps(structured["json-ld"], ensure_ascii=False)[:2500])
-        except Exception:
-            pass
+        embedded_types.append("json-ld")
+        for line in _flatten_json_to_lines(structured["json-ld"], prefix="jsonld", limit=60):
+            labelled_parts.append(f"[JSON-LD] {line}")
+
+    if structured.get("microdata"):
+        embedded_types.append("microdata")
+        for line in _flatten_json_to_lines(structured["microdata"], prefix="microdata", limit=40):
+            labelled_parts.append(f"[Microdata] {line}")
+
+    if other_script_json:
+        embedded_types.append("script-json")
+        for line in _flatten_json_to_lines(other_script_json, prefix="data", limit=40):
+            labelled_parts.append(f"[Embedded JSON] {line}")
+
+    structured["_embedded_types"] = embedded_types
 
     fallback_text = re.sub(r"\s+", " ", soup.get_text(" ", strip=True))
     base_text = main_text.strip() if len(main_text.strip()) >= 80 else fallback_text
-    meta_prefix = "\n".join(p for p in meta_parts if p)
+    meta_prefix = "\n".join(p for p in labelled_parts if p)
     visible_text = f"{meta_prefix}\n{base_text}".strip() if meta_prefix else base_text
     injections = detect_prompt_injection(visible_text)
     return visible_text, structured, injections
@@ -204,6 +300,43 @@ def _conf_to_float(conf: Any) -> float:
     return 0.0
 
 
+def _infer_area_type_from_quote(quote: Optional[str], declared: Optional[str] = None) -> str:
+    q = (quote or "").lower()
+    if re.search(r"super\s*built[- ]?up|sbua", q):
+        return "super_built_up"
+    if "saleable" in q:
+        return "saleable"
+    if re.search(r"built[- ]?up", q):
+        return "built_up"
+    if "carpet" in q:
+        return "carpet"
+    return "not stated"
+
+
+def _is_date_confirmed_in_quote(quote: Optional[str], label_in_quote: Any) -> bool:
+    if label_in_quote is False:
+        return False
+    q = (quote or "").lower()
+    return bool(re.search(r"possession|handover|completion|ready\s*(?:by|to|in)|oc\s*date", q))
+
+
+def propose_project_name_from_url(url: str) -> Optional[str]:
+    """
+    Propose a candidate project name purely from the URL slug for the blocked-state search helper.
+    NEVER fed to the extractor and NEVER given a quote.
+    """
+    from urllib.parse import urlparse
+    parsed = urlparse((url or "").strip())
+    slug = re.sub(r"[-_/]+", " ", parsed.path or "").strip()
+    slug = re.sub(r"\bnpxid\b.*$", "", slug, flags=re.I)
+    slug = re.sub(r"\b(propertyDetails|for sale|id [a-z0-9]+|html?)\b", " ", slug, flags=re.I)
+    slug = re.sub(r"\s+", " ", slug).strip()
+    if not slug or len(slug) < 3:
+        return None
+    words = [w for w in slug.split() if len(w) > 1][:6]
+    return " ".join(w.capitalize() for w in words) if words else None
+
+
 def _fact_to_legacy(fact: Any, visible_text: str) -> Optional[Dict[str, Any]]:
     if not isinstance(fact, dict):
         return None
@@ -217,6 +350,7 @@ def _fact_to_legacy(fact: Any, visible_text: str) -> Optional[Dict[str, Any]]:
         "value": val,
         "quote": str(quote).strip(),
         "confidence": _conf_to_float(fact.get("confidence")),
+        "label_in_quote": fact.get("label_in_quote"),
     }
 
 
@@ -358,13 +492,24 @@ async def extract_listing_fields(
     for f in EXTRACTION_FIELDS:
         entry = raw_fields.get(f)
         if isinstance(entry, dict) and entry.get("value") is not None and verify_quote_verbatim(entry.get("quote"), visible_text):
-            verified[f] = {
+            q_str = entry.get("quote").strip()
+            item: Dict[str, Any] = {
                 "value": entry.get("value"),
-                "quote": entry.get("quote").strip(),
+                "quote": q_str,
                 "confidence": round(float(entry.get("confidence") or 0.0), 2),
             }
+            if f in ("super_builtup_area", "carpet_area"):
+                item["area_type"] = _infer_area_type_from_quote(q_str)
+            if f == "possession_date":
+                item["unconfirmed_date"] = not _is_date_confirmed_in_quote(q_str, entry.get("label_in_quote"))
+            verified[f] = item
         elif regex_fields.get(f, {}).get("value") is not None and verify_quote_verbatim(regex_fields[f].get("quote"), visible_text):
-            verified[f] = regex_fields[f]
+            item = dict(regex_fields[f])
+            if f in ("super_builtup_area", "carpet_area"):
+                item["area_type"] = _infer_area_type_from_quote(item.get("quote"))
+            if f == "possession_date":
+                item["unconfirmed_date"] = not _is_date_confirmed_in_quote(item.get("quote"), True)
+            verified[f] = item
         else:
             verified[f] = {"value": None, "quote": None, "confidence": 0.0}
 

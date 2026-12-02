@@ -19,3 +19,20 @@
   - `backend/tests/test_advisor_pipeline.py::test_map_engine_plausibility_guards` fails because `LOCAL_OSM_POIS` was emptied (`[]`) per fake-data removal.
   - `backend/tests/test_phase3.py` (3 tests: `test_generate_ai_report_deterministic`, `test_ai_report_api_endpoints`, `test_real_llm_evaluation_if_available`) fail because `generate_deterministic_fallback_report` now returns `"AI summary unavailable. Showing plain calculated figures only."` instead of the removed `executive_assessment` narrative.
   - `frontend/src/__tests__/NeighbourhoodCommuteAdvisor.test.tsx` (1 test: `3. My Commute`) fails because `baseDestinations` (`DLF Cyber City` = `31 mins`) was removed from `SectionAIAnalysisVisual.tsx`.
+
+## 3. Link-Extraction Diagnostics & Domain Policy (2026-12-02)
+- **Diagnostics Run (`build_fetch_diagnostics`):**
+  1. **Failing link (`https://www.99acres.com/mvv-and-gv-the-grand-madhurawada-visakhapatnam-npxid-r402731`)**:
+     - `domain_policy`: `"blocked"` (`99acres.com` in `backend/app/config/source_policy.json`)
+     - Local NAT64/SSRF check: `status_code=0`, `bytes=0`, `blocked_reason="ssrf_blocked: Blocked resolved non-public IP: 64:ff9b::17de:1fcf"`, `extracted_text_length=0`, `is_js_shell=false`, `embedded_data_present=false`, `timing_ms=181`.
+     - Server/IPv4 behavior: HTTP 403 / anti-bot challenge; domain policy enforces `page_not_readable` without auto-fetching or passing URL slugs to the extractor.
+  2. **Allowed site 1 (`https://en.wikipedia.org/wiki/Madhurawada`)**:
+     - `domain_policy`: `"allow"`
+     - `status_code=200`, `bytes=155587`, `content_type="text/html"`, `block_marker_found=false`, `extracted_text_length=6631`, `is_js_shell=false`, `embedded_data_present=true`, `embedded_data_types=["opengraph", "json-ld"]`, `timing_ms=2940`.
+  3. **Allowed site 2 (`https://en.wikipedia.org/wiki/Visakhapatnam`)**:
+     - `domain_policy`: `"allow"`
+     - `status_code=200`, `bytes=1175749`, `content_type="text/html"`, `block_marker_found=false`, `extracted_text_length=85148`, `is_js_shell=false`, `embedded_data_present=true`, `embedded_data_types=["opengraph", "json-ld"]`, `timing_ms=4445`.
+- **Domain Policy & Licensing Recommendation:**
+  - `backend/app/config/source_policy.json` records per-domain `policy` (`allow` | `user_content_only` | `blocked`), `terms_checked_date`, and `notes`.
+  - Major property portals (`99acres.com` as `blocked`; `magicbricks.com`, `housing.com`, `squareyards.com`, `commonfloor.com`, `nobroker.in` as `user_content_only`) remain restricted until a human confirms permission.
+  - **Recommendation:** Seek licensed data access / official API partnerships with property portals rather than automated scraping.

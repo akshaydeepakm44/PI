@@ -48,5 +48,82 @@
     "clickbait.invalid",
     "pornhub.com",
     "xvideos.com"
-  ]
+  ],
+  "domain_policies": {
+    "99acres.com": {
+      "policy": "blocked",
+      "terms_checked_date": "2026-12-02",
+      "notes": "Blocks automated fetching (HTTP 403 / anti-bot challenge) and ToS restricts automated scraping. Use user-provided content (paste/PDF/screenshot) or seek licensed data access."
+    },
+    "magicbricks.com": {
+      "policy": "user_content_only",
+      "terms_checked_date": "2026-12-02",
+      "notes": "Portal ToS restricts automated scraping; require user-provided content until human confirms permission or licensed data access is obtained."
+    },
+    "housing.com": {
+      "policy": "user_content_only",
+      "terms_checked_date": "2026-12-02",
+      "notes": "Portal ToS restricts automated scraping; require user-provided content until human confirms permission or licensed data access is obtained."
+    },
+    "squareyards.com": {
+      "policy": "user_content_only",
+      "terms_checked_date": "2026-12-02",
+      "notes": "Portal ToS restricts automated scraping; require user-provided content until human confirms permission or licensed data access is obtained."
+    },
+    "commonfloor.com": {
+      "policy": "user_content_only",
+      "terms_checked_date": "2026-12-02",
+      "notes": "Portal ToS restricts automated scraping; require user-provided content until human confirms permission or licensed data access is obtained."
+    },
+    "nobroker.in": {
+      "policy": "user_content_only",
+      "terms_checked_date": "2026-12-02",
+      "notes": "Portal ToS restricts automated scraping; require user-provided content until human confirms permission or licensed data access is obtained."
+    },
+    "rera.telangana.gov.in": {
+      "policy": "allow",
+      "terms_checked_date": "2026-12-02",
+      "notes": "Official public RERA registry; automated reading allowed subject to robots.txt and rate limits."
+    },
+    "maharerait.maharashtra.gov.in": {
+      "policy": "allow",
+      "terms_checked_date": "2026-12-02",
+      "notes": "Official public RERA registry; automated reading allowed subject to robots.txt and rate limits."
+    },
+    "rera.karnataka.gov.in": {
+      "policy": "allow",
+      "terms_checked_date": "2026-12-02",
+      "notes": "Official public RERA registry; automated reading allowed subject to robots.txt and rate limits."
+    },
+    "en.wikipedia.org": {
+      "policy": "allow",
+      "terms_checked_date": "2026-12-02",
+      "notes": "Open encyclopedia; automated reading allowed subject to robots.txt and rate limits."
+    },
+    "thehindu.com": {
+      "policy": "allow",
+      "terms_checked_date": "2026-12-02",
+      "notes": "News source; automated reading allowed subject to robots.txt and rate limits."
+    },
+    "indianexpress.com": {
+      "policy": "allow",
+      "terms_checked_date": "2026-12-02",
+      "notes": "News source; automated reading allowed subject to robots.txt and rate limits."
+    },
+    "livemint.com": {
+      "policy": "allow",
+      "terms_checked_date": "2026-12-02",
+      "notes": "News source; automated reading allowed subject to robots.txt and rate limits."
+    },
+    "moneycontrol.com": {
+      "policy": "allow",
+      "terms_checked_date": "2026-12-02",
+      "notes": "News source; automated reading allowed subject to robots.txt and rate limits."
+    },
+    "economictimes.indiatimes.com": {
+      "policy": "allow",
+      "terms_checked_date": "2026-12-02",
+      "notes": "News source; automated reading allowed subject to robots.txt and rate limits."
+    }
+  }
 }

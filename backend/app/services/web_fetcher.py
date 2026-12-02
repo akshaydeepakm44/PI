@@ -10,11 +10,12 @@ SSRF-safe HTTP/HTTPS page fetcher with:
 """
 import asyncio
 import ipaddress
+import logging
 import re
 import socket
 import time
-from dataclasses import dataclass
-from typing import Dict, Optional, Tuple
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
@@ -22,12 +23,23 @@ import httpx
 
 from app.config import settings
 from app.services.circuit_breaker import circuit_breaker
-from app.services.web_search import canonicalize_url
+from app.services.web_search import canonicalize_url, get_domain_policy
+
+logger = logging.getLogger(__name__)
 
 MAX_REDIRECTS = 3
 MAX_BYTES = 2 * 1024 * 1024  # 2 MB
+ERROR_SNIFF_BYTES = 64 * 1024
 FETCH_TIMEOUT = 10.0
 ALLOWED_CONTENT_TYPES = ("text/html", "application/pdf")
+
+BLOCK_MARKER_PATTERNS: Tuple[Tuple[str, re.Pattern], ...] = (
+    ("access_denied", re.compile(r"\baccess\s+denied\b", re.I)),
+    ("verify_human", re.compile(r"verify\s+you\s+are\s+(?:a\s+)?human|are\s+you\s+a\s+robot", re.I)),
+    ("captcha", re.compile(r"\bcaptcha\b|g-recaptcha|h-captcha|cf-turnstile", re.I)),
+    ("cloudflare_challenge", re.compile(r"cf-browser-verification|cf_chl_opt|just\s+a\s+moment\.\.\.|checking\s+your\s+browser|attention\s+required!\s*\|\s*cloudflare", re.I)),
+    ("bot_detection", re.compile(r"unusual\s+traffic|automated\s+requests|bot\s+detection|pardon\s+our\s+interruption", re.I)),
+)
 
 _PAGE_CACHE: Dict[str, Tuple[float, "FetchResult"]] = {}
 _DOMAIN_LAST_FETCH: Dict[str, float] = {}
@@ -46,6 +58,65 @@ class FetchResult:
     text: str = ""
     blocked_reason: Optional[str] = None
     timing_ms: int = 0
+    block_markers: List[str] = field(default_factory=list)
+
+
+def detect_block_markers(status_code: int, html_text: str) -> List[str]:
+    markers: List[str] = []
+    if status_code in (401, 403, 429):
+        markers.append(f"http_{status_code}")
+    text = html_text or ""
+    for name, pat in BLOCK_MARKER_PATTERNS:
+        if pat.search(text):
+            markers.append(name)
+    return markers
+
+
+def detect_js_shell(raw_html: str, extracted_text_len: int) -> bool:
+    if extracted_text_len >= 500:
+        return False
+    html = raw_html or ""
+    script_tags = re.findall(r"<script\b[^>]*>.*?</script>", html, flags=re.I | re.S)
+    script_bytes = sum(len(s) for s in script_tags)
+    has_root_mount = bool(re.search(r'<div[^>]+id=["\'](?:root|__next|app)["\'][^>]*>\s*</div>', html, re.I))
+    return len(script_tags) >= 3 or script_bytes >= 2000 or has_root_mount
+
+
+def build_fetch_diagnostics(
+    url: str,
+    fetched: FetchResult,
+    extracted_text_length: int = 0,
+    embedded_data_types: Optional[List[str]] = None,
+    domain_policy: Optional[str] = None,
+) -> Dict[str, Any]:
+    final_host = (urlparse(fetched.final_url or url).hostname or "").lower()
+    markers = list(fetched.block_markers or detect_block_markers(fetched.status_code, fetched.text))
+    if fetched.blocked_reason and fetched.blocked_reason.startswith("http_403") and "http_403" not in markers:
+        markers.append("http_403")
+    if fetched.blocked_reason and fetched.blocked_reason.startswith("http_429") and "http_429" not in markers:
+        markers.append("http_429")
+    emb_types = list(embedded_data_types or [])
+    is_shell = detect_js_shell(fetched.text, extracted_text_length) if fetched.text else False
+    preview = re.sub(r"\s+", " ", fetched.text or "").strip()[:200]
+    diag = {
+        "url": url,
+        "final_host": final_host,
+        "status_code": fetched.status_code,
+        "bytes": len(fetched.body_bytes or b""),
+        "content_type": fetched.content_type or "",
+        "blocked_reason": fetched.blocked_reason,
+        "block_marker_found": bool(markers),
+        "block_markers": markers,
+        "extracted_text_length": int(extracted_text_length),
+        "is_js_shell": is_shell,
+        "embedded_data_present": bool(emb_types),
+        "embedded_data_types": emb_types,
+        "domain_policy": domain_policy or get_domain_policy(fetched.final_url or url).get("policy"),
+        "timing_ms": fetched.timing_ms,
+        "text_preview": preview,
+    }
+    logger.info("fetch_diagnostics=%s", diag)
+    return diag
 
 
 def _is_forbidden_ip(ip_str: str) -> bool:
@@ -221,12 +292,27 @@ async def fetch_safe_url(
                         continue
 
                     if resp.status_code in (401, 403, 429):
+                        err_ctype = (resp.headers.get("content-type") or "").split(";")[0].strip().lower()
+                        err_chunks = []
+                        err_total = 0
+                        async for ch in resp.aiter_bytes():
+                            err_chunks.append(ch)
+                            err_total += len(ch)
+                            if err_total >= ERROR_SNIFF_BYTES:
+                                break
+                        err_bytes = b"".join(err_chunks)
+                        err_text = err_bytes.decode("utf-8", errors="ignore")
+                        markers = detect_block_markers(resp.status_code, err_text)
                         return FetchResult(
                             ok=False,
                             final_url=current_url,
                             status_code=resp.status_code,
+                            content_type=err_ctype,
+                            body_bytes=err_bytes,
+                            text=err_text,
                             blocked_reason=f"http_{resp.status_code}_blocked",
                             timing_ms=int((time.time() - t0) * 1000),
+                            block_markers=markers,
                         )
                     if resp.status_code >= 400:
                         return FetchResult(
@@ -269,8 +355,24 @@ async def fetch_safe_url(
                             ok=False,
                             final_url=current_url,
                             status_code=resp.status_code,
+                            content_type=ctype,
+                            body_bytes=raw_bytes,
                             blocked_reason="noindex",
                             timing_ms=int((time.time() - t0) * 1000),
+                        )
+
+                    markers = detect_block_markers(resp.status_code, decoded) if decoded else []
+                    if markers:
+                        return FetchResult(
+                            ok=False,
+                            final_url=current_url,
+                            status_code=resp.status_code,
+                            content_type=ctype,
+                            body_bytes=raw_bytes,
+                            text=decoded,
+                            blocked_reason=f"block_marker_detected: {','.join(markers)}",
+                            timing_ms=int((time.time() - t0) * 1000),
+                            block_markers=markers,
                         )
 
                     res = FetchResult(
@@ -295,3 +397,79 @@ async def fetch_safe_url(
             )
 
     return FetchResult(ok=False, final_url=current_url, blocked_reason="redirect_limit_exceeded")
+
+
+async def render_js_page_with_crawl4ai(url: str) -> FetchResult:
+    """
+    Optional JS-rendered fetch via an isolated Crawl4AI container, strictly gated behind:
+    - settings.RENDER_JS_PAGES == True
+    - settings.CRAWL4AI_URL configured
+    - domain policy == "allow" (never used on blocked / user_content_only domains)
+    - SSRF validation (validate_and_resolve_url) + robots.txt + noindex + block marker checks
+    Never used to bypass a block.
+    """
+    t0 = time.time()
+    if not settings.RENDER_JS_PAGES:
+        return FetchResult(ok=False, final_url=url, blocked_reason="render_js_disabled")
+    if not (settings.CRAWL4AI_URL or "").strip():
+        return FetchResult(ok=False, final_url=url, blocked_reason="crawl4ai_not_configured")
+
+    pol = get_domain_policy(url)
+    if pol.get("policy") != "allow":
+        return FetchResult(
+            ok=False,
+            final_url=url,
+            blocked_reason=f"domain_policy_{pol.get('policy')}_no_js_render",
+        )
+
+    try:
+        validate_and_resolve_url(url)
+    except ValueError as exc:
+        return FetchResult(ok=False, final_url=url, blocked_reason=f"ssrf_blocked: {exc}")
+
+    if not await _check_robots_allowed(url, settings.FETCH_USER_AGENT):
+        return FetchResult(ok=False, final_url=url, blocked_reason="robots_disallow")
+
+    endpoint = settings.CRAWL4AI_URL.rstrip("/") + "/crawl"
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            resp = await client.post(
+                endpoint,
+                json={"urls": [url], "priority": 5},
+                headers={"User-Agent": settings.FETCH_USER_AGENT},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        result_item = (data.get("results") or [{}])[0] if isinstance(data, dict) else {}
+        html = result_item.get("html") or ""
+        status_code = int(result_item.get("status_code") or 200)
+        if _has_noindex_meta(html):
+            return FetchResult(ok=False, final_url=url, status_code=status_code, blocked_reason="noindex")
+        markers = detect_block_markers(status_code, html)
+        if markers:
+            return FetchResult(
+                ok=False,
+                final_url=url,
+                status_code=status_code,
+                text=html,
+                body_bytes=html.encode("utf-8", errors="ignore"),
+                blocked_reason=f"block_marker_detected: {','.join(markers)}",
+                block_markers=markers,
+                timing_ms=int((time.time() - t0) * 1000),
+            )
+        return FetchResult(
+            ok=True,
+            final_url=url,
+            status_code=status_code,
+            content_type="text/html",
+            body_bytes=html.encode("utf-8", errors="ignore"),
+            text=html,
+            timing_ms=int((time.time() - t0) * 1000),
+        )
+    except Exception as exc:
+        return FetchResult(
+            ok=False,
+            final_url=url,
+            blocked_reason=f"crawl4ai_error: {exc}",
+            timing_ms=int((time.time() - t0) * 1000),
+        )

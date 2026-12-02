@@ -94,6 +94,7 @@ services:
       - EMBEDDING_MODEL=${EMBEDDING_MODEL:-}
       - RERANKER_MODEL=${RERANKER_MODEL:-}
       - RENDER_JS_PAGES=${RENDER_JS_PAGES:-false}
+      - CRAWL4AI_URL=${CRAWL4AI_URL:-http://crawl4ai:11235}
     volumes:
       - backend_uploads:/app/uploads
       - backend_backups:/app/backups
@@ -139,6 +140,7 @@ services:
       - EMBEDDING_MODEL=${EMBEDDING_MODEL:-}
       - RERANKER_MODEL=${RERANKER_MODEL:-}
       - RENDER_JS_PAGES=${RENDER_JS_PAGES:-false}
+      - CRAWL4AI_URL=${CRAWL4AI_URL:-http://crawl4ai:11235}
     volumes:
       - backend_uploads:/app/uploads
       - backend_backups:/app/backups

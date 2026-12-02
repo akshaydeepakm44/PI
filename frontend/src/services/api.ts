@@ -360,6 +360,36 @@ export const propertyAnalysisApi = {
     const res = await api.post('/v1/property-analysis/extract-text', { text, source_url });
     return res.data;
   },
+  extractPdf: async (file: File, source_url?: string) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (source_url) form.append('source_url', source_url);
+    const res = await api.post('/v1/property-analysis/extract-pdf', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return res.data;
+  },
+  extractScreenshot: async (file: File, source_url?: string) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (source_url) form.append('source_url', source_url);
+    const res = await api.post('/v1/property-analysis/extract-screenshot', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return res.data;
+  },
+  searchSources: async (payload: {
+    project_name: string;
+    locality?: string;
+    city?: string;
+    builder?: string;
+    selected_project?: string;
+    source_url?: string;
+    job_id?: number | null;
+  }) => {
+    const res = await api.post('/v1/property-analysis/search-sources', payload, { timeout: 60000 });
+    return res.data;
+  },
   confirmDetails: async (jobId: number, payload: { fields: Record<string, any>; latitude?: number | null; longitude?: number | null }) => {
     const res = await api.post(`/v1/property-analysis/${jobId}/confirm`, payload);
     return res.data;
