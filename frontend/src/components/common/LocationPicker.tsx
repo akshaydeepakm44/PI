@@ -24,6 +24,8 @@ interface LocationPickerProps {
     longitude: number;
   }>;
   showDistanceRings?: boolean;
+  biasLat?: number | null;
+  biasLon?: number | null;
 }
 
 const _AUTOCOMPLETE_CACHE = new Map<string, { attribution: string; results: any[] }>();
@@ -35,6 +37,8 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
   height = '280px',
   extraMarkers = [],
   showDistanceRings = false,
+  biasLat = null,
+  biasLon = null,
 }) => {
   const listboxId = useId();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -81,7 +85,9 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
       abortRef.current = ctrl;
       setSearching(true);
       try {
-        const res = await geocodingApi.autocomplete(trimmed, 6, ctrl.signal);
+        const bLat = biasLat ?? value.latitude ?? 17.6868;
+        const bLon = biasLon ?? value.longitude ?? 83.2185;
+        const res = await geocodingApi.autocomplete(trimmed, 6, ctrl.signal, bLat, bLon);
         const items = Array.isArray(res?.results) ? res.results : [];
         if (res?.attribution) setAttribution(res.attribution);
         _AUTOCOMPLETE_CACHE.set(cacheKey, { attribution: res?.attribution || '', results: items });
@@ -269,8 +275,8 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-2">
-        <div className="relative flex-1">
+      <div className="flex flex-col sm:flex-row gap-2 relative z-[2000]">
+        <div className="relative flex-1 z-[2000]">
           <div className="flex items-center border border-[#ddd] rounded-lg bg-white px-2.5">
             <Search size={14} className="text-slate-400 mr-2 shrink-0" />
             <input
@@ -297,7 +303,7 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
             <ul
               id={listboxId}
               role="listbox"
-              className="absolute z-50 mt-1 w-full bg-white border border-[#ddd] rounded-lg shadow-lg max-h-56 overflow-y-auto text-xs"
+              className="absolute left-0 right-0 z-[2000] mt-1 w-full bg-white border border-[#ddd] rounded-lg shadow-xl max-h-56 overflow-y-auto text-xs"
             >
               {suggestions.map((s, idx) => (
                 <li
@@ -351,9 +357,9 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 items-start relative z-0 isolate">
         {mapVisible && (
-          <div className="lg:col-span-2 rounded-xl overflow-hidden border border-[#ddd]" style={{ height }}>
+          <div className="lg:col-span-2 rounded-xl overflow-hidden border border-[#ddd] relative z-0 isolate" style={{ height }}>
             <div ref={mapContainerRef} className="w-full h-full" />
           </div>
         )}

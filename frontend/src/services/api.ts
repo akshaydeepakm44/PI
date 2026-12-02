@@ -245,8 +245,19 @@ export const geocodingApi = {
     const res = await api.get('/geocoding/search', { params: { q, limit } });
     return res.data;
   },
-  autocomplete: async (q: string, limit: number = 6, signal?: AbortSignal): Promise<{ attribution: string; results: any[] }> => {
-    const res = await api.get('/geocoding/autocomplete', { params: { q, limit }, signal });
+  autocomplete: async (
+    q: string,
+    limit: number = 6,
+    signal?: AbortSignal,
+    lat?: number | null,
+    lon?: number | null
+  ): Promise<{ attribution: string; results: any[] }> => {
+    const params: any = { q, limit };
+    if (lat != null && lon != null) {
+      params.lat = lat;
+      params.lon = lon;
+    }
+    const res = await api.get('/geocoding/autocomplete', { params, signal });
     return res.data;
   },
   nearby: async (lat: number, lon: number, category: string, radius_m: number = 2000): Promise<{ attribution: string; results: any[] }> => {

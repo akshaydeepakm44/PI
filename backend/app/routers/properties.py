@@ -409,11 +409,10 @@ def update_property(
     ).update({"is_stale": True})
     db.commit()
 
-    background_tasks.add_task(run_property_research, prop.id)
-
-    # Invalidate old cache and precompute updated intelligence in background
-    db_feature_cache.invalidate_property(db, prop.id)
-    background_tasks.add_task(async_precompute_property_intelligence, prop.id)
+    if prop.status == "published":
+        background_tasks.add_task(run_property_research, prop.id)
+        db_feature_cache.invalidate_property(db, prop.id)
+        background_tasks.add_task(async_precompute_property_intelligence, prop.id)
 
     return prop
 

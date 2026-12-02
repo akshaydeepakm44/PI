@@ -46,6 +46,12 @@ export const BuilderPage: React.FC = () => {
   const [showMissingChecklist, setShowMissingChecklist] = useState<boolean>(false);
   const [existingProperties, setExistingProperties] = useState<any[]>([]);
   const autosaveTimerRef = useRef<number | null>(null);
+  const versionRef = useRef<number>(1);
+  const savedPropertyIdRef = useRef<number | null>(null);
+  const inFlightSaveRef = useRef<Promise<number | null> | null>(null);
+
+  versionRef.current = version;
+  savedPropertyIdRef.current = savedPropertyId;
 
   const loadPropertyList = async () => {
     try {
@@ -140,6 +146,8 @@ export const BuilderPage: React.FC = () => {
   const [pointCategoryFilter, setPointCategoryFilter] = useState<string>('all');
   const [newPointLoc, setNewPointLoc] = useState<{ latitude: number | null; longitude: number | null; address: string }>({ latitude: null, longitude: null, address: '' });
   const [newPointName, setNewPointName] = useState('');
+  const [newPointType, setNewPointType] = useState<'neighbourhood' | 'commute'>('neighbourhood');
+  const [pointTypeFilter, setPointTypeFilter] = useState<'all' | 'neighbourhood' | 'commute'>('all');
   const [newPointCategory, setNewPointCategory] = useState('metro');
   const [newPointNote, setNewPointNote] = useState('');
   const [newPointPublic, setNewPointPublic] = useState(true);
@@ -410,45 +418,69 @@ export const BuilderPage: React.FC = () => {
       if (!silent) showToast('Please enter a Project Name before saving.');
       return null;
     }
-    setIsSaving(true);
-    setAutosaveStatus('saving');
-    setConflictLatest(null);
-    try {
-      const payload: any = buildPayload(overrideModules);
-      let propId = savedPropertyId;
-      let savedResp: any;
-      if (!propId) {
-        payload.status = 'draft';
-        savedResp = await propertyApi.createProperty(payload);
-        propId = savedResp.id;
-        setSavedPropertyId(propId);
-      } else {
-        savedResp = await propertyApi.updateProperty(propId, payload);
-      }
-      if (savedResp?.version != null) setVersion(savedResp.version);
-      if (savedResp?.status) setPropertyStatus(savedResp.status);
-      setHasUnpublishedChanges(Boolean(savedResp?.has_unpublished_changes));
-      setIsDirty(false);
-      setAutosaveStatus('saved');
-      const now = new Date();
-      setSavedAtLabel(now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-      if (!silent) {
-        showToast(`Saved "${projectName}" (ID #${propId}) as Draft.`);
-      }
-      await loadPropertyList();
-      return propId;
-    } catch (err: any) {
-      setAutosaveStatus('error');
-      if (err?.response?.status === 409) {
-        setConflictLatest(err.response.data?.detail?.latest || {});
-        showToast('Conflict: this property was updated in another tab.');
-      } else if (!silent) {
-        showToast(err?.response?.data?.detail?.message || err?.response?.data?.detail || 'Save failed.');
-      }
-      return null;
-    } finally {
-      setIsSaving(false);
+    if (autosaveTimerRef.current) {
+      window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
     }
+    if (inFlightSaveRef.current) {
+      try {
+        await inFlightSaveRef.current;
+      } catch {
+        // Proceed after previous save settles
+      }
+    }
+
+    const runSave = async (): Promise<number | null> => {
+      setIsSaving(true);
+      setAutosaveStatus('saving');
+      setConflictLatest(null);
+      try {
+        const payload: any = buildPayload(overrideModules);
+        payload.version = versionRef.current;
+        let propId = savedPropertyIdRef.current;
+        let savedResp: any;
+        if (!propId) {
+          payload.status = 'draft';
+          savedResp = await propertyApi.createProperty(payload);
+          propId = savedResp.id;
+          savedPropertyIdRef.current = propId;
+          setSavedPropertyId(propId);
+        } else {
+          savedResp = await propertyApi.updateProperty(propId, payload);
+        }
+        if (savedResp?.version != null) {
+          versionRef.current = savedResp.version;
+          setVersion(savedResp.version);
+        }
+        if (savedResp?.status) setPropertyStatus(savedResp.status);
+        setHasUnpublishedChanges(Boolean(savedResp?.has_unpublished_changes));
+        setIsDirty(false);
+        setAutosaveStatus('saved');
+        const now = new Date();
+        setSavedAtLabel(now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+        if (!silent) {
+          showToast(`Saved "${projectName}" (ID #${propId}) as Draft.`);
+          loadPropertyList();
+        }
+        return propId;
+      } catch (err: any) {
+        setAutosaveStatus('error');
+        if (err?.response?.status === 409) {
+          setConflictLatest(err.response.data?.detail?.latest || {});
+          showToast('Conflict: this property was updated in another tab.');
+        } else if (!silent) {
+          showToast(err?.response?.data?.detail?.message || err?.response?.data?.detail || 'Save failed.');
+        }
+        return null;
+      } finally {
+        setIsSaving(false);
+        inFlightSaveRef.current = null;
+      }
+    };
+
+    const p = runSave();
+    inFlightSaveRef.current = p;
+    return p;
   };
 
   useEffect(() => {
@@ -526,7 +558,15 @@ export const BuilderPage: React.FC = () => {
       if (p.unit_count != null) setNoOfUnits(String(p.unit_count));
       if (p.acreage != null) setProjectSizeAcres(String(p.acreage));
       if (Array.isArray(p.photos)) setPhotos(p.photos);
+      if (Array.isArray(p.documents)) setDocumentsList(p.documents);
       const md = p.modules_data || {};
+      if (md.media_slots) {
+        if (Array.isArray(md.media_slots.offer_images)) setOfferImages(md.media_slots.offer_images);
+        if (Array.isArray(md.media_slots.master_plan_images)) setMasterPlanImages(md.media_slots.master_plan_images);
+        if (Array.isArray(md.media_slots.open_space_images)) setOpenSpaceImages(md.media_slots.open_space_images);
+        if (Array.isArray(md.media_slots.tower_site_images)) setTowerSiteImages(md.media_slots.tower_site_images);
+        if (Array.isArray(md.media_slots.amenity_images)) setAmenityImages(md.media_slots.amenity_images);
+      }
       if (Array.isArray(md.phases)) setPhases(md.phases);
       if (Array.isArray(md.towers)) setBlocks(md.towers);
       if (Array.isArray(md.unit_configurations)) setUnitConfigurations(md.unit_configurations);
@@ -564,6 +604,23 @@ export const BuilderPage: React.FC = () => {
     setActiveGroup('project_info_1');
     setActiveSubItem('project');
     showToast('Ready to create a new property');
+  };
+
+  const isSectionComplete = (subId: string): boolean => {
+    const missingSet = new Set(completeness.missing.map((m) => m.section));
+    if (subId === 'project') return !missingSet.has('project') && !missingSet.has('project_location');
+    if (['scale_density', 'status_ownership', 'phases', 'blocks', 'pricing', 'media', 'unit_configuration'].includes(subId)) {
+      return !missingSet.has(subId);
+    }
+    if (subId === 'neighborhood') return neighborhoodPoints.length > 0;
+    if (subId === 'open_space') return Boolean(landscapedGreenArea || aboutGreenArea || openSpaceImages.length > 0);
+    if (subId === 'master_plan_areas') return Boolean(totalBuiltUpArea || totalSetbackArea || drivewaysArea);
+    if (subId === 'sustainability') return Boolean(sustainability.solarPower || sustainability.rainwater || sustainability.stp || sustainability.evCharging);
+    if (subId === 'outdoor_amenities') return Boolean(outdoorAmenities.centralGreenArea || outdoorAmenities.swimmingPool || outdoorAmenities.clubhouseSqFt);
+    if (subId === 'cycling') return Boolean(cyclingInfra.trackLengthMeters || cyclingInfra.dedicatedSeparatedTrack);
+    if (subId === 'safety_security') return Boolean(safetySecurity.cctvCoverage || safetySecurity.fireNocStatus || safetySecurity.mannedSecurity24x7);
+    if (subId === 'summary') return completeness.complete;
+    return false;
   };
 
   return (
@@ -777,9 +834,14 @@ export const BuilderPage: React.FC = () => {
                         }`}
                     >
                       <span className="truncate">{sub.label}</span>
-                      {activeSubItem === sub.id && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-indigo-600"></span>
-                      )}
+                      <span className="flex items-center gap-1 shrink-0">
+                        {isSectionComplete(sub.id) && (
+                          <CheckCircle size={13} className="text-emerald-600" aria-label={`${sub.label} complete`} />
+                        )}
+                        {activeSubItem === sub.id && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-indigo-600"></span>
+                        )}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -826,9 +888,14 @@ export const BuilderPage: React.FC = () => {
                         }`}
                     >
                       <span className="truncate">{sub.label}</span>
-                      {activeSubItem === sub.id && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-indigo-600"></span>
-                      )}
+                      <span className="flex items-center gap-1 shrink-0">
+                        {isSectionComplete(sub.id) && (
+                          <CheckCircle size={13} className="text-emerald-600" aria-label={`${sub.label} complete`} />
+                        )}
+                        {activeSubItem === sub.id && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-indigo-600"></span>
+                        )}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -2088,11 +2155,31 @@ export const BuilderPage: React.FC = () => {
 
               {/* Add a place form */}
               <div className="p-4 rounded-xl border border-[#dedede] bg-white space-y-4">
-                <h3 className="text-xs font-bold text-[#111]">Add a place</h3>
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <h3 className="text-xs font-bold text-[#111]">Add a place</h3>
+                  <div className="inline-flex rounded-lg border border-[#ddd] overflow-hidden text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setNewPointType('neighbourhood')}
+                      className={`px-3 py-1 font-semibold cursor-pointer ${newPointType === 'neighbourhood' ? 'bg-[#10261a] text-white' : 'bg-white text-slate-700'}`}
+                    >
+                      Neighbourhood
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewPointType('commute')}
+                      className={`px-3 py-1 font-semibold cursor-pointer ${newPointType === 'commute' ? 'bg-[#10261a] text-white' : 'bg-white text-slate-700'}`}
+                    >
+                      Commute
+                    </button>
+                  </div>
+                </div>
                 <LocationPicker
                   label="Search or click map for this place"
                   height="200px"
                   value={newPointLoc}
+                  biasLat={latitude ? parseFloat(latitude) : null}
+                  biasLon={longitude ? parseFloat(longitude) : null}
                   onChange={(loc) => {
                     setNewPointLoc(loc);
                     if (!newPointName && loc.address) {
@@ -2158,11 +2245,12 @@ export const BuilderPage: React.FC = () => {
                           metrics.route_unavailable = true;
                         }
                       }
-                      setNeighborhoodPoints((prev) => [
-                        ...prev,
+                      const nextPoints = [
+                        ...neighborhoodPoints,
                         {
                           id: `${Date.now()}`,
                           name: newPointName.trim(),
+                          point_type: newPointType,
                           category: newPointCategory,
                           note: newPointNote.trim(),
                           show_on_public_page: newPointPublic,
@@ -2173,11 +2261,15 @@ export const BuilderPage: React.FC = () => {
                           ...metrics,
                           created_at: new Date().toISOString(),
                         },
-                      ]);
+                      ];
+                      setNeighborhoodPoints(nextPoints);
                       setNewPointName('');
                       setNewPointNote('');
                       setNewPointLoc({ latitude: null, longitude: null, address: '' });
                       setIsDirty(true);
+                      if (projectName.trim()) {
+                        handleSave(false, true, { neighborhood_points: nextPoints });
+                      }
                     }}
                     className="px-4 py-1.5 rounded-lg bg-[#10261a] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                   >
@@ -2282,28 +2374,44 @@ export const BuilderPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Saved points list with category filter */}
+              {/* Saved points list with Neighbourhood/Commute & category filters */}
               <div className="p-4 rounded-xl border border-[#dedede] bg-white space-y-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
-                  <span className="text-xs font-bold text-[#111]">Saved Neighbourhood Points</span>
-                  <select value={pointCategoryFilter} onChange={(e) => setPointCategoryFilter(e.target.value)} className="p-1.5 rounded border border-[#ddd] text-xs bg-white">
-                    <option value="all">All categories</option>
-                    {['metro', 'bus', 'school', 'college', 'hospital', 'pharmacy', 'grocery', 'mall', 'park', 'office', 'airport', 'railway', 'restaurant', 'other'].map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
+                  <span className="text-xs font-bold text-[#111]">Saved Neighbourhood &amp; Commute Points</span>
+                  <div className="flex items-center gap-2">
+                    <div className="inline-flex rounded-lg border border-[#ddd] overflow-hidden text-[11px]">
+                      {(['all', 'neighbourhood', 'commute'] as const).map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => setPointTypeFilter(t)}
+                          className={`px-2.5 py-1 font-semibold capitalize cursor-pointer ${pointTypeFilter === t ? 'bg-[#10261a] text-white' : 'bg-white text-slate-700'}`}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                    <select value={pointCategoryFilter} onChange={(e) => setPointCategoryFilter(e.target.value)} className="p-1.5 rounded border border-[#ddd] text-xs bg-white">
+                      <option value="all">All categories</option>
+                      {['metro', 'bus', 'school', 'college', 'hospital', 'pharmacy', 'grocery', 'mall', 'park', 'office', 'airport', 'railway', 'restaurant', 'other'].map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
                 {neighborhoodPoints.length === 0 ? (
-                  <p className="text-xs text-slate-500">No neighbourhood points added yet.</p>
+                  <p className="text-xs text-slate-500">No neighbourhood or commute points added yet.</p>
                 ) : (
                   <div className="space-y-2">
                     {neighborhoodPoints
-                      .filter((p) => pointCategoryFilter === 'all' || p.category === pointCategoryFilter)
+                      .filter((p) => (pointTypeFilter === 'all' || (p.point_type || 'neighbourhood') === pointTypeFilter) && (pointCategoryFilter === 'all' || p.category === pointCategoryFilter))
                       .map((pt, idx) => (
                         <div key={pt.id || idx} className="p-2.5 rounded-lg border border-[#eee] bg-[#fcfcfc] flex items-center justify-between gap-3 text-xs">
                           <div>
                             <div className="font-semibold text-slate-900">
-                              {pt.name} <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px]">{pt.category}</span>{' '}
+                              {pt.name}{' '}
+                              <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] capitalize">{pt.point_type || 'neighbourhood'}</span>{' '}
+                              <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px]">{pt.category}</span>{' '}
                               <span className="text-[10px] text-slate-500">({pt.source})</span>
                             </div>
                             <div className="text-[11px] text-slate-600">

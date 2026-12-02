@@ -43,6 +43,8 @@ export const MediaUploader: React.FC<MediaUploaderProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [warningMsg, setWarningMsg] = useState<string | null>(null);
   const replaceIdxRef = useRef<number | null>(null);
+  const latestItemsRef = useRef<MediaItem[]>(items);
+  latestItemsRef.current = items;
 
   const maxBytes = accept === 'pdf' ? schema.uploads.max_doc_bytes : schema.uploads.max_image_bytes;
   const allowedExts = accept === 'pdf' ? schema.uploads.allowed_doc_exts : schema.uploads.allowed_image_exts;
@@ -101,21 +103,22 @@ export const MediaUploader: React.FC<MediaUploaderProps> = ({
         setProgress(Math.round(((i + 1) / files.length) * 100));
       }
 
+      const currentItems = latestItemsRef.current;
       const replaceIdx = replaceIdxRef.current;
       replaceIdxRef.current = null;
-      if (replaceIdx !== null && items[replaceIdx]) {
+      if (replaceIdx !== null && currentItems[replaceIdx]) {
         try {
-          await uploadApi.deleteFile(items[replaceIdx].url);
+          await uploadApi.deleteFile(currentItems[replaceIdx].url);
         } catch {
           // Non-blocking cleanup
         }
-        const next = [...items];
-        next[replaceIdx] = { ...uploadedItems[0], is_cover: items[replaceIdx].is_cover };
+        const next = [...currentItems];
+        next[replaceIdx] = { ...uploadedItems[0], is_cover: currentItems[replaceIdx].is_cover };
         onChange(next);
       } else if (!multiple) {
         onChange([uploadedItems[0]]);
       } else {
-        const combined = [...items, ...uploadedItems].slice(0, maxItems);
+        const combined = [...currentItems, ...uploadedItems].slice(0, maxItems);
         if (allowCover && combined.length > 0 && !combined.some((m) => m.is_cover)) {
           combined[0].is_cover = true;
         }
