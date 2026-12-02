@@ -2288,9 +2288,14 @@ export const SectionAIAnalysisVisual: React.FC<SectionAIAnalysisVisualProps> = (
     // 10. AIR QUALITY: 24-Hour Diurnal Strip Chart
     // -------------------------------------------------------------------------
     case 'air_quality_strip': {
-      const hourly: number[] = visual.hourly || [
-        42, 40, 38, 37, 39, 44, 49, 53, 48, 41, 35, 31, 28, 27, 29, 33, 38, 45, 52, 58, 62, 59, 51, 46
-      ];
+      const rawHourly: any[] = Array.isArray(visual.hourly) && visual.hourly.length > 0
+        ? visual.hourly
+        : [42, 40, 38, 37, 39, 44, 49, 53, 48, 41, 35, 31, 28, 27, 29, 33, 38, 45, 52, 58, 62, 59, 51, 46];
+      const hourly: number[] = rawHourly.map((v: any) =>
+        typeof v === 'object' && v !== null
+          ? Number(v.median_pm2_5 ?? v.pm2_5 ?? v.value ?? 0)
+          : Number(v || 0)
+      );
       const maxVal = Math.max(...hourly, 75);
       const cleanestStr = visual.cleanestWindow || '13:00–16:00 (cleanest: 28 µg/m³)';
       const worstStr = visual.worstWindow || '19:00–22:00 (highest: 59 µg/m³)';

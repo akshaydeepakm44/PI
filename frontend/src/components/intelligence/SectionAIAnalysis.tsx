@@ -149,9 +149,17 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
             }
           }
         } else if (aqResult && sectionId === 'liveability') {
+          const rawHourly = aqResult.hourly_24h_medians || aqResult.hourly_profile_24h;
+          const normalizedHourly = Array.isArray(rawHourly)
+            ? rawHourly.map((v: any) =>
+                typeof v === 'object' && v !== null
+                  ? Math.round(Number(v.median_pm2_5 ?? v.pm2_5 ?? v.value ?? 0) * 10) / 10
+                  : Number(v || 0)
+              )
+            : undefined;
           liveVisual = {
             type: 'air_quality_strip',
-            hourly: aqResult.hourly_24h_medians || aqResult.hourly_profile_24h,
+            hourly: normalizedHourly,
             cleanestWindow: aqResult.cleanest_3h_window
               ? `${aqResult.cleanest_3h_window.label} (cleanest: ${Math.round(aqResult.cleanest_3h_window.average_pm2_5)} µg/m³)`
               : undefined,
