@@ -124,7 +124,7 @@ def _regex_fallback_extract(visible_text: str) -> Dict[str, Dict[str, Any]]:
     """Deterministic regex fallback for key fields when LLM is not configured or unavailable."""
     out: Dict[str, Dict[str, Any]] = {f: {"value": None, "quote": None, "confidence": 0.0} for f in EXTRACTION_FIELDS}
     patterns = {
-        "rera_number": r"(?:RERA(?:\s*(?:No|Number|ID))?[:\s-]*)([A-Z0-9/-]{6,25})",
+        "rera_number": r"(?:RERA(?:\s*(?:No|Number|ID|Reg))?[:\s-]*)((?=.*\d)[A-Z0-9/-]{6,25})",
         "price_range": r"((?:₹|Rs\.?|INR)\s*[\d.,]+\s*(?:Cr|Crore|L|Lakh|Lakhs)(?:\s*[-–to]+\s*(?:₹|Rs\.?|INR)?\s*[\d.,]+\s*(?:Cr|Crore|L|Lakh|Lakhs))?)",
         "super_builtup_area": r"((?:Super\s*Built[- ]?up|SBUA|Saleable)\s*(?:Area)?[:\s-]*[\d,]+\s*(?:sq\.?\s*ft|sqft))",
         "carpet_area": r"(Carpet\s*(?:Area)?[:\s-]*[\d,]+\s*(?:sq\.?\s*ft|sqft))",
@@ -166,29 +166,29 @@ RULES
 13. If the page is not a property listing, project page or brochure, set page_type accordingly and leave all project fields null.
 14. Extract only the sections requested in the user message. Output one JSON object matching the schema. No markdown, no commentary."""
 
-RICH_SCHEMA_TEMPLATE = """{
+COMPACT_SCHEMA_TEMPLATE = """{
  "page": {"page_type": "property_listing|project_page|brochure|news|other", "language": "", "multiple_projects": false, "injection_suspected": false},
  "project": {"name": F, "builder": F, "rera_numbers": [F], "project_type": F, "status": F, "launch_date": F, "possession_date": F, "usp": [F], "overview": F},
  "location": {"address": F, "locality": F, "city": F, "state": F, "pincode": F, "road_access": F, "coordinates": F},
  "land": {"acreage": F, "total_units": F, "blocks_count": F, "floors_description": F},
- "phases": [{"name": F, "rera_number": F, "size": F, "status": F, "sales_status": F, "start_date": F, "possession_date": F, "notes": F}],
- "blocks": [{"name": F, "phase": F, "floors": F, "units_per_floor": F, "total_units": F, "passenger_lifts": F, "service_lifts": F, "refuge_area": F, "visitor_parking": F}],
  "unit_types": [{"label": F, "bhk": F, "area_type": "super_built_up|saleable|built_up|carpet|not_stated", "area": F, "carpet_area": F, "balcony_area": F, "common_area": F, "land_share": F, "facing": F, "price": F, "rate_per_sqft": F, "blocks_available": F, "floor_plan_mentioned": F}],
  "pricing": {"price_range": F, "average_rate": F, "base_rate": F, "pricing_basis": F, "floor_rise": F, "facing_premium": F, "view_premium": F, "parking": F, "corpus_fund": F, "maintenance_deposit": F, "fsi": F, "other_charges": [F], "comments": F},
- "offers": [{"title": F, "description": F, "end_date": F, "has_image": F}],
  "amenities": {"claimed_count": F, "indoor": [F], "outdoor": [F], "clubhouse": {"size": F, "floors": F}},
- "master_plan": {"green_area": F, "podium": F, "parking": F, "gates": F, "orientation_statement": F},
- "sustainability": {"features": [{"name": F, "available": true|false|null}], "smart_infrastructure": [F], "certification": {"name": F, "stage": F, "year": F}},
- "safety": {"features": [{"name": F, "available": true|false|null}], "fire_noc": {"type": F, "date": F}},
- "nearby_places": [{"name": F, "category": "metro|bus|school|college|hospital|pharmacy|grocery|mall|park|office|airport|railway|restaurant|other", "distance": F, "travel_time": F}],
- "walkability": {"ratings": [{"name": F, "score": F, "count": F, "source": F}], "air_quality": F, "noise": F},
- "media": {"photo_count": F, "video_present": F, "tour_3d_present": F, "brochure_present": F, "floor_plan_count": F},
- "plan_documents": [{"type": F, "measurements": F, "description": F, "date": F, "status": F}],
- "contact": {"name": F, "phone": F, "email": F},
  "unlabelled_values": [{"raw": "", "quote": "", "looks_like": "date|amount|area|number"}],
  "alternatives": [{"field": "", "raw": "", "quote": ""}],
  "other_projects_mentioned": [""]
 }"""
+
+
+def _parse_json_safe(raw_text: str) -> Dict[str, Any]:
+    txt = (raw_text or "").strip()
+    if txt.startswith("```"):
+        txt = re.sub(r"^```(?:json)?\s*", "", txt)
+        txt = re.sub(r"\s*```$", "", txt).strip()
+    s_idx, e_idx = txt.find("{"), txt.rfind("}")
+    if s_idx != -1 and e_idx > s_idx:
+        txt = txt[s_idx : e_idx + 1]
+    return json.loads(txt)
 
 
 def _conf_to_float(conf: Any) -> float:
@@ -315,14 +315,16 @@ async def extract_listing_fields(
         prompt = (
             "Extract the sections: page, project, location, land, unit_types, pricing, amenities, "
             "unlabelled_values, alternatives, other_projects_mentioned.\n"
-            f"Schema (where F is the fact object or null):\n{RICH_SCHEMA_TEMPLATE}\n\n"
+            "Treat property search snippets and listing excerpts as property_listing.\n"
+            f"Schema (where F is the fact object or null):\n{COMPACT_SCHEMA_TEMPLATE}\n\n"
             f"<<<PAGE>>>\n{visible_text[:8000]}\n<<<END PAGE>>>"
         )
         headers = {"Content-Type": "application/json"}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
         try:
-            async with httpx.AsyncClient(timeout=float(settings.AI_TIMEOUT_SECONDS or 30.0)) as client:
+            timeout_s = max(45.0, float(settings.AI_TIMEOUT_SECONDS or 45.0))
+            async with httpx.AsyncClient(timeout=timeout_s) as client:
                 resp = await client.post(
                     f"{base_url}/chat/completions",
                     headers=headers,
@@ -338,7 +340,7 @@ async def extract_listing_fields(
                 )
                 resp.raise_for_status()
                 content = resp.json()["choices"][0]["message"]["content"]
-                parsed = json.loads(content)
+                parsed = _parse_json_safe(content)
                 if "project" in parsed or "location" in parsed or "pricing" in parsed:
                     raw_fields = _map_rich_to_legacy(parsed, visible_text)
                 else:
