@@ -84,7 +84,7 @@ export const MediaUploader: React.FC<MediaUploaderProps> = ({
       const uploadedItems: MediaItem[] = [];
       for (let i = 0; i < files.length; i++) {
         const f = files[i];
-        const res = accept === 'pdf' ? await uploadApi.uploadDocument(f) : await uploadApi.uploadPhoto(f);
+        const res: any = accept === 'pdf' ? await uploadApi.uploadDocument(f) : await uploadApi.uploadPhoto(f);
         if (res.warning) {
           setWarningMsg(res.warning);
         }

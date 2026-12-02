@@ -82,7 +82,7 @@ describe('LocationPicker component', () => {
         success({ coords: { latitude: 17.815, longitude: 83.355, accuracy: 25 } })
       ),
     };
-    Object.defineProperty(global.navigator, 'geolocation', { value: mockGeo, configurable: true });
+    Object.defineProperty(globalThis.navigator, 'geolocation', { value: mockGeo, configurable: true });
     fireEvent.click(screen.getByRole('button', { name: /Use my current location/i }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ latitude: 17.815, longitude: 83.355 })));
     expect(await screen.findByRole('button', { name: /Confirm pin/i })).toBeTruthy();
