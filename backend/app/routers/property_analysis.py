@@ -125,14 +125,18 @@ async def extract_from_link(
         if not relevant_hits:
             relevant_hits = hits[:3]
 
-        # If original URL failed/timed out, skip the timed-out domain and fetch up to 3 alternate pages in parallel
+        # If original URL failed/timed out, skip the timed-out domain and fetch up to 4 alternate pages in parallel
         fetched_texts: list[str] = []
         if not fetched.ok and relevant_hits:
             orig_host = (parsed.netloc or "").lower().lstrip("www.")
             alt_candidates = [h for h in relevant_hits if orig_host not in (h.domain or "").lower()] or relevant_hits
             alt_results = await asyncio.gather(
-                *[fetch_safe_url(cand.url) for cand in alt_candidates[:3]],
+                *[fetch_safe_url(cand.url) for cand in alt_candidates[:4]],
                 return_exceptions=True,
+            )
+            fact_pat = re.compile(
+                r"(?:rera|p0\d+|price|₹|rs\.?|inr|cr|crore|lakh|sq\.?\s*ft|sqft|builder|developer|possession|units|floors|amenities|bhk)",
+                re.I,
             )
             for alt_fetch in alt_results:
                 if isinstance(alt_fetch, Exception) or not getattr(alt_fetch, "ok", False):
@@ -140,11 +144,14 @@ async def extract_from_link(
                 if len(alt_fetch.text or "") > 300:
                     alt_vis, alt_st, alt_inj = extract_visible_text_and_structured(alt_fetch.text, url=alt_fetch.final_url)
                     if len(alt_vis.strip()) >= 200:
-                        fetched_texts.append(alt_vis[:4000])
+                        lines = [ln.strip() for ln in alt_vis.splitlines() if ln.strip()]
+                        fact_lines = [ln for ln in lines if fact_pat.search(ln)]
+                        compact = "\n".join((fact_lines[:30] + lines[:15]))[:2500]
+                        fetched_texts.append(compact)
                         if not structured and alt_st:
                             structured = alt_st
                         injections.extend(alt_inj)
-                        if len(fetched_texts) >= 2:
+                        if len(fetched_texts) >= 3:
                             break
 
         # Put concise SearXNG snippets FIRST (often contain price, area, units, address), then fetched page bodies
