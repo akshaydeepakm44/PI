@@ -146,8 +146,8 @@ export const BuilderPage: React.FC = () => {
   const [pointCategoryFilter, setPointCategoryFilter] = useState<string>('all');
   const [newPointLoc, setNewPointLoc] = useState<{ latitude: number | null; longitude: number | null; address: string }>({ latitude: null, longitude: null, address: '' });
   const [newPointName, setNewPointName] = useState('');
-  const [newPointType, setNewPointType] = useState<'neighbourhood' | 'commute'>('neighbourhood');
-  const [pointTypeFilter, setPointTypeFilter] = useState<'all' | 'neighbourhood' | 'commute'>('all');
+  const [newPointType, setNewPointType] = useState<'neighbourhood' | 'liveability' | 'commute'>('neighbourhood');
+  const [pointTypeFilter, setPointTypeFilter] = useState<'all' | 'neighbourhood' | 'liveability' | 'commute'>('all');
   const [newPointCategory, setNewPointCategory] = useState('metro');
   const [newPointNote, setNewPointNote] = useState('');
   const [newPointPublic, setNewPointPublic] = useState(true);
@@ -948,11 +948,10 @@ export const BuilderPage: React.FC = () => {
                   setActiveGroup('sales_reps');
                   setActiveSubItem('props_listed');
                 }}
-                className={`w-full px-3 py-2 flex items-center justify-between text-left font-medium transition-colors cursor-pointer ${
-                  activeSubItem === 'props_listed'
-                    ? 'border-l-4 border-indigo-600 bg-indigo-50/50 text-indigo-900 font-semibold'
-                    : 'text-[#5c5c5c] hover:bg-[#f7f7f7]'
-                }`}
+                className={`w-full px-3 py-2 flex items-center justify-between text-left font-medium transition-colors cursor-pointer ${activeSubItem === 'props_listed'
+                  ? 'border-l-4 border-indigo-600 bg-indigo-50/50 text-indigo-900 font-semibold'
+                  : 'text-[#5c5c5c] hover:bg-[#f7f7f7]'
+                  }`}
               >
                 <div className="flex items-center gap-2 truncate">
                   <Layers size={16} className="text-indigo-600 flex-shrink-0" />
@@ -1002,21 +1001,19 @@ export const BuilderPage: React.FC = () => {
                   {existingProperties.map((p) => (
                     <div
                       key={p.id}
-                      className={`p-4 rounded-xl border bg-[#fcfcfc] flex flex-col justify-between gap-3 transition-all ${
-                        savedPropertyId === p.id
-                          ? 'border-indigo-500 ring-2 ring-indigo-100'
-                          : 'border-[#dedede] hover:border-indigo-300'
-                      }`}
+                      className={`p-4 rounded-xl border bg-[#fcfcfc] flex flex-col justify-between gap-3 transition-all ${savedPropertyId === p.id
+                        ? 'border-indigo-500 ring-2 ring-indigo-100'
+                        : 'border-[#dedede] hover:border-indigo-300'
+                        }`}
                     >
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[11px] font-mono text-[#666]">ID #{p.id}</span>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
-                              p.status === 'published'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-amber-100 text-amber-800'
-                            }`}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${p.status === 'published'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-amber-100 text-amber-800'
+                              }`}
                           >
                             {p.status || 'draft'}
                           </span>
@@ -2158,20 +2155,16 @@ export const BuilderPage: React.FC = () => {
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <h3 className="text-xs font-bold text-[#111]">Add a place</h3>
                   <div className="inline-flex rounded-lg border border-[#ddd] overflow-hidden text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setNewPointType('neighbourhood')}
-                      className={`px-3 py-1 font-semibold cursor-pointer ${newPointType === 'neighbourhood' ? 'bg-[#10261a] text-white' : 'bg-white text-slate-700'}`}
-                    >
-                      Neighbourhood
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNewPointType('commute')}
-                      className={`px-3 py-1 font-semibold cursor-pointer ${newPointType === 'commute' ? 'bg-[#10261a] text-white' : 'bg-white text-slate-700'}`}
-                    >
-                      Commute
-                    </button>
+                    {(['neighbourhood', 'liveability', 'commute'] as const).map((ptType) => (
+                      <button
+                        key={ptType}
+                        type="button"
+                        onClick={() => setNewPointType(ptType)}
+                        className={`px-3 py-1 font-semibold capitalize cursor-pointer ${newPointType === ptType ? 'bg-[#10261a] text-white' : 'bg-white text-slate-700'}`}
+                      >
+                        {ptType}
+                      </button>
+                    ))}
                   </div>
                 </div>
                 <LocationPicker
@@ -2377,10 +2370,10 @@ export const BuilderPage: React.FC = () => {
               {/* Saved points list with Neighbourhood/Commute & category filters */}
               <div className="p-4 rounded-xl border border-[#dedede] bg-white space-y-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
-                  <span className="text-xs font-bold text-[#111]">Saved Neighbourhood &amp; Commute Points</span>
+                  <span className="text-xs font-bold text-[#111]">Saved Neighbourhood, Liveability &amp; Commute Points</span>
                   <div className="flex items-center gap-2">
                     <div className="inline-flex rounded-lg border border-[#ddd] overflow-hidden text-[11px]">
-                      {(['all', 'neighbourhood', 'commute'] as const).map((t) => (
+                      {(['all', 'neighbourhood', 'liveability', 'commute'] as const).map((t) => (
                         <button
                           key={t}
                           type="button"

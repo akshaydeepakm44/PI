@@ -71,7 +71,7 @@ export const PropertyDetailPage: React.FC = () => {
   // Navigation and active section spy
   const [activeSection, setActiveSection] = useState('neighbourhood');
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [selectedUnitBhk, setSelectedUnitBhk] = useState<'all' | number>('all');
+  const [selectedUnitBhk, setSelectedUnitBhk] = useState<string>('all');
   const [amenityFilter, setAmenityFilter] = useState<'All' | 'Indoor' | 'Outdoor'>('All');
   const [viewAllAmenities, setViewAllAmenities] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
@@ -123,34 +123,122 @@ export const PropertyDetailPage: React.FC = () => {
     }
   };
 
-  const filteredUnits = useMemo(() => {
-    const rawConfigs = property?.modules_data?.configurations;
-    if (rawConfigs && Array.isArray(rawConfigs) && rawConfigs.length > 0) {
-      const mapped = rawConfigs.map((c: any, idx: number) => ({
-        id: `unit-${c.bhk || idx}-${idx}`,
-        bhk: c.bhk || 2,
+  const parseBhkNumber = (val: any): string => {
+    if (val == null || val === '') return 'Unit';
+    const str = String(val).trim();
+    const m = str.match(/(\d+(?:\.\d+)?)/);
+    return m ? `${m[1]} BHK` : str;
+  };
+
+  const allUnits = useMemo(() => {
+    const rawConfigs =
+      (Array.isArray(property?.modules_data?.unit_configurations) && property.modules_data.unit_configurations.length > 0
+        ? property.modules_data.unit_configurations
+        : property?.modules_data?.configurations) || [];
+    if (!Array.isArray(rawConfigs)) return [];
+    return rawConfigs.map((c: any, idx: number) => {
+      const bhkLabel = parseBhkNumber(c.bhk);
+      const rawPrice = c.price ?? c.price_cr ?? c.price_text;
+      let formattedPrice = 'Price on request';
+      if (rawPrice !== undefined && rawPrice !== null && String(rawPrice).trim() !== '') {
+        const s = String(rawPrice).trim();
+        if (/cr|lakh|₹/i.test(s)) {
+          formattedPrice = s.startsWith('₹') ? s : `₹${s}`;
+        } else {
+          const num = Number(s);
+          if (!Number.isNaN(num) && num >= 100000) {
+            formattedPrice = num >= 10000000
+              ? `₹${(num / 10000000).toFixed(2)} Cr+`
+              : `₹${(num / 100000).toFixed(2)} L+`;
+          } else {
+            formattedPrice = `₹${s}${c.price_cr ? ' Cr+' : ''}`;
+          }
+        }
+      }
+      const sizeVal = c.area || c.sbu_sqft || c.carpet_area || c.carpet_sqft || 0;
+      return {
+        id: `unit-${bhkLabel}-${idx}`,
+        bhk: bhkLabel,
+        label: c.label || '',
         facing: c.facing || '—',
-        size: c.sbu_sqft || c.carpet_sqft || 0,
-        price: c.price_cr ? `${c.price_cr}` : (c.price_text || '—'),
-        towers: c.tower || '',
-        image: '/design/unit-2bhk.jpeg',
+        size: sizeVal,
+        price: formattedPrice,
+        towers: c.blocks_available || c.tower || '',
+        image: c.floor_plan_image || c.image || '',
         facts: [
-          c.carpet_sqft ? `${c.carpet_sqft}` : '—',
-          c.balcony_sqft ? `${c.balcony_sqft}` : '—',
-          c.sbu_sqft ? `${c.sbu_sqft}` : '—',
-          c.uds_sqft ? `${c.uds_sqft}` : '—',
-        ]
-      }));
-      if (selectedUnitBhk === 'all') return mapped;
-      return mapped.filter((u: any) => u.bhk === selectedUnitBhk);
-    }
-    return [];
-  }, [selectedUnitBhk, property]);
+          c.carpet_area || c.carpet_sqft ? `${c.carpet_area || c.carpet_sqft}` : '—',
+          c.balcony_area || c.balcony_sqft ? `${c.balcony_area || c.balcony_sqft}` : '—',
+          c.common_area_share || c.sbu_sqft ? `${c.common_area_share || c.sbu_sqft}` : '—',
+          c.land_share || c.uds_sqft ? `${c.land_share || c.uds_sqft}` : '—',
+        ],
+      };
+    });
+  }, [property]);
+
+  const unitBhkOptions = useMemo(() => {
+    const set = new Set<string>();
+    allUnits.forEach((u: any) => {
+      if (u.bhk) set.add(u.bhk);
+    });
+    return Array.from(set);
+  }, [allUnits]);
+
+  const filteredUnits = useMemo(() => {
+    if (selectedUnitBhk === 'all') return allUnits;
+    return allUnits.filter((u: any) => u.bhk === selectedUnitBhk || u.bhk === `${selectedUnitBhk} BHK`);
+  }, [selectedUnitBhk, allUnits]);
 
   const rawAmenities = useMemo(() => {
-    return Array.isArray(property?.amenities)
-      ? property.amenities.map((a: any) => typeof a === 'string' ? { name: a, icon: 'smart', type: 'Indoor', location: '', details: false } : a)
-      : [];
+    const items: Array<{ name: string; icon: string; type: 'Indoor' | 'Outdoor'; location: string; details: boolean }> = [];
+    const seen = new Set<string>();
+    const addAmenity = (name: string, type: 'Indoor' | 'Outdoor', location = '') => {
+      const key = name.trim().toLowerCase();
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      items.push({ name: name.trim(), icon: 'smart', type, location, details: Boolean(location) });
+    };
+
+    const indoor = property?.modules_data?.indoor_amenities as Record<string, any> | undefined;
+    if (indoor && typeof indoor === 'object') {
+      const indoorLabels: Record<string, string> = {
+        multipurposeHall: 'Multipurpose Hall',
+        indoorGym: 'Indoor Gym',
+        gamesRoom: 'Indoor Games Room',
+        coWorking: 'Co-working Space',
+      };
+      Object.entries(indoorLabels).forEach(([k, label]) => {
+        const entry = indoor[k];
+        if (entry?.available) {
+          const loc = [entry.floor, entry.desc].filter(Boolean).join(' · ');
+          addAmenity(label, 'Indoor', loc);
+        }
+      });
+    }
+
+    const outdoor = property?.modules_data?.outdoor_amenities as Record<string, any> | undefined;
+    if (outdoor && typeof outdoor === 'object') {
+      if (outdoor.centralGreenArea) addAmenity('Central Green & Park', 'Outdoor', `${outdoor.centralGreenArea}`);
+      if (outdoor.joggingTrackMeters) addAmenity('Jogging Track', 'Outdoor', `${outdoor.joggingTrackMeters} m`);
+      if (outdoor.clubhouseSqFt) addAmenity('Clubhouse', 'Indoor', `${Number(outdoor.clubhouseSqFt).toLocaleString()} sq ft`);
+      if (outdoor.swimmingPool) addAmenity('Swimming Pool', 'Outdoor', 'Available');
+      if (outdoor.sportsCourts) addAmenity('Sports Courts', 'Outdoor', `${outdoor.sportsCourts}`);
+      if (outdoor.childrensPlayArea) addAmenity("Children's Play Area", 'Outdoor', 'Available');
+      if (outdoor.amphitheatre) addAmenity('Amphitheatre', 'Outdoor', 'Available');
+      if (outdoor.seniorCitizenZone) addAmenity('Senior Citizen Zone', 'Outdoor', 'Available');
+      if (outdoor.petPark) addAmenity('Pet Park', 'Outdoor', 'Available');
+    }
+
+    if (Array.isArray(property?.amenities)) {
+      property.amenities.forEach((a: any) => {
+        if (typeof a === 'string') {
+          addAmenity(a, 'Indoor', '');
+        } else if (a?.name) {
+          addAmenity(a.name, a.type === 'Outdoor' ? 'Outdoor' : 'Indoor', a.location || '');
+        }
+      });
+    }
+
+    return items;
   }, [property]);
 
   const filteredAmenities = useMemo(() => {
@@ -161,7 +249,42 @@ export const PropertyDetailPage: React.FC = () => {
     return viewAllAmenities ? list : list.slice(0, 8);
   }, [amenityFilter, viewAllAmenities, rawAmenities]);
 
+  const builderPoints = useMemo(() => {
+    const pts = property?.modules_data?.neighborhood_points;
+    if (!Array.isArray(pts)) return [];
+    return pts.filter((p: any) => p && p.show_on_public_page !== false);
+  }, [property]);
+
+  const mapBuilderCatToPill = (cat?: string): string => {
+    switch ((cat || '').toLowerCase()) {
+      case 'metro': return 'Metro stations';
+      case 'bus': return 'Bus stops';
+      case 'school':
+      case 'college': return 'Schools';
+      case 'grocery': return 'Groceries';
+      case 'hospital':
+      case 'pharmacy': return 'Pharmacies & clinics';
+      case 'restaurant': return 'Cafés & restaurants';
+      case 'office': return 'Offices & IT parks';
+      case 'park': return 'Parks';
+      default: return 'Culture & leisure';
+    }
+  };
+
   const displayedPlaces: [string, string, string][] = useMemo(() => {
+    const neighbourhoodPts = builderPoints.filter((p: any) => (p.point_type || 'neighbourhood') === 'neighbourhood');
+    if (neighbourhoodPts.length > 0) {
+      const filtered = selectedCategory === 'All'
+        ? neighbourhoodPts
+        : neighbourhoodPts.filter((p: any) => mapBuilderCatToPill(p.category) === selectedCategory);
+      return filtered.map((p: any) => {
+        const timePart = !p.route_unavailable && p.driving_minutes != null ? `${p.driving_minutes} min drive` : null;
+        const subtitle = [p.category, p.note, timePart].filter(Boolean).join(' · ') || 'Nearby place';
+        const dist = p.route_unavailable || p.road_distance_km == null ? '—' : `${p.road_distance_km}`;
+        return [p.name, subtitle, dist];
+      });
+    }
+
     const np = (property?.modules_data?.neighbourhood_places || {}) as Record<string, [string, string, string][]>;
     if (selectedCategory === 'All') {
       const all: [string, string, string][] = [];
@@ -181,7 +304,61 @@ export const PropertyDetailPage: React.FC = () => {
     if (Array.isArray(np[selectedCategory])) return np[selectedCategory];
     if (selectedCategory === 'Groceries' && Array.isArray(np['Daily Needs'])) return np['Daily Needs'];
     return [];
-  }, [property, selectedCategory]);
+  }, [property, selectedCategory, builderPoints]);
+
+  const liveabilityPoints = useMemo(
+    () => builderPoints.filter((p: any) => p.point_type === 'liveability'),
+    [builderPoints]
+  );
+
+  const commutePlacesList = useMemo(() => {
+    const fromBuilder = builderPoints
+      .filter((p: any) => p.point_type === 'commute')
+      .map((p: any) => ({
+        name: p.name,
+        category: p.category || 'Commute',
+        subtitle: p.note || '',
+        duration_mins: p.route_unavailable ? null : p.driving_minutes,
+        distance_km: p.route_unavailable ? null : p.road_distance_km,
+      }));
+    const legacy = (property?.modules_data?.commute_places as any[]) || (property?.modules_data?.commute_hubs as any[]) || [];
+    return [...fromBuilder, ...legacy];
+  }, [builderPoints, property]);
+
+  const sustainabilityFeatures = useMemo(() => {
+    const list: Array<{ name: string; detail?: string; unavailable?: boolean }> = [];
+    const sust = property?.modules_data?.sustainability as Record<string, any> | undefined;
+    if (sust && typeof sust === 'object' && !Array.isArray(sust)) {
+      if (sust.solarPower) list.push({ name: 'Solar Power', detail: String(sust.solarPower) });
+      if (sust.rainwater) list.push({ name: 'Rainwater Harvesting', detail: String(sust.rainwater) });
+      if (sust.stp) list.push({ name: 'Sewage Treatment Plant (STP)', detail: String(sust.stp) });
+      if (sust.evCharging) list.push({ name: 'EV Charging Infrastructure', detail: String(sust.evCharging) });
+    }
+    const legacy = (property?.modules_data?.sustainability_features as any[]) || [];
+    legacy.forEach((item: any) => {
+      if (item?.name) list.push(item);
+    });
+    return list;
+  }, [property]);
+
+  const safetyFeatures = useMemo(() => {
+    const list: Array<{ name: string; detail?: string; unavailable?: boolean }> = [];
+    const saf = property?.modules_data?.safety as Record<string, any> | undefined;
+    if (saf && typeof saf === 'object' && !Array.isArray(saf)) {
+      if (saf.mannedSecurity24x7) list.push({ name: '24x7 Manned Security', detail: 'Active' });
+      if (saf.cctvCoverage) list.push({ name: 'CCTV Coverage', detail: String(saf.cctvCoverage) });
+      if (saf.accessControl) list.push({ name: 'Access Control', detail: String(saf.accessControl) });
+      if (saf.fireNocStatus) list.push({ name: 'Fire Safety NOC', detail: String(saf.fireNocStatus) });
+      if (saf.seismicZone) list.push({ name: 'Seismic Zone Compliance', detail: String(saf.seismicZone) });
+      if (saf.powerBackup) list.push({ name: 'Power Backup', detail: String(saf.powerBackup) });
+      if (saf.balconyRailingHeightM) list.push({ name: 'Balcony Railing Height', detail: `${saf.balconyRailingHeightM} m` });
+    }
+    const legacy = (property?.modules_data?.safety_features as any[]) || [];
+    legacy.forEach((item: any) => {
+      if (item?.name) list.push(item);
+    });
+    return list;
+  }, [property]);
 
   // Dynamic fields with fallback to Property 1 defaults
   const projectName = property?.name || 'Property details';
@@ -205,6 +382,19 @@ export const PropertyDetailPage: React.FC = () => {
   const heroPhoto = (property?.photos && property.photos.length > 0 && typeof property.photos[0] === 'object' && property.photos[0].url)
     ? property.photos[0].url
     : '/design/hero.jpeg';
+  const masterPlanUrl =
+    property?.site_plan_url ||
+    property?.modules_data?.master_plan?.images?.[0]?.url ||
+    property?.modules_data?.media_slots?.master_plan_images?.[0]?.url ||
+    '';
+  const masterSidePhotos = (
+    Array.isArray(property?.photos) && property.photos.length > 0
+      ? property.photos
+      : [
+          ...(property?.modules_data?.media_slots?.tower_site_images || []),
+          ...(property?.modules_data?.media_slots?.open_space_images || []),
+        ]
+  ).slice(0, 3);
 
   if (!isLoading && !property) {
     return (
@@ -370,23 +560,29 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
 
             {/* Place Cards Grid */}
-            <div className="place-cards">
-              {displayedPlaces.map(([name, subtitle, distance]) => (
-                <article key={name} className="place-card">
-                  <div className="place-copy">
-                    <h3 title={name}>{name}</h3>
-                    <p>{subtitle}</p>
-                  </div>
-                  <div className="distance">
-                    <div>
-                      <strong>{String(distance).replace(/\s*km$/i, '')}</strong>
-                      <span>km</span>
+            {displayedPlaces.length > 0 ? (
+              <div className="place-cards">
+                {displayedPlaces.map(([name, subtitle, distance]) => (
+                  <article key={name} className="place-card">
+                    <div className="place-copy">
+                      <h3 title={name}>{name}</h3>
+                      <p>{subtitle}</p>
                     </div>
-                    <small>from project</small>
-                  </div>
-                </article>
-              ))}
-            </div>
+                    <div className="distance">
+                      <div>
+                        <strong>{String(distance).replace(/\s*km$/i, '')}</strong>
+                        {distance !== '—' && <span>km</span>}
+                      </div>
+                      <small>{distance === '—' ? 'distance n/a' : 'from project'}</small>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+                No neighbourhood places added for this category yet.
+              </div>
+            )}
 
             <SectionAIAnalysis
               propertyId={propertyId}
@@ -406,7 +602,15 @@ export const PropertyDetailPage: React.FC = () => {
               </p>
             </div>
 
-            {((property as any)?.air_quality?.us_aqi != null || (Array.isArray(property?.modules_data?.liveability_ratings) && property.modules_data.liveability_ratings.length > 0)) ? (
+            {((property as any)?.air_quality?.us_aqi != null ||
+              (Array.isArray(property?.modules_data?.liveability_ratings) && property.modules_data.liveability_ratings.length > 0) ||
+              liveabilityPoints.length > 0 ||
+              Boolean(
+                property?.modules_data?.cycling_infrastructure &&
+                (property.modules_data.cycling_infrastructure.trackLengthMeters ||
+                  property.modules_data.cycling_infrastructure.dedicatedSeparatedTrack ||
+                  property.modules_data.cycling_infrastructure.bicycleParkingBays)
+              )) ? (
               <div className="liveability-grid">
                 {(property as any)?.air_quality?.us_aqi != null && (
                   <article className="meter-card" title="Origin: provider (Open-Meteo CAMS)">
@@ -415,6 +619,37 @@ export const PropertyDetailPage: React.FC = () => {
                     <p className="rating">US AQI {(property as any).air_quality.us_aqi}</p>
                     <p className="source">
                       Provider: Open-Meteo CAMS
+                    </p>
+                  </article>
+                )}
+                {liveabilityPoints.map((pt: any, idx: number) => (
+                  <article key={pt.id || `liv-${idx}`} className="meter-card">
+                    <h3>{pt.name}</h3>
+                    <p className="verdict capitalize">{pt.category || 'Liveability'}</p>
+                    <p className="rating">
+                      {pt.route_unavailable || pt.road_distance_km == null
+                        ? 'Nearby'
+                        : `${pt.road_distance_km} km · ${pt.walking_minutes ?? '—'} min walk`}
+                    </p>
+                    <p className="source">{pt.note || pt.source || 'Builder entered'}</p>
+                  </article>
+                ))}
+                {property?.modules_data?.cycling_infrastructure &&
+                  (property.modules_data.cycling_infrastructure.trackLengthMeters ||
+                    property.modules_data.cycling_infrastructure.dedicatedSeparatedTrack ||
+                    property.modules_data.cycling_infrastructure.bicycleParkingBays) && (
+                  <article className="meter-card">
+                    <h3>Cycling &amp; Walkability</h3>
+                    <p className="verdict">
+                      {property.modules_data.cycling_infrastructure.dedicatedSeparatedTrack ? 'Dedicated track' : 'On-site infrastructure'}
+                    </p>
+                    <p className="rating">
+                      {property.modules_data.cycling_infrastructure.trackLengthMeters
+                        ? `${property.modules_data.cycling_infrastructure.trackLengthMeters} m track`
+                        : `${property.modules_data.cycling_infrastructure.bicycleParkingBays || '—'} cycle bays`}
+                    </p>
+                    <p className="source">
+                      {property.modules_data.cycling_infrastructure.surfaceType || 'Builder entered'}
                     </p>
                   </article>
                 )}
@@ -452,7 +687,7 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 my-4">
-              {((property?.modules_data?.commute_places as any[]) || (property?.modules_data?.commute_hubs as any[]) || []).map((dest: any, idx: number) => (
+              {commutePlacesList.map((dest: any, idx: number) => (
                 <article
                   key={dest.name || idx}
                   className="bg-white border border-slate-200 hover:border-teal-500/60 hover:shadow-sm rounded-xl p-3.5 flex flex-col justify-between shadow-xs transition-all min-h-[155px]"
@@ -500,7 +735,7 @@ export const PropertyDetailPage: React.FC = () => {
             <SectionAIAnalysis
               propertyId={propertyId}
               sectionId="commute"
-              commutePlaces={(property?.modules_data?.commute_places as any[]) || (property?.modules_data?.commute_hubs as any[]) || []}
+              commutePlaces={commutePlacesList}
               originCoords={{ lat: property?.latitude, lon: property?.longitude, city: property?.city }}
               onAskFollowUp={handleAskFollowUp}
             />
@@ -522,17 +757,17 @@ export const PropertyDetailPage: React.FC = () => {
             {/* Master Images Grid */}
             <div className="master-images">
               <div className="plan-main">
-                {property?.site_plan_url ? (
+                {masterPlanUrl ? (
                   <img
-                    src={property.site_plan_url}
+                    src={masterPlanUrl}
                     alt="Site master plan"
                   />
                 ) : (
-                  <div className="p-8 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+                  <div className="p-8 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-300 h-full min-h-[260px] flex items-center justify-center">
                     No master plan uploaded yet
                   </div>
                 )}
-                {property?.site_plan_url && (
+                {masterPlanUrl && (
                   <button
                     type="button"
                     className="button button--secondary button--compact image-action"
@@ -544,53 +779,49 @@ export const PropertyDetailPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="plan-renders">
-                {(property?.photos || []).slice(0, 3).map((item: any, idx: number) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setGalleryModalOpen(true)}
-                    aria-label={`View ${item.caption || item.alt || 'photo'}`}
-                  >
-                    <img src={item.thumb_url || item.url} alt={item.alt || item.caption || 'Project photo'} />
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Highlights */}
-            <div className="master-points">
-              <article>
-                <span className="asset-icon inline-flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs" aria-hidden="true">01</span>
-                <h3>A safe, car-free podium</h3>
-                <p>Cars stay underground, so the podium is free for walks, play and gardens.</p>
-              </article>
-              <article>
-                <span className="asset-icon inline-flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs" aria-hidden="true">02</span>
-                <h3>Checked in, checked out</h3>
-                <p>Separate entry and exit gates, each with its own security post.</p>
-              </article>
-              <article>
-                <span className="asset-icon inline-flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs" aria-hidden="true">03</span>
-                <h3>Morning light and a breeze</h3>
-                <p>Towers face east and north, so homes get natural light and cross-ventilation.</p>
-              </article>
-            </div>
-
-            {/* Architect Note */}
-            <div className="architect-note">
-              <p className="eyebrow">Architect’s intent</p>
-              <blockquote>“We started with the open space, not the buildings.”</blockquote>
-              <div className="architect-caption">
-                <div className="architect-person">
-                  <span className="avatar">KM</span>
-                  <div>
-                    <p>Ar. Kavya Menon</p>
-                    <small>Principal architect · Studio Lattice, Bengaluru</small>
-                  </div>
+              {masterSidePhotos.length > 0 && (
+                <div className="plan-renders">
+                  {masterSidePhotos.map((item: any, idx: number) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setGalleryModalOpen(true)}
+                      aria-label={`View ${item.caption || item.alt || 'photo'}`}
+                    >
+                      <img src={item.thumb_url || item.url} alt={item.alt || item.caption || 'Project photo'} />
+                    </button>
+                  ))}
                 </div>
-              </div>
+              )}
             </div>
+
+            {/* Highlights from real builder data */}
+            {(projectTowers !== 'Not provided' || projectAcres !== 'Not provided' || property?.modules_data?.outdoor_amenities?.centralGreenArea || property?.modules_data?.safety?.mannedSecurity24x7) && (
+              <div className="master-points">
+                <article>
+                  <span className="asset-icon inline-flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs" aria-hidden="true">01</span>
+                  <h3>Site scale</h3>
+                  <p>
+                    {projectTowers !== 'Not provided' ? `${projectTowers} tower(s)` : 'Residential layout'}
+                    {projectAcres !== 'Not provided' ? ` across ${projectAcres} acres.` : '.'}
+                  </p>
+                </article>
+                {property?.modules_data?.outdoor_amenities?.centralGreenArea && (
+                  <article>
+                    <span className="asset-icon inline-flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs" aria-hidden="true">02</span>
+                    <h3>Open &amp; green spaces</h3>
+                    <p>{property.modules_data.outdoor_amenities.centralGreenArea}</p>
+                  </article>
+                )}
+                {property?.modules_data?.safety?.mannedSecurity24x7 && (
+                  <article>
+                    <span className="asset-icon inline-flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs" aria-hidden="true">03</span>
+                    <h3>Controlled access</h3>
+                    <p>24x7 manned security{property.modules_data.safety.accessControl ? ` · ${property.modules_data.safety.accessControl}` : ''}.</p>
+                  </article>
+                )}
+              </div>
+            )}
 
             <SectionAIAnalysis
               propertyId={propertyId}
@@ -703,47 +934,51 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
 
             {/* Configuration Filter Pills */}
-            <div className="pills unit-filters my-6">
-              <button
-                type="button"
-                className={`pill ${selectedUnitBhk === 'all' ? 'is-selected' : ''}`}
-                onClick={() => setSelectedUnitBhk('all')}
-              >
-                All units
-              </button>
-              <button
-                type="button"
-                className={`pill ${selectedUnitBhk === 2 ? 'is-selected' : ''}`}
-                onClick={() => setSelectedUnitBhk(2)}
-              >
-                2 BHK
-              </button>
-              <button
-                type="button"
-                className={`pill ${selectedUnitBhk === 3 ? 'is-selected' : ''}`}
-                onClick={() => setSelectedUnitBhk(3)}
-              >
-                3 BHK
-              </button>
-            </div>
+            {unitBhkOptions.length > 0 && (
+              <div className="pills unit-filters my-6">
+                <button
+                  type="button"
+                  className={`pill ${selectedUnitBhk === 'all' ? 'is-selected' : ''}`}
+                  onClick={() => setSelectedUnitBhk('all')}
+                >
+                  All units
+                </button>
+                {unitBhkOptions.map((bhk) => (
+                  <button
+                    key={bhk}
+                    type="button"
+                    className={`pill ${selectedUnitBhk === bhk ? 'is-selected' : ''}`}
+                    onClick={() => setSelectedUnitBhk(bhk)}
+                  >
+                    {bhk}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* Unit Cards Grid */}
             <div className="unit-grid">
               {filteredUnits.map((u) => (
                 <article key={u.id} className="unit-card">
                   <div className="unit-image">
-                    <button
-                      type="button"
-                      className="plan-open w-full"
-                      aria-label={`Open ${u.bhk} BHK ${u.facing} facing floor plan`}
-                      onClick={() => setFloorModalUnit(u)}
-                    >
-                      <img src={u.image} alt={`${u.bhk} BHK ${u.facing} facing floor plan`} />
-                    </button>
+                    {u.image ? (
+                      <button
+                        type="button"
+                        className="plan-open w-full"
+                        aria-label={`Open ${u.bhk} ${u.facing} facing floor plan`}
+                        onClick={() => setFloorModalUnit(u)}
+                      >
+                        <img src={u.image} alt={`${u.bhk} ${u.facing} facing floor plan`} />
+                      </button>
+                    ) : (
+                      <div className="w-full h-44 bg-slate-50 border-b border-slate-200 flex items-center justify-center text-xs text-slate-400">
+                        Floor plan not uploaded
+                      </div>
+                    )}
                   </div>
                   <div className="unit-info">
-                    <p>{u.bhk} BHK · {u.facing} facing</p>
-                    <h3>{u.size ? `${u.size} sq ft · ` : ''}{u.price !== '—' ? `₹${u.price} Cr+` : 'Price on request'}</h3>
+                    <p>{u.bhk} · {u.facing} facing</p>
+                    <h3>{u.size ? `${Number(u.size).toLocaleString()} sq ft · ` : ''}{u.price}</h3>
                     {u.towers && <p className="muted">In {u.towers}</p>}
 
                     <dl className="fact-rows">
@@ -791,19 +1026,28 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
 
             {/* Clubhouse Banner */}
-            <div className="info-banner clubhouse-banner">
-              <div>
-                <h3>Clubhouse · 40,000 sq ft</h3>
-                <p>Three floors, with most indoor amenities under one roof.</p>
+            {(property?.modules_data?.outdoor_amenities?.clubhouseSqFt ||
+              (property?.modules_data?.media_slots?.amenity_images || []).length > 0) && (
+              <div className="info-banner clubhouse-banner">
+                <div>
+                  <h3>
+                    {property?.modules_data?.outdoor_amenities?.clubhouseSqFt
+                      ? `Clubhouse · ${Number(property.modules_data.outdoor_amenities.clubhouseSqFt).toLocaleString()} sq ft`
+                      : 'Clubhouse & Amenity Photos'}
+                  </h3>
+                  <p>
+                    {property?.modules_data?.outdoor_amenities?.notes || 'Indoor and outdoor lifestyle spaces configured by the builder.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="button button--secondary button--compact"
+                  onClick={() => setGalleryModalOpen(true)}
+                >
+                  View gallery
+                </button>
               </div>
-              <button
-                type="button"
-                className="button button--secondary button--compact"
-                onClick={() => setGalleryModalOpen(true)}
-              >
-                View clubhouse plan
-              </button>
-            </div>
+            )}
 
             {/* Amenity Filter Pills */}
             <div className="pills amenity-filters my-6">
@@ -820,28 +1064,36 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
 
             {/* Features Grid with original icons */}
-            <div className="features-grid">
-              {filteredAmenities.map((item) => (
-                <div key={item.name} className="feature-row amenity-row">
-                  <span className="asset-icon inline-flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs" aria-hidden="true">•</span>
-                  <div className="feature-copy">
-                    <span className="small-tag">{item.type}</span>
-                    <h3>{item.name}</h3>
-                    <p>{item.location}</p>
+            {filteredAmenities.length > 0 ? (
+              <div className="features-grid">
+                {filteredAmenities.map((item) => (
+                  <div key={item.name} className="feature-row amenity-row">
+                    <span className="asset-icon inline-flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs" aria-hidden="true">•</span>
+                    <div className="feature-copy">
+                      <span className="small-tag">{item.type}</span>
+                      <h3>{item.name}</h3>
+                      <p>{item.location}</p>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+                No amenities provided for this filter yet.
+              </div>
+            )}
 
-            <div className="view-all mt-4">
-              <button
-                type="button"
-                className="button button--secondary button--compact"
-                onClick={() => setViewAllAmenities(!viewAllAmenities)}
-              >
-                {viewAllAmenities ? 'Show fewer amenities' : `View all ${rawAmenities.length} amenities`}
-              </button>
-            </div>
+            {rawAmenities.length > 8 && (
+              <div className="view-all mt-4">
+                <button
+                  type="button"
+                  className="button button--secondary button--compact"
+                  onClick={() => setViewAllAmenities(!viewAllAmenities)}
+                >
+                  {viewAllAmenities ? 'Show fewer amenities' : `View all ${rawAmenities.length} amenities`}
+                </button>
+              </div>
+            )}
 
             <SectionAIAnalysis
               propertyId={propertyId}
@@ -876,12 +1128,12 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
 
             <p className="feature-count my-4">
-              {((property?.modules_data?.sustainability_features as any[]) || []).length} features provided
+              {sustainabilityFeatures.length} features provided
             </p>
 
             {/* Features Grid */}
             <div className="features-grid">
-              {((property?.modules_data?.sustainability_features as any[]) || []).map((item: any) => (
+              {sustainabilityFeatures.map((item: any) => (
                 <div
                   key={item.name}
                   className={`feature-row ${item.unavailable ? 'is-unavailable' : ''}`}
@@ -891,7 +1143,7 @@ export const PropertyDetailPage: React.FC = () => {
                     <h3>{item.name}</h3>
                     <p>
                       <span>{item.unavailable ? '−' : '✓'}</span>{' '}
-                      {item.unavailable ? 'Not in this project' : 'Available'}
+                      {item.unavailable ? 'Not in this project' : (item.detail || 'Available')}
                     </p>
                   </div>
                 </div>
@@ -923,18 +1175,18 @@ export const PropertyDetailPage: React.FC = () => {
                 <p>
                   {(property as any)?.fire_noc_type
                     ? `${(property as any).fire_noc_type}${(property as any)?.fire_noc_date ? ` (${(property as any).fire_noc_date})` : ''}`
-                    : 'Not provided by the builder.'}
+                    : (property?.modules_data?.safety?.fireNocStatus || 'Not provided by the builder.')}
                 </p>
               </div>
             </div>
 
             <p className="feature-count my-4">
-              {((property?.modules_data?.safety_features as any[]) || []).length} features provided
+              {safetyFeatures.length} features provided
             </p>
 
             {/* Features Grid */}
             <div className="features-grid">
-              {((property?.modules_data?.safety_features as any[]) || []).map((item: any) => (
+              {safetyFeatures.map((item: any) => (
                 <div
                   key={item.name}
                   className={`feature-row ${item.unavailable ? 'is-unavailable' : ''}`}
@@ -944,7 +1196,7 @@ export const PropertyDetailPage: React.FC = () => {
                     <h3>{item.name}</h3>
                     <p>
                       <span>{item.unavailable ? '−' : '✓'}</span>{' '}
-                      {item.unavailable ? 'Not in this project' : 'Available'}
+                      {item.unavailable ? 'Not in this project' : (item.detail || 'Available')}
                     </p>
                   </div>
                 </div>
@@ -1152,7 +1404,10 @@ export const PropertyDetailPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-[#eee]">
               <div>
                 <h2 className="text-xl font-heading font-bold text-[#111111]">Full Master Plan</h2>
-                <p className="text-xs text-[#5c5c5c]">16.5 Acres · 68% Green Cover · 6 Residential Towers</p>
+                <p className="text-xs text-[#5c5c5c]">
+                  {projectAcres !== 'Not provided' ? `${projectAcres} Acres` : 'Site layout'}
+                  {projectTowers !== 'Not provided' ? ` · ${projectTowers} Tower(s)` : ''}
+                </p>
               </div>
               <button
                 type="button"
@@ -1164,9 +1419,9 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
 
             <div className="rounded-xl overflow-hidden border border-[#eee] bg-slate-900">
-              {property?.site_plan_url ? (
+              {masterPlanUrl ? (
                 <img
-                  src={property.site_plan_url}
+                  src={masterPlanUrl}
                   alt="Full Master Plan"
                   className="w-full h-auto max-h-[70vh] object-contain mx-auto"
                 />
