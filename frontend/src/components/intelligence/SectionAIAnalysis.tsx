@@ -107,10 +107,10 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
         }
 
         const liveRes = await featureIntelligenceApi.getFeatureIntelligence(propertyId, liveModule, false, false);
-        if (!liveRes || (liveRes.findings.length === 0 && !liveRes.briefing && !liveRes.key_numbers)) {
-          setStatus('not_available');
-          return;
-        }
+        const rawFindings = Array.isArray(liveRes?.findings) ? liveRes.findings : [];
+        const hasKeyNumbers = Array.isArray(liveRes?.key_numbers)
+          ? liveRes.key_numbers.length > 0
+          : Boolean(liveRes?.key_numbers && typeof liveRes.key_numbers === 'object' && Object.keys(liveRes.key_numbers).length > 0);
 
         // Map live response into unified display structure (no fake demo visual/explainer fallbacks)
         let liveVisual: any = undefined;
@@ -121,15 +121,18 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
           if (osmResult && osmResult.categories) {
             const mappedPlaces: any[] = [];
             for (const [cat, items] of Object.entries(osmResult.categories as Record<string, any[]>)) {
-              for (const it of (items || []).slice(0, 2)) {
+              for (const it of (Array.isArray(items) ? items : []).slice(0, 2)) {
                 const straightKm = Number(it.distance_km || 1.0);
                 const roadKm = Math.round(straightKm * 1.28 * 10) / 10;
+                const detourFactor = Math.max(1.0, Math.round((roadKm / Math.max(0.1, straightKm)) * 100) / 100);
                 mappedPlaces.push({
                   id: `${cat}-${it.name}`.toLowerCase().replace(/[^a-z0-9]+/g, '_'),
                   name: it.name,
                   category: cat,
                   listedKm: straightKm,
                   roadKm,
+                  detourFactor,
+                  detourReason: `Estimated ${detourFactor}x road network factor from ${straightKm} km straight-line distance.`,
                   walkMins: Math.max(3, Math.round(roadKm * 12)),
                   cycleMins: Math.max(2, Math.round(roadKm * 4)),
                   driveMins: Math.max(2, Math.round(roadKm * 2.5)),
@@ -141,6 +144,7 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
               liveVisual = {
                 type: 'listed_vs_road',
                 places: mappedPlaces.slice(0, 6),
+                footerNote: 'Live OpenStreetMap Overpass spatial discovery around project coordinates.',
               } as any;
             }
           }
@@ -220,12 +224,18 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
           }
         }
 
+        if (!liveRes || (rawFindings.length === 0 && !liveRes.briefing && !hasKeyNumbers && !liveVisual)) {
+          setErrorMessage('Not enough data provided in this section yet to generate an analysis.');
+          setStatus('not_available');
+          return;
+        }
+
         const liveDataMapped: SectionAnalysisData = {
           sectionKey: sectionId,
           sectionTitle: displayTitle,
           briefing: liveRes.briefing || `Calculated metrics for ${displayTitle}.`,
           visual: liveVisual,
-          findings: liveRes.findings.map((f: any) => ({
+          findings: rawFindings.map((f: any) => ({
             claim: f.claim,
             why_it_follows: f.why_it_follows,
             flip_condition: f.flip_condition || '',
@@ -234,9 +244,7 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
               ...(f.assumptions_used?.map((a: string) => `assumed: ${a}`) || [])
             ]
           })),
-          questions: liveRes.questions || [
-            'What additional specifications are available for this section?'
-          ],
+          questions: Array.isArray(liveRes.questions) ? liveRes.questions : [],
           explainer: {
             formulas: (liveRes.packet?.results || [])
               .map((r: any) => r.formula_text)

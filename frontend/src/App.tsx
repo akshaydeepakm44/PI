@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 
 // Layouts
 import { PublicLayout } from './components/layout/PublicLayout';
@@ -73,7 +74,8 @@ export const App: React.FC = () => {
       <AuthProvider>
         <BrowserRouter>
           <ScrollToTop />
-          <Routes>
+          <ErrorBoundary>
+            <Routes>
             {/* --- Public / Main Portal Routes (Zero Login Wall) --- */}
             <Route element={<PublicLayout />}>
               <Route path="/" element={<LandingPage />} />
@@ -290,6 +292,7 @@ export const App: React.FC = () => {
             {/* Fallback */}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </ErrorBoundary>
         </BrowserRouter>
       </AuthProvider>
     </QueryClientProvider>

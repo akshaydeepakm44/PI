@@ -348,7 +348,12 @@ const ListedVsRoadVisual: React.FC<ListedVsRoadVisualProps> = ({ visual }) => {
                     )}
                   </div>
                   <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-900 border border-amber-200">
-                    x{place.detourFactor} detour (+{Math.round((place.detourFactor - 1) * 100)}%)
+                    {(() => {
+                      const df = Number.isFinite(place.detourFactor)
+                        ? place.detourFactor
+                        : Math.max(1.0, Math.round((Number(place.roadKm || 0) / Math.max(0.1, Number(place.listedKm || 0.1))) * 100) / 100);
+                      return `x${df} detour (+${Math.round((df - 1) * 100)}%)`;
+                    })()}
                   </span>
                 </div>
 
@@ -470,7 +475,12 @@ const ListedVsRoadVisual: React.FC<ListedVsRoadVisualProps> = ({ visual }) => {
           </div>
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-900 border border-amber-200">
-              x{activePlace.detourFactor} detour ({activePlace.listedKm} km listed vs {activePlace.roadKm} km road)
+              {(() => {
+                const df = Number.isFinite(activePlace.detourFactor)
+                  ? activePlace.detourFactor
+                  : Math.max(1.0, Math.round((Number(activePlace.roadKm || 0) / Math.max(0.1, Number(activePlace.listedKm || 0.1))) * 100) / 100);
+                return `x${df} detour (${activePlace.listedKm} km listed vs ${activePlace.roadKm} km road)`;
+              })()}
             </span>
           </div>
         </div>
@@ -537,7 +547,8 @@ const ListedVsRoadVisual: React.FC<ListedVsRoadVisualProps> = ({ visual }) => {
         </div>
       </div>
 
-      {/* 10-Minute Walk Errand Core Strip */}
+      {/* 10-Minute Walk Errand Core Strip (only shown when explicitly provided by data/demo) */}
+      {(!(visual as any)?.footerNote || String((visual as any).footerNote).includes('Sample map data')) && (
       <div className="mt-4 pt-3.5 border-t border-slate-200">
         <div className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2.5 flex items-center justify-between">
           <span>10-minute walk (800 m) errand core</span>
@@ -570,10 +581,11 @@ const ListedVsRoadVisual: React.FC<ListedVsRoadVisualProps> = ({ visual }) => {
           </span>
         </div>
       </div>
+      )}
 
       {/* Footer Line */}
       <div className="mt-3.5 pt-2 border-t border-slate-200/60 text-[11px] text-slate-500">
-        Sample map data, Nov 2026. Peer set: 14 projects within 5 km (sample).
+        {(visual as any)?.footerNote || 'Sample map data, Nov 2026. Peer set: 14 projects within 5 km (sample).'}
       </div>
     </div>
   );

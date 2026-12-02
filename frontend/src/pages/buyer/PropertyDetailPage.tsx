@@ -362,9 +362,9 @@ export const PropertyDetailPage: React.FC = () => {
 
   // Dynamic fields with fallback to Property 1 defaults
   const projectName = property?.name || 'Property details';
-  const projectRera = property?.survey_number?.startsWith('P0')
-    ? `RERA ${property.survey_number}`
-    : (property?.survey_number ? property.survey_number : ((property as any)?.rera_number ? `RERA ${(property as any).rera_number}` : 'Not provided'));
+  const projectRera = String(property?.survey_number || '').startsWith('P0')
+    ? `RERA ${property?.survey_number}`
+    : (property?.survey_number ? String(property.survey_number) : ((property as any)?.rera_number ? `RERA ${(property as any).rera_number}` : 'Not provided'));
   const projectLocality = property
     ? `${property.locality || ''}, ${property.city || ''} · by ${property.seller_name || ''}`
     : 'Not provided';
@@ -391,8 +391,8 @@ export const PropertyDetailPage: React.FC = () => {
     Array.isArray(property?.photos) && property.photos.length > 0
       ? property.photos
       : [
-          ...(property?.modules_data?.media_slots?.tower_site_images || []),
-          ...(property?.modules_data?.media_slots?.open_space_images || []),
+          ...(Array.isArray(property?.modules_data?.media_slots?.tower_site_images) ? property.modules_data.media_slots.tower_site_images : []),
+          ...(Array.isArray(property?.modules_data?.media_slots?.open_space_images) ? property.modules_data.media_slots.open_space_images : []),
         ]
   ).slice(0, 3);
 
@@ -781,16 +781,20 @@ export const PropertyDetailPage: React.FC = () => {
 
               {masterSidePhotos.length > 0 && (
                 <div className="plan-renders">
-                  {masterSidePhotos.map((item: any, idx: number) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setGalleryModalOpen(true)}
-                      aria-label={`View ${item.caption || item.alt || 'photo'}`}
-                    >
-                      <img src={item.thumb_url || item.url} alt={item.alt || item.caption || 'Project photo'} />
-                    </button>
-                  ))}
+                  {masterSidePhotos.map((item: any, idx: number) => {
+                    const imgSrc = typeof item === 'string' ? item : (item?.thumb_url || item?.url || '');
+                    const imgAlt = typeof item === 'string' ? 'Project photo' : (item?.alt || item?.caption || 'Project photo');
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setGalleryModalOpen(true)}
+                        aria-label={`View ${imgAlt}`}
+                      >
+                        <img src={imgSrc} alt={imgAlt} />
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -844,7 +848,7 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
 
             <div className="tower-grid" role="region" aria-label="Towers and blocks">
-              {((property?.modules_data?.towers as any[]) || []).map((t: any, idx: number) => {
+              {(Array.isArray(property?.modules_data?.towers) ? property.modules_data.towers : []).map((t: any, idx: number) => {
                 const towerLabel = t.name || (t.letter ? `Tower ${t.letter}` : `Tower ${idx + 1}`);
                 const computedUnits = t.homes ?? (t.floors && t.unitsPerFloor ? Number(t.floors) * Number(t.unitsPerFloor) : null);
                 const passengerLifts = t.lifts ?? t.passengerLifts ?? '—';

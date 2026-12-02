@@ -433,6 +433,10 @@ def build_fallback_intelligence(
         elif packet.get("data_gaps"):
             briefing = "Insufficient liveability and coordinate data provided by the builder to evaluate air quality or outdoor life."
 
+    has_real_data = bool(findings) or bool(key_numbers) or bool(briefing)
+    if not has_real_data:
+        questions = []
+
     fallback_payload = {
         "status": "ready",
         "property_id": property_id,
