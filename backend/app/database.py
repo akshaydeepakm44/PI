@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 from app.config import settings
 
@@ -15,9 +15,51 @@ engine = create_engine(
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
+
+def ensure_property_columns(target_engine=None):
+    """Idempotently add optimistic-locking & published-snapshot columns if missing on existing DBs."""
+    eng = target_engine or engine
+    try:
+        with eng.begin() as conn:
+            if str(eng.url).startswith("sqlite"):
+                rows = conn.execute(text("PRAGMA table_info(properties)")).fetchall()
+                if not rows:
+                    return
+                cols = {r[1] for r in rows}
+                if "version" not in cols:
+                    conn.execute(text("ALTER TABLE properties ADD COLUMN version INTEGER NOT NULL DEFAULT 1"))
+                if "has_unpublished_changes" not in cols:
+                    conn.execute(text("ALTER TABLE properties ADD COLUMN has_unpublished_changes BOOLEAN NOT NULL DEFAULT 0"))
+                if "published_snapshot" not in cols:
+                    conn.execute(text("ALTER TABLE properties ADD COLUMN published_snapshot JSON"))
+            else:
+                conn.execute(text("ALTER TABLE properties ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1"))
+                conn.execute(text("ALTER TABLE properties ADD COLUMN IF NOT EXISTS has_unpublished_changes BOOLEAN NOT NULL DEFAULT FALSE"))
+                conn.execute(text("ALTER TABLE properties ADD COLUMN IF NOT EXISTS published_snapshot JSONB"))
+    except Exception:
+        pass
+
+
 def get_db():
     db = SessionLocal()
     try:
         yield db
     finally:
         db.close()
+
+
+@event.listens_for(Base.metadata, "after_create")
+def _on_after_create(target, connection, **kw):
+    try:
+        if connection.dialect.name == "sqlite":
+            rows = connection.execute(text("PRAGMA table_info(properties)")).fetchall()
+            if rows:
+                cols = {r[1] for r in rows}
+                if "version" not in cols:
+                    connection.execute(text("ALTER TABLE properties ADD COLUMN version INTEGER NOT NULL DEFAULT 1"))
+                if "has_unpublished_changes" not in cols:
+                    connection.execute(text("ALTER TABLE properties ADD COLUMN has_unpublished_changes BOOLEAN NOT NULL DEFAULT 0"))
+                if "published_snapshot" not in cols:
+                    connection.execute(text("ALTER TABLE properties ADD COLUMN published_snapshot JSON"))
+    except Exception:
+        pass

@@ -76,12 +76,24 @@ export const propertyApi = {
     const res = await api.get<Property>(`/properties/${id}`);
     return res.data;
   },
+  getSellerProperty: async (id: number): Promise<Property> => {
+    const res = await api.get<Property>(`/seller/properties/${id}`);
+    return res.data;
+  },
   createProperty: async (data: Partial<Property>): Promise<Property> => {
     const res = await api.post<Property>('/properties', data);
     return res.data;
   },
-  updateProperty: async (id: number, data: Partial<Property>): Promise<Property> => {
+  updateProperty: async (id: number, data: Partial<Property> & { version?: number }): Promise<Property> => {
     const res = await api.put<Property>(`/properties/${id}`, data);
+    return res.data;
+  },
+  publishProperty: async (id: number, version?: number): Promise<Property> => {
+    const res = await api.post<Property>(`/properties/${id}/publish`, version != null ? { version } : {});
+    return res.data;
+  },
+  unpublishProperty: async (id: number): Promise<Property> => {
+    const res = await api.post<Property>(`/properties/${id}/unpublish`, {});
     return res.data;
   },
   deleteProperty: async (id: number): Promise<void> => {
@@ -233,6 +245,14 @@ export const geocodingApi = {
     const res = await api.get('/geocoding/search', { params: { q, limit } });
     return res.data;
   },
+  autocomplete: async (q: string, limit: number = 6, signal?: AbortSignal): Promise<{ attribution: string; results: any[] }> => {
+    const res = await api.get('/geocoding/autocomplete', { params: { q, limit }, signal });
+    return res.data;
+  },
+  nearby: async (lat: number, lon: number, category: string, radius_m: number = 2000): Promise<{ attribution: string; results: any[] }> => {
+    const res = await api.get('/geocoding/nearby', { params: { lat, lon, category, radius_m } });
+    return res.data;
+  },
   reverseGeocode: async (lat: number, lon: number): Promise<any> => {
     const res = await api.get('/geocoding/reverse', { params: { lat, lon } });
     return res.data;
@@ -249,6 +269,16 @@ export const routingApi = {
     destination_name?: string;
   }): Promise<any> => {
     const res = await api.post('/routing/route', data);
+    return res.data;
+  },
+  pointMetrics: async (data: {
+    origin_lat: number;
+    origin_lon: number;
+    dest_lat: number;
+    dest_lon: number;
+    destination_name?: string;
+  }): Promise<{ route_unavailable: boolean; road_distance_km: number | null; driving_minutes: number | null; walking_minutes: number | null }> => {
+    const res = await api.post('/routing/point-metrics', data);
     return res.data;
   }
 };
@@ -296,7 +326,7 @@ export const featureIntelligenceApi = {
 
 // --- UPLOAD SERVICES ---
 export const uploadApi = {
-  uploadPhoto: async (file: File): Promise<{ url: string; filename: string }> => {
+  uploadPhoto: async (file: File): Promise<{ url: string; thumb_url?: string; medium_url?: string; filename: string; warning?: string | null }> => {
     const formData = new FormData();
     formData.append('file', file);
     const res = await api.post('/uploads/photo', formData, {
@@ -304,14 +334,17 @@ export const uploadApi = {
     });
     return res.data;
   },
-  uploadDocument: async (file: File): Promise<{ url: string; filename: string }> => {
+  uploadDocument: async (file: File): Promise<{ url: string; file_id?: string; filename: string; warning?: string | null }> => {
     const formData = new FormData();
     formData.append('file', file);
     const res = await api.post('/uploads/document', formData, {
       headers: { 'Content-Type': 'multipart/form-data' }
     });
     return res.data;
-  }
+  },
+  deleteFile: async (url: string): Promise<void> => {
+    await api.delete('/uploads/file', { params: { url } });
+  },
 };
 
 // --- ADMIN FEEDBACK & REVIEW QUEUE ---

@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.config import settings
-from app.database import engine, Base
+from app.database import engine, Base, ensure_property_columns
 from app.routers import (
     auth,
     properties,
@@ -22,6 +22,7 @@ from app.routers import (
 
 # Initialize database schema tables (migrations managed via Alembic in production)
 Base.metadata.create_all(bind=engine)
+ensure_property_columns(engine)
 
 app = FastAPI(
     title=settings.PROJECT_NAME,

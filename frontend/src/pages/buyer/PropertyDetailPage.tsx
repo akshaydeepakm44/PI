@@ -423,7 +423,7 @@ export const PropertyDetailPage: React.FC = () => {
                     <h3>{lr.label || lr.category || 'Liveability'}</h3>
                     <p className="verdict">{lr.verdict || 'Recorded'}</p>
                     <p className="rating">{lr.score || lr.value || '—'}</p>
-                    <p className="source">{lr.source || 'Property sample data'}</p>
+                    <p className="source">{lr.source || 'Builder / Public Record'}</p>
                   </article>
                 ))}
               </div>
@@ -522,33 +522,37 @@ export const PropertyDetailPage: React.FC = () => {
             {/* Master Images Grid */}
             <div className="master-images">
               <div className="plan-main">
-                <img
-                  src="/design/master-plan.jpeg"
-                  alt="Site master plan showing the central green and surrounding towers"
-                />
-                <button
-                  type="button"
-                  className="button button--secondary button--compact image-action"
-                  onClick={() => setMasterPlanModalOpen(true)}
-                >
-                  <Maximize2 size={16} />
-                  <span>View full plan</span>
-                </button>
+                {property?.site_plan_url ? (
+                  <img
+                    src={property.site_plan_url}
+                    alt="Site master plan"
+                  />
+                ) : (
+                  <div className="p-8 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+                    No master plan uploaded yet
+                  </div>
+                )}
+                {property?.site_plan_url && (
+                  <button
+                    type="button"
+                    className="button button--secondary button--compact image-action"
+                    onClick={() => setMasterPlanModalOpen(true)}
+                  >
+                    <Maximize2 size={16} />
+                    <span>View full plan</span>
+                  </button>
+                )}
               </div>
 
               <div className="plan-renders">
-                {[
-                  { img: '/design/entrance.jpeg', alt: 'Entrance to the apartments' },
-                  { img: '/design/garden.jpeg', alt: 'Path through the landscaped garden' },
-                  { img: '/design/clubhouse.jpeg', alt: 'Clubhouse entrance' }
-                ].map((item, idx) => (
+                {(property?.photos || []).slice(0, 3).map((item: any, idx: number) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => setGalleryModalOpen(true)}
-                    aria-label={`View ${item.alt}`}
+                    aria-label={`View ${item.caption || item.alt || 'photo'}`}
                   >
-                    <img src={item.img} alt={item.alt} />
+                    <img src={item.thumb_url || item.url} alt={item.alt || item.caption || 'Project photo'} />
                   </button>
                 ))}
               </div>
@@ -557,17 +561,17 @@ export const PropertyDetailPage: React.FC = () => {
             {/* Highlights */}
             <div className="master-points">
               <article>
-                <img className="asset-icon" src="/design/icon-podium.png" alt="" width="40" height="40" />
+                <span className="asset-icon inline-flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs" aria-hidden="true">01</span>
                 <h3>A safe, car-free podium</h3>
                 <p>Cars stay underground, so the podium is free for walks, play and gardens.</p>
               </article>
               <article>
-                <img className="asset-icon" src="/design/icon-security-story.png" alt="" width="40" height="40" />
+                <span className="asset-icon inline-flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs" aria-hidden="true">02</span>
                 <h3>Checked in, checked out</h3>
                 <p>Separate entry and exit gates, each with its own security post.</p>
               </article>
               <article>
-                <img className="asset-icon" src="/design/icon-sun-story.png" alt="" width="40" height="40" />
+                <span className="asset-icon inline-flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs" aria-hidden="true">03</span>
                 <h3>Morning light and a breeze</h3>
                 <p>Towers face east and north, so homes get natural light and cross-ventilation.</p>
               </article>
@@ -619,7 +623,13 @@ export const PropertyDetailPage: React.FC = () => {
                 return (
                   <article key={t.id || t.letter || idx} className="tower-card">
                     <div className="tower-plan">
-                      <img src="/design/master-plan.jpeg" alt={`Location of ${towerLabel}`} />
+                      {property?.site_plan_url ? (
+                        <img src={property.site_plan_url} alt={`Location of ${towerLabel}`} />
+                      ) : (
+                        <div className="w-full h-24 flex items-center justify-center bg-slate-100 text-[11px] text-slate-500">
+                          {towerLabel}
+                        </div>
+                      )}
                       <span className="tower-marker selected">{t.letter || t.name || idx + 1}</span>
                     </div>
                     <div className="tower-info">
@@ -813,13 +823,7 @@ export const PropertyDetailPage: React.FC = () => {
             <div className="features-grid">
               {filteredAmenities.map((item) => (
                 <div key={item.name} className="feature-row amenity-row">
-                  <img
-                    className="asset-icon"
-                    src={`/design/icon-${item.icon}.png`}
-                    alt=""
-                    width="40"
-                    height="40"
-                  />
+                  <span className="asset-icon inline-flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs" aria-hidden="true">•</span>
                   <div className="feature-copy">
                     <span className="small-tag">{item.type}</span>
                     <h3>{item.name}</h3>
@@ -882,13 +886,7 @@ export const PropertyDetailPage: React.FC = () => {
                   key={item.name}
                   className={`feature-row ${item.unavailable ? 'is-unavailable' : ''}`}
                 >
-                  <img
-                    className="asset-icon"
-                    src={`/design/icon-${item.icon}.png`}
-                    alt=""
-                    width="40"
-                    height="40"
-                  />
+                  <span className="asset-icon inline-flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs" aria-hidden="true">•</span>
                   <div className="feature-copy">
                     <h3>{item.name}</h3>
                     <p>
@@ -941,13 +939,7 @@ export const PropertyDetailPage: React.FC = () => {
                   key={item.name}
                   className={`feature-row ${item.unavailable ? 'is-unavailable' : ''}`}
                 >
-                  <img
-                    className="asset-icon"
-                    src={`/design/icon-${item.icon}.png`}
-                    alt=""
-                    width="40"
-                    height="40"
-                  />
+                  <span className="asset-icon inline-flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs" aria-hidden="true">•</span>
                   <div className="feature-copy">
                     <h3>{item.name}</h3>
                     <p>
@@ -1126,17 +1118,16 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {[
-                { src: '/design/hero.jpeg', label: 'Landscaped Courtyard & Podium' },
-                { src: '/design/clubhouse.jpeg', label: 'Clubhouse Entrance & Terraces' },
-                { src: '/design/entrance.jpeg', label: 'Grand Entrance & Security Check' },
-                { src: '/design/garden.jpeg', label: 'Central Green Promenade' }
-              ].map((img, i) => (
-                <div key={i} className="rounded-xl overflow-hidden border border-[#dedede] bg-slate-50">
-                  <img src={img.src} alt={img.label} className="w-full h-48 object-cover" />
-                  <p className="p-3 text-xs font-semibold text-[#111111]">{img.label}</p>
-                </div>
-              ))}
+              {(property?.photos && property.photos.length > 0) ? (
+                property.photos.map((img: any, i: number) => (
+                  <div key={i} className="rounded-xl overflow-hidden border border-[#dedede] bg-slate-50">
+                    <img src={img.medium_url || img.url} alt={img.alt || img.caption || 'Project photo'} className="w-full h-48 object-cover" />
+                    <p className="p-3 text-xs font-semibold text-[#111111]">{img.caption || img.filename || 'Project photo'}</p>
+                  </div>
+                ))
+              ) : (
+                <p className="text-xs text-slate-500 col-span-2">No photos uploaded yet.</p>
+              )}
             </div>
 
             <div className="flex justify-end pt-3 border-t border-[#eee]">
@@ -1173,11 +1164,15 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
 
             <div className="rounded-xl overflow-hidden border border-[#eee] bg-slate-900">
-              <img
-                src="/design/master-plan.jpeg"
-                alt="Full Master Plan"
-                className="w-full h-auto max-h-[70vh] object-contain mx-auto"
-              />
+              {property?.site_plan_url ? (
+                <img
+                  src={property.site_plan_url}
+                  alt="Full Master Plan"
+                  className="w-full h-auto max-h-[70vh] object-contain mx-auto"
+                />
+              ) : (
+                <div className="p-10 text-center text-xs text-slate-300">No master plan uploaded</div>
+              )}
             </div>
 
             <div className="flex justify-end pt-3 border-t border-[#eee]">

@@ -108,6 +108,9 @@ class Property(Base):
     # Verification & Publishing Controls
     verification_status = Column(String(100), default="Seller provided / Unverified")
     status = Column(String(50), default="draft", index=True) # draft, submitted, approved, published, suspended
+    version = Column(Integer, default=1, nullable=False)
+    has_unpublished_changes = Column(Boolean, default=False, nullable=False)
+    published_snapshot = Column(JSONVariant, nullable=True)
     is_demo = Column(Boolean, default=False, index=True)
     is_test = Column(Boolean, default=False, index=True)
     views_count = Column(Integer, default=0)

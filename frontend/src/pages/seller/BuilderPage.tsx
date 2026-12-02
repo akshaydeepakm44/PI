@@ -1,7 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import api, { propertyApi } from '../../services/api';
+import api, { geocodingApi, propertyApi, routingApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { evaluateBuilderCompleteness } from '../../utils/builderCompleteness';
+import { MediaUploader, type MediaItem } from '../../components/common/MediaUploader';
+import { LocationPicker } from '../../components/common/LocationPicker';
+import { BuilderSummaryView } from '../../components/seller/BuilderSummaryView';
 import {
   Building2,
   Search,
@@ -32,14 +36,28 @@ export const BuilderPage: React.FC = () => {
   const { user } = useAuth();
   const [savedPropertyId, setSavedPropertyId] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [propertyStatus, setPropertyStatus] = useState<'draft' | 'published'>('draft');
+  const [version, setVersion] = useState<number>(1);
+  const [hasUnpublishedChanges, setHasUnpublishedChanges] = useState<boolean>(false);
+  const [autosaveStatus, setAutosaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [savedAtLabel, setSavedAtLabel] = useState<string>('');
+  const [isDirty, setIsDirty] = useState<boolean>(false);
+  const [conflictLatest, setConflictLatest] = useState<any | null>(null);
+  const [showMissingChecklist, setShowMissingChecklist] = useState<boolean>(false);
   const [existingProperties, setExistingProperties] = useState<any[]>([]);
+  const autosaveTimerRef = useRef<number | null>(null);
 
   const loadPropertyList = async () => {
     try {
-      const list = await propertyApi.getProperties();
+      const list = await propertyApi.getSellerProperties();
       setExistingProperties(Array.isArray(list) ? list : []);
     } catch {
-      setExistingProperties([]);
+      try {
+        const fallbackList = await propertyApi.getProperties();
+        setExistingProperties(Array.isArray(fallbackList) ? fallbackList : []);
+      } catch {
+        setExistingProperties([]);
+      }
     }
   };
 
@@ -62,6 +80,7 @@ export const BuilderPage: React.FC = () => {
   // FORM STATE: PROJECT INFO 1
   // ========================================================
   const [projectName, setProjectName] = useState('');
+  const [builderName, setBuilderName] = useState('');
   const [reraNo, setReraNo] = useState('');
   const [projectType, setProjectType] = useState('Apartments (APT)');
   const [projectUSP, setProjectUSP] = useState('');
@@ -85,6 +104,7 @@ export const BuilderPage: React.FC = () => {
 
   // Pricing
   const [pricingBasis, setPricingBasis] = useState('Super Built-up Area');
+  const [baseRate, setBaseRate] = useState('');
   const [floorRisePremium, setFloorRisePremium] = useState('');
   const [facingPremiumDir, setFacingPremiumDir] = useState('East');
   const [facingPremiumPrice, setFacingPremiumPrice] = useState('');
@@ -97,54 +117,69 @@ export const BuilderPage: React.FC = () => {
   const [fsiUsed, setFsiUsed] = useState('');
   const [maintenanceDeposit, setMaintenanceDeposit] = useState('');
 
+  // Special Offer / Media / Contact
+  const [photos, setPhotos] = useState<MediaItem[]>([]);
+  const [offerImages, setOfferImages] = useState<MediaItem[]>([]);
+  const [masterPlanImages, setMasterPlanImages] = useState<MediaItem[]>([]);
+  const [openSpaceImages, setOpenSpaceImages] = useState<MediaItem[]>([]);
+  const [towerSiteImages, setTowerSiteImages] = useState<MediaItem[]>([]);
+  const [amenityImages, setAmenityImages] = useState<MediaItem[]>([]);
+  const [documentsList, setDocumentsList] = useState<MediaItem[]>([]);
+  const [contactName, setContactName] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [unitConfigurations, setUnitConfigurations] = useState<Array<any>>([]);
+
   // Special Offer / Media
   const [specialOfferText, setSpecialOfferText] = useState('');
   const [specialOfferEndDate, setSpecialOfferEndDate] = useState('');
   const [specialOfferDesc, setSpecialOfferDesc] = useState('');
 
-  // Neighborhood / Walkability
-  const [metroStations, setMetroStations] = useState([
-    { name: '', distance: '3.0', coords: '17.4300, 78.4070', notes: 'Blue Line Corridor' },
-    { name: 'Peddamma Gudi', distance: '3.5', coords: '17.4320, 78.4010', notes: 'Blue Line Feeder' }
-  ]);
-  const [busStops, setBusStops] = useState([
-    { name: 'Gopanapally X Roads', distance: '0.8', notes: 'TSRTC frequent local connectivity' },
-    { name: 'Nallagandla Bus Stop', distance: '1.6', notes: 'Direct lines to Hitec City' }
-  ]);
-  const [parksNearby, setParksNearby] = useState([
-    { name: 'Gopi Cheruvu Lake Park', distance: '2.3', notes: 'Lake promenade & jogging' }
-  ]);
-  const [footpathCondition, setFootpathCondition] = useState([
-    { name: 'Nallagandla Main Road', rating: '3.1 / 5', notes: 'Paved sidewalk with shade trees' }
-  ]);
+  // Neighborhood / Custom Points (max 30)
+  const [neighborhoodPoints, setNeighborhoodPoints] = useState<Array<any>>([]);
+  const [pointCategoryFilter, setPointCategoryFilter] = useState<string>('all');
+  const [newPointLoc, setNewPointLoc] = useState<{ latitude: number | null; longitude: number | null; address: string }>({ latitude: null, longitude: null, address: '' });
+  const [newPointName, setNewPointName] = useState('');
+  const [newPointCategory, setNewPointCategory] = useState('metro');
+  const [newPointNote, setNewPointNote] = useState('');
+  const [newPointPublic, setNewPointPublic] = useState(true);
+  const [suggestCategory, setSuggestCategory] = useState('school');
+  const [suggestedPlaces, setSuggestedPlaces] = useState<Array<any>>([]);
+  const [suggestSelected, setSuggestSelected] = useState<Record<number, boolean>>({});
+  const [suggestLoading, setSuggestLoading] = useState(false);
 
   // ========================================================
   // FORM STATE: PROJECT INFO 2
   // ========================================================
-  const [landscapedGreenArea, setLandscapedGreenArea] = useState('44500');
-  const [aboutGreenArea, setAboutGreenArea] = useState('Central green promenade with Japanese Zen garden, flower groves and safe car-free walking loops.');
+  const [landscapedGreenArea, setLandscapedGreenArea] = useState('');
+  const [aboutGreenArea, setAboutGreenArea] = useState('');
+  const [greenAreaImageDesc, setGreenAreaImageDesc] = useState('');
+  const [greenAreaEmail, setGreenAreaEmail] = useState('');
+  const [greenAreaSelect, setGreenAreaSelect] = useState('');
+  const [greenAreaDate, setGreenAreaDate] = useState('');
   const [greenAreaStairs, setGreenAreaStairs] = useState<'yes' | 'no'>('yes');
 
   // Indoor Amenities State
   const [indoorAmenities, setIndoorAmenities] = useState({
-    multipurposeHall: { available: true, desc: '40,000 sq ft clubhouse banquet with stage & pantry', floor: 'Clubhouse, 2nd floor' },
-    indoorGym: { available: true, desc: 'Fully equipped cardio & weight training studio with certified trainers', floor: 'Clubhouse, 1st floor' },
-    gamesRoom: { available: true, desc: 'Table tennis, snooker, foosball and chess lounge', floor: 'Clubhouse, Ground floor' },
-    coWorking: { available: true, desc: 'High-speed fiber workstations, meeting pods and conference room', floor: 'Clubhouse, 1st floor' }
+    multipurposeHall: { available: false, desc: '', floor: '' },
+    indoorGym: { available: false, desc: '', floor: '' },
+    gamesRoom: { available: false, desc: '', floor: '' },
+    coWorking: { available: false, desc: '', floor: '' }
   });
 
   // Areas from Master Plan
-  const [totalBuiltUpArea, setTotalBuiltUpArea] = useState('165000');
-  const [totalSetbackArea, setTotalSetbackArea] = useState('12.5 meters peripheral all sides');
-  const [drivewaysArea, setDrivewaysArea] = useState('Two-lane peripheral access road connecting to basement ramps');
+  const [totalBuiltUpArea, setTotalBuiltUpArea] = useState('');
+  const [totalSetbackArea, setTotalSetbackArea] = useState('');
+  const [drivewaysArea, setDrivewaysArea] = useState('');
 
   // Sustainability & Smart Infrastructure
   const [sustainability, setSustainability] = useState({
-    solarPower: '120 kWp rooftop solar PV arrays for common area lighting',
-    rainwater: '14 recharge pits across site with 2,50,000 litres storage capacity',
-    stp: '100% capacity STP with tertiary filtration for landscaping and flushing',
-    evCharging: '12 dedicated fast EV charging bays in basement'
+    solarPower: '',
+    rainwater: '',
+    stp: '',
+    evCharging: ''
   });
+  const [unitValidationErrors, setUnitValidationErrors] = useState<Record<number, string>>({});
 
   // Outdoor Amenities, Cycling Infrastructure, Safety & Security (entered by builder)
   const [outdoorAmenities, setOutdoorAmenities] = useState({
@@ -250,83 +285,236 @@ export const BuilderPage: React.FC = () => {
     showToast(`Added Tower ${nextLetter}`);
   };
 
-  const handleSave = async (arg?: boolean | React.MouseEvent) => {
-    const publishAfterSave = arg === true;
+  const completeness = useMemo(
+    () =>
+      evaluateBuilderCompleteness({
+        projectName,
+        builderName: builderName || user?.full_name || '',
+        projectType,
+        city,
+        area,
+        latitude,
+        longitude,
+        projectSizeAcres,
+        noOfUnits,
+        constructionStatus: statusOwnership.constructionStatus,
+        possessionDate: statusOwnership.possessionDate || phases[0]?.possessionDate || '',
+        phases,
+        blocks,
+        unitConfigurations,
+        pricingBasis,
+        baseRate,
+        photos,
+        contactName: contactName || user?.full_name || '',
+        contactPhone,
+        contactEmail: contactEmail || user?.email || '',
+      }),
+    [
+      projectName, builderName, user?.full_name, user?.email, projectType, city, area,
+      latitude, longitude, projectSizeAcres, noOfUnits, statusOwnership, phases, blocks,
+      unitConfigurations, pricingBasis, baseRate, photos, contactName, contactPhone, contactEmail,
+    ]
+  );
+
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (isDirty) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isDirty]);
+
+  const buildPayload = (overrideModules?: Record<string, any>) => ({
+    name: projectName.trim(),
+    property_type: projectType || 'apartment',
+    state: 'India',
+    district: city || 'Not specified',
+    city: city || 'Not specified',
+    locality: area || 'Not specified',
+    address: address || 'Address not provided',
+    latitude: latitude ? parseFloat(latitude) : 0,
+    longitude: longitude ? parseFloat(longitude) : 0,
+    area: parseFloat(projectSizeAcres) || 0,
+    area_unit: projectSizeAcres ? 'acres' : 'sq ft',
+    asking_price: undefined,
+    total_price: undefined,
+    description: projectOverview || projectUSP || projectName,
+    seller_name: builderName || contactName || user?.full_name || 'Builder',
+    seller_contact: contactPhone || contactEmail || user?.email || 'contact@builder.local',
+    floors: blocks[0]?.floors || undefined,
+    towers: blocks.length || undefined,
+    unit_count: parseInt(noOfUnits, 10) || undefined,
+    possession_date: statusOwnership.possessionDate || phases[0]?.possessionDate || 'Not provided',
+    construction_status: statusOwnership.constructionStatus || 'Not provided',
+    rera_number: reraNo || undefined,
+    survey_number: reraNo || undefined,
+    usp: projectUSP || undefined,
+    overview: projectOverview || undefined,
+    acreage: parseFloat(projectSizeAcres) || undefined,
+    photos,
+    documents: documentsList,
+    site_plan_url: masterPlanImages[0]?.url || undefined,
+    brochure_url: documentsList[0]?.url || undefined,
+    status: propertyStatus,
+    version,
+    modules_data: {
+      pricing_basis: pricingBasis,
+      pricing_breakdown: {
+        pricing_basis: pricingBasis,
+        base_rate: parseFloat(baseRate) || undefined,
+        floor_rise: parseFloat(floorRisePremium) || undefined,
+        facing_premium_dir: facingPremiumDir,
+        facing_premium_price: parseFloat(facingPremiumPrice) || undefined,
+        view_premium_type: viewPremiumType,
+        view_premium_price: parseFloat(viewPremiumPrice) || undefined,
+        car_parking_type: carParkingType,
+        car_parking_price: parseFloat(carParkingPrice) || undefined,
+        corpus_fund_basis: corpusFundBasis,
+        corpus_fund_amount: parseFloat(corpusFundAmount) || undefined,
+        fsi_used: fsiUsed,
+        maintenance_deposit: maintenanceDeposit,
+      },
+      phases,
+      towers: blocks,
+      unit_configurations: unitConfigurations,
+      master_plan: { acreage: parseFloat(projectSizeAcres) || undefined, images: masterPlanImages },
+      offers: specialOfferText ? [{ title: specialOfferText, valid_till: specialOfferEndDate, description: specialOfferDesc, image_url: offerImages[0]?.url || '' }] : [],
+      media_slots: {
+        offer_images: offerImages,
+        master_plan_images: masterPlanImages,
+        open_space_images: openSpaceImages,
+        tower_site_images: towerSiteImages,
+        amenity_images: amenityImages,
+      },
+      outdoor_amenities: outdoorAmenities,
+      indoor_amenities: indoorAmenities,
+      cycling_infrastructure: cyclingInfra,
+      safety: safetySecurity,
+      sustainability,
+      status_ownership: statusOwnership,
+      neighborhood_points: neighborhoodPoints,
+      contact: {
+        name: contactName || builderName || user?.full_name || '',
+        phone: contactPhone,
+        email: contactEmail || user?.email || '',
+      },
+      ...(overrideModules || {}),
+    },
+  });
+
+  const handleSave = async (_arg?: boolean | React.MouseEvent, silent = false, overrideModules?: Record<string, any>): Promise<number | null> => {
     if (!projectName.trim()) {
-      showToast('Please enter a Project Name before saving.');
-      return;
+      if (!silent) showToast('Please enter a Project Name before saving.');
+      return null;
     }
     setIsSaving(true);
+    setAutosaveStatus('saving');
+    setConflictLatest(null);
     try {
-      const payload: any = {
-        name: projectName.trim(),
-        property_type: 'apartment',
-        state: 'India',
-        district: city || 'Not specified',
-        city: city || 'Not specified',
-        locality: area || 'Not specified',
-        address: address || 'Address not provided',
-        latitude: parseFloat(latitude) || 17.4325,
-        longitude: parseFloat(longitude) || 78.3412,
-        area: parseFloat(projectSizeAcres) || undefined,
-        area_unit: projectSizeAcres ? 'acres' : 'sq ft',
-        asking_price: undefined,
-        total_price: undefined,
-        description: projectOverview || projectUSP || projectName,
-        seller_name: user?.full_name || 'Builder',
-        seller_contact: user?.email || 'contact@builder.local',
-        floors: blocks[0]?.floors || undefined,
-        towers: blocks.length || undefined,
-        unit_count: parseInt(noOfUnits, 10) || undefined,
-        possession_date: statusOwnership.possessionDate || phases[0]?.possessionDate || undefined,
-        construction_status: statusOwnership.constructionStatus || undefined,
-        rera_number: reraNo || undefined,
-        survey_number: reraNo || undefined,
-        usp: projectUSP || undefined,
-        overview: projectOverview || undefined,
-        acreage: parseFloat(projectSizeAcres) || undefined,
-        status: publishAfterSave ? 'published' : 'draft',
-        modules_data: {
-          pricing_breakdown: {
-            floor_rise: parseFloat(floorRisePremium) || undefined,
-          },
-          towers: blocks,
-          master_plan: { acreage: parseFloat(projectSizeAcres) || undefined },
-          offers: specialOfferText ? [{ title: specialOfferText, valid_till: specialOfferEndDate }] : [],
-          outdoor_amenities: outdoorAmenities,
-          cycling_infrastructure: cyclingInfra,
-          safety: safetySecurity,
-          status_ownership: statusOwnership,
-        },
-      };
-
+      const payload: any = buildPayload(overrideModules);
       let propId = savedPropertyId;
+      let savedResp: any;
       if (!propId) {
-        const created = await propertyApi.createProperty(payload);
-        propId = created.id;
+        payload.status = 'draft';
+        savedResp = await propertyApi.createProperty(payload);
+        propId = savedResp.id;
         setSavedPropertyId(propId);
       } else {
-        await propertyApi.updateProperty(propId, payload);
+        savedResp = await propertyApi.updateProperty(propId, payload);
       }
-
-      if (publishAfterSave && propId) {
-        showToast(`Published "${projectName}" (ID #${propId}) & regenerating AI analysis!`);
-      } else {
-        showToast(`Saved "${projectName}" (ID #${propId}) as Draft & regenerating AI analysis!`);
+      if (savedResp?.version != null) setVersion(savedResp.version);
+      if (savedResp?.status) setPropertyStatus(savedResp.status);
+      setHasUnpublishedChanges(Boolean(savedResp?.has_unpublished_changes));
+      setIsDirty(false);
+      setAutosaveStatus('saved');
+      const now = new Date();
+      setSavedAtLabel(now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      if (!silent) {
+        showToast(`Saved "${projectName}" (ID #${propId}) as Draft.`);
       }
       await loadPropertyList();
+      return propId;
     } catch (err: any) {
-      showToast(err?.response?.data?.detail || 'Save failed. Make sure you are logged in as a seller/builder.');
+      setAutosaveStatus('error');
+      if (err?.response?.status === 409) {
+        setConflictLatest(err.response.data?.detail?.latest || {});
+        showToast('Conflict: this property was updated in another tab.');
+      } else if (!silent) {
+        showToast(err?.response?.data?.detail?.message || err?.response?.data?.detail || 'Save failed.');
+      }
+      return null;
     } finally {
       setIsSaving(false);
     }
   };
 
+  useEffect(() => {
+    if (!isDirty || !projectName.trim()) return;
+    if (autosaveTimerRef.current) window.clearTimeout(autosaveTimerRef.current);
+    autosaveTimerRef.current = window.setTimeout(() => {
+      handleSave(false, true);
+    }, 2000);
+    return () => {
+      if (autosaveTimerRef.current) window.clearTimeout(autosaveTimerRef.current);
+    };
+  }, [isDirty, projectName, city, area, address, latitude, longitude, projectSizeAcres, noOfUnits, phases, blocks, unitConfigurations, baseRate, photos]);
+
+  const handlePublishClick = async () => {
+    if (!completeness.complete) {
+      setShowMissingChecklist(true);
+      showToast(`Complete ${completeness.missing.length} required item(s) before publishing.`);
+      return;
+    }
+    const propId = await handleSave(false, true);
+    if (propId) {
+      navigate(`/builder/properties/${propId}/review`);
+    }
+  };
+
+  const handlePublishChangesNow = async () => {
+    if (!savedPropertyId) return;
+    const propId = await handleSave(false, true);
+    if (!propId) return;
+    try {
+      const pub = await propertyApi.publishProperty(propId, version);
+      setPropertyStatus(pub.status as 'draft' | 'published');
+      setHasUnpublishedChanges(false);
+      if ((pub as any).version != null) setVersion((pub as any).version);
+      showToast(`Published changes for "${projectName}"!`);
+      await loadPropertyList();
+    } catch (err: any) {
+      showToast(err?.response?.data?.detail?.message || 'Publish failed.');
+    }
+  };
+
+  const handleUnpublishClick = async () => {
+    if (!savedPropertyId) return;
+    try {
+      const unpub = await propertyApi.unpublishProperty(savedPropertyId);
+      setPropertyStatus('draft');
+      setHasUnpublishedChanges(false);
+      if ((unpub as any).version != null) setVersion((unpub as any).version);
+      showToast(`Unpublished "${projectName}". It is now a draft.`);
+      await loadPropertyList();
+    } catch (err: any) {
+      showToast(err?.response?.data?.detail || 'Unpublish failed.');
+    }
+  };
+
   const handleSelectProperty = async (propId: number) => {
     try {
-      const p: any = await propertyApi.getProperty(propId);
+      const p: any = await propertyApi.getSellerProperty(propId);
       setSavedPropertyId(p.id);
+      setPropertyStatus(p.status === 'published' ? 'published' : 'draft');
+      setVersion(p.version || 1);
+      setHasUnpublishedChanges(Boolean(p.has_unpublished_changes));
+      setIsDirty(false);
+      setConflictLatest(null);
       setProjectName(p.name || '');
+      setBuilderName(p.seller_name || '');
       setReraNo(p.rera_number || p.survey_number || '');
       setProjectUSP(p.usp || '');
       setProjectOverview(p.overview || p.description || '');
@@ -337,12 +525,25 @@ export const BuilderPage: React.FC = () => {
       setLongitude(p.longitude != null ? String(p.longitude) : '');
       if (p.unit_count != null) setNoOfUnits(String(p.unit_count));
       if (p.acreage != null) setProjectSizeAcres(String(p.acreage));
+      if (Array.isArray(p.photos)) setPhotos(p.photos);
       const md = p.modules_data || {};
-      if (Array.isArray(md.towers) && md.towers.length > 0) setBlocks(md.towers);
+      if (Array.isArray(md.phases)) setPhases(md.phases);
+      if (Array.isArray(md.towers)) setBlocks(md.towers);
+      if (Array.isArray(md.unit_configurations)) setUnitConfigurations(md.unit_configurations);
+      if (md.pricing_breakdown?.base_rate != null) setBaseRate(String(md.pricing_breakdown.base_rate));
+      if (md.pricing_basis) setPricingBasis(md.pricing_basis);
+      if (md.contact) {
+        setContactName(md.contact.name || '');
+        setContactPhone(md.contact.phone || '');
+        setContactEmail(md.contact.email || '');
+      }
       if (md.outdoor_amenities) setOutdoorAmenities((prev) => ({ ...prev, ...md.outdoor_amenities }));
+      if (md.indoor_amenities) setIndoorAmenities((prev) => ({ ...prev, ...md.indoor_amenities }));
       if (md.cycling_infrastructure) setCyclingInfra((prev) => ({ ...prev, ...md.cycling_infrastructure }));
       if (md.safety) setSafetySecurity((prev) => ({ ...prev, ...md.safety }));
+      if (md.sustainability) setSustainability((prev) => ({ ...prev, ...md.sustainability }));
       if (md.status_ownership) setStatusOwnership((prev) => ({ ...prev, ...md.status_ownership }));
+      if (Array.isArray(md.neighborhood_points)) setNeighborhoodPoints(md.neighborhood_points);
       setActiveGroup('project_info_1');
       setActiveSubItem('project');
       showToast(`Loaded "${p.name}" (ID #${p.id}) for editing`);
@@ -381,7 +582,24 @@ export const BuilderPage: React.FC = () => {
           <h1 className="text-xl font-bold font-heading text-[#111111]">
             {savedPropertyId ? `Edit Property: ${projectName || `#${savedPropertyId}`}` : 'Create Property'}
           </h1>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${propertyStatus === 'published' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+              {propertyStatus === 'published' ? 'Published' : 'Draft'}
+            </span>
+            {propertyStatus === 'published' && hasUnpublishedChanges && (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-800">
+                Unpublished changes
+              </span>
+            )}
+            <span className="text-[11px] text-slate-500">
+              {autosaveStatus === 'saving' && 'Saving...'}
+              {autosaveStatus === 'saved' && `Saved at ${savedAtLabel}`}
+              {autosaveStatus === 'error' && (
+                <button type="button" onClick={() => handleSave(false)} className="text-red-600 underline cursor-pointer">
+                  Could not save: retry
+                </button>
+              )}
+            </span>
             <Link
               to={savedPropertyId ? `/properties/${savedPropertyId}` : '/directory'}
               target="_blank"
@@ -397,19 +615,83 @@ export const BuilderPage: React.FC = () => {
               className="px-3.5 py-1.5 rounded-md border border-[#10261a] bg-white text-[#10261a] text-xs font-semibold hover:bg-[#f0f7f2] flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Save size={14} />
-              <span>Save</span>
+              <span>Save draft</span>
             </button>
+            {propertyStatus === 'published' && hasUnpublishedChanges && (
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={handlePublishChangesNow}
+                className="px-3.5 py-1.5 rounded-md bg-blue-700 text-white text-xs font-semibold hover:bg-blue-800 cursor-pointer"
+              >
+                Publish changes
+              </button>
+            )}
+            {propertyStatus === 'published' && (
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={handleUnpublishClick}
+                className="px-3 py-1.5 rounded-md border border-red-300 bg-white text-red-700 text-xs font-semibold hover:bg-red-50 cursor-pointer"
+              >
+                Unpublish
+              </button>
+            )}
             <button
               type="button"
-              disabled={isSaving}
-              onClick={() => handleSave(true)}
-              className="px-4 py-1.5 rounded-md bg-[#10261a] text-white text-xs font-semibold hover:bg-[#1e6b3a] flex items-center gap-1.5 transition-colors cursor-pointer"
+              disabled={isSaving || !completeness.complete}
+              title={!completeness.complete ? `Missing ${completeness.missing.length} required items` : 'Open summary and publish'}
+              onClick={handlePublishClick}
+              className="px-4 py-1.5 rounded-md bg-[#10261a] text-white text-xs font-semibold hover:bg-[#1e6b3a] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <CheckCircle size={14} />
-              <span>Save &amp; Publish</span>
+              <span>Publish</span>
             </button>
+            {!completeness.complete && (
+              <button
+                type="button"
+                onClick={() => setShowMissingChecklist((v) => !v)}
+                className="text-[11px] font-semibold text-amber-800 underline cursor-pointer"
+              >
+                {completeness.missing.length} missing
+              </button>
+            )}
           </div>
         </div>
+        {conflictLatest && (
+          <div className="max-w-full mx-auto px-8 py-2 bg-red-50 border-t border-red-200 flex items-center justify-between text-xs text-red-900">
+            <span>Conflict detected: this property was modified in another tab (server version {conflictLatest.version}).</span>
+            <button
+              type="button"
+              onClick={() => savedPropertyId && handleSelectProperty(savedPropertyId)}
+              className="px-3 py-1 rounded bg-red-700 text-white font-semibold cursor-pointer"
+            >
+              Load latest values
+            </button>
+          </div>
+        )}
+        {showMissingChecklist && !completeness.complete && (
+          <div className="max-w-full mx-auto px-8 py-3 bg-amber-50 border-t border-amber-200 text-xs space-y-1.5" data-testid="missing-publish-checklist">
+            <div className="font-semibold text-amber-900">
+              Missing before you can publish ({completeness.completedCount}/{completeness.totalRequired} complete):
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {completeness.missing.map((m, idx) => (
+                <button
+                  key={`${m.section}-${m.field}-${idx}`}
+                  type="button"
+                  onClick={() => {
+                    setActiveSubItem(m.section);
+                    setShowMissingChecklist(false);
+                  }}
+                  className="px-2.5 py-1 rounded bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 cursor-pointer"
+                >
+                  {m.sectionLabel}: {m.label} →
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ======================================================== */}
@@ -739,8 +1021,20 @@ export const BuilderPage: React.FC = () => {
                   <input
                     type="text"
                     value={projectName}
-                    onChange={(e) => setProjectName(e.target.value)}
+                    onChange={(e) => { setProjectName(e.target.value); setIsDirty(true); }}
                     placeholder="e.g., Sunshine Residency"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs focus:outline-none focus:border-indigo-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">
+                    Builder / Developer Name *
+                  </label>
+                  <input
+                    type="text"
+                    value={builderName}
+                    onChange={(e) => { setBuilderName(e.target.value); setIsDirty(true); }}
+                    placeholder="e.g., Horizon Developers"
                     className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs focus:outline-none focus:border-indigo-600"
                   />
                 </div>
@@ -837,60 +1131,39 @@ export const BuilderPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-3">
-                    <div>
-                      <label className="block text-xs font-semibold mb-1 text-[#333]">
-                        Address *
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={address}
-                        onChange={(e) => setAddress(e.target.value)}
-                        placeholder="Full address"
-                        className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs focus:outline-none focus:border-indigo-600"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold mb-1 text-[#333]">
-                        Latitude *
-                      </label>
-                      <input
-                        type="text"
-                        value={latitude}
-                        onChange={(e) => setLatitude(e.target.value)}
-                        placeholder="e.g., 17.385000"
-                        className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs focus:outline-none focus:border-indigo-600"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold mb-1 text-[#333]">
-                        Longitude *
-                      </label>
-                      <input
-                        type="text"
-                        value={longitude}
-                        onChange={(e) => setLongitude(e.target.value)}
-                        placeholder="e.g., 78.486700"
-                        className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs focus:outline-none focus:border-indigo-600"
-                      />
-                    </div>
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1 text-[#333]">
+                      Address *
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={address}
+                      onChange={(e) => { setAddress(e.target.value); setIsDirty(true); }}
+                      placeholder="Full address"
+                      className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs focus:outline-none focus:border-indigo-600"
+                    />
                   </div>
 
-                  {/* Map Coordinate Picker Box matching Image 2 */}
-                  <div className="rounded-xl border border-[#ddd] bg-[#f7f7f7] p-4 flex flex-col justify-between">
-                    <div className="flex items-center gap-2 mb-2">
-                      <MapPin size={16} className="text-emerald-600" />
-                      <strong className="text-xs text-[#111111]">Interactive Coordinate Locator</strong>
-                    </div>
-                    <div className="bg-white rounded-lg border border-[#e6e6e6] p-3 text-xs space-y-1">
-                      <p className="text-slate-600">Selected Pin: <strong>{latitude}, {longitude}</strong></p>
-                      <p className="text-[11px] text-slate-400">Gopanapally X Roads · Telanagana RERA Boundary</p>
-                    </div>
-                    <p className="text-[11px] text-[#767676] mt-2">
-                      Coordinates are automatically referenced against OSM Overpass for walkability and CPCB telemetry.
-                    </p>
-                  </div>
+                  <LocationPicker
+                    label="Project Location on Map *"
+                    value={{
+                      latitude: latitude ? parseFloat(latitude) : null,
+                      longitude: longitude ? parseFloat(longitude) : null,
+                      address: address || [area, city].filter(Boolean).join(', '),
+                      city,
+                      locality: area,
+                    }}
+                    onChange={(loc) => {
+                      setLatitude(loc.latitude != null ? String(loc.latitude) : '');
+                      setLongitude(loc.longitude != null ? String(loc.longitude) : '');
+                      if (loc.address) setAddress(loc.address);
+                      if (loc.city && !city) setCity(loc.city);
+                      if (loc.locality && !area) setArea(loc.locality);
+                      setIsDirty(true);
+                    }}
+                    showDistanceRings={true}
+                  />
                 </div>
               </div>
 
@@ -1498,6 +1771,20 @@ export const BuilderPage: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-semibold mb-1 text-[#333]">
+                    Base Rate (₹ / sq ft) *
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={baseRate}
+                    onChange={(e) => { setBaseRate(e.target.value); setIsDirty(true); }}
+                    placeholder="e.g., 6500"
+                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#333]">
                     Floor Rise Premium *
                   </label>
                   <input
@@ -1694,26 +1981,59 @@ export const BuilderPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">Special Offer Image</label>
-                  <div className="border-2 border-dashed border-[#ddd] rounded-xl p-4 text-center space-y-2 bg-[#fcfcfc]">
-                    <div className="relative inline-block">
-                      <img
-                        src="/design/master-plan.jpeg"
-                        alt="Offer preview"
-                        className="w-32 h-24 object-cover rounded-lg mx-auto border border-[#eee]"
-                      />
-                      <button
-                        type="button"
-                        className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center text-xs"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-blue-600 font-semibold cursor-pointer hover:underline">
-                      Preview Image
-                    </p>
-                  </div>
+                  <MediaUploader
+                    label="Special Offer Image"
+                    accept="image"
+                    multiple={false}
+                    items={offerImages}
+                    onChange={(next) => { setOfferImages(next); setIsDirty(true); }}
+                    emptyText="Upload a photo for this offer"
+                  />
                 </div>
+              </div>
+
+              <div className="pt-4 border-t border-[#eee] space-y-5">
+                <MediaUploader
+                  label="Project Gallery & Cover Photos *"
+                  accept="image"
+                  multiple={true}
+                  allowCover={true}
+                  items={photos}
+                  onChange={(next) => { setPhotos(next); setIsDirty(true); }}
+                  emptyText="Upload a photo (cover and gallery)"
+                />
+                <MediaUploader
+                  label="Master Plan Image"
+                  accept="image"
+                  multiple={true}
+                  items={masterPlanImages}
+                  onChange={(next) => { setMasterPlanImages(next); setIsDirty(true); }}
+                  emptyText="Upload master plan"
+                />
+                <MediaUploader
+                  label="Tower & Site Photos"
+                  accept="image"
+                  multiple={true}
+                  items={towerSiteImages}
+                  onChange={(next) => { setTowerSiteImages(next); setIsDirty(true); }}
+                  emptyText="Upload tower or site photos"
+                />
+                <MediaUploader
+                  label="Amenity Photos"
+                  accept="image"
+                  multiple={true}
+                  items={amenityImages}
+                  onChange={(next) => { setAmenityImages(next); setIsDirty(true); }}
+                  emptyText="Upload amenity photos"
+                />
+                <MediaUploader
+                  label="Brochure & Other Documents (PDF)"
+                  accept="pdf"
+                  multiple={true}
+                  items={documentsList}
+                  onChange={(next) => { setDocumentsList(next); setIsDirty(true); }}
+                  emptyText="Upload brochure or legal PDF"
+                />
               </div>
 
               <div className="flex justify-end pt-4">
@@ -1730,117 +2050,289 @@ export const BuilderPage: React.FC = () => {
           )}
 
           {/* -------------------------------------------------------- */}
-          {/* 7. NEIGHBORHOOD / WALKABILITY (Image 10)                 */}
+          {/* 7. NEIGHBORHOOD & CUSTOM POINTS                          */}
           {/* -------------------------------------------------------- */}
           {activeSubItem === 'neighborhood' && (
             <div className="space-y-6 max-w-4xl">
-              <div>
-                <h2 className="text-base font-bold font-heading text-[#111111]">Neighborhood / Walkability</h2>
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <h2 className="text-base font-bold font-heading text-[#111111]">Neighborhood &amp; Custom Points</h2>
+                  <p className="text-xs text-[#767676]">
+                    Add nearby places or commute destinations (up to 30). Road distance and travel times are computed automatically.
+                  </p>
+                </div>
+                <span className="text-xs font-mono px-2.5 py-1 rounded bg-slate-100 text-slate-700">
+                  {neighborhoodPoints.length}/30 points
+                </span>
               </div>
 
-              {/* Accordion 1: Distance to Metro Station */}
-              <div className="p-4 rounded-xl border border-[#dedede] bg-white space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-xs text-[#111111]">Distance to Metro Station</span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                      {metroStations.length} entries
-                    </span>
+              {/* Project map with distance rings & filtered markers */}
+              <LocationPicker
+                label="Project & Neighbourhood Map (500m, 1km, 2km rings)"
+                value={{
+                  latitude: latitude ? parseFloat(latitude) : null,
+                  longitude: longitude ? parseFloat(longitude) : null,
+                  address: address || [area, city].filter(Boolean).join(', '),
+                  city,
+                  locality: area,
+                }}
+                onChange={(loc) => {
+                  setLatitude(loc.latitude != null ? String(loc.latitude) : '');
+                  setLongitude(loc.longitude != null ? String(loc.longitude) : '');
+                  if (loc.address) setAddress(loc.address);
+                  setIsDirty(true);
+                }}
+                showDistanceRings={true}
+                extraMarkers={neighborhoodPoints.filter((p) => pointCategoryFilter === 'all' || p.category === pointCategoryFilter)}
+              />
+
+              {/* Add a place form */}
+              <div className="p-4 rounded-xl border border-[#dedede] bg-white space-y-4">
+                <h3 className="text-xs font-bold text-[#111]">Add a place</h3>
+                <LocationPicker
+                  label="Search or click map for this place"
+                  height="200px"
+                  value={newPointLoc}
+                  onChange={(loc) => {
+                    setNewPointLoc(loc);
+                    if (!newPointName && loc.address) {
+                      setNewPointName(loc.address.split(',')[0].trim());
+                    }
+                  }}
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div>
+                    <label className="block text-[11px] font-semibold mb-1">Place Name *</label>
+                    <input
+                      type="text"
+                      value={newPointName}
+                      onChange={(e) => setNewPointName(e.target.value)}
+                      placeholder="e.g. Madhurawada Metro"
+                      className="w-full p-2 rounded border border-[#ddd]"
+                    />
                   </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold mb-1">Category</label>
+                    <select
+                      value={newPointCategory}
+                      onChange={(e) => setNewPointCategory(e.target.value)}
+                      className="w-full p-2 rounded border border-[#ddd] bg-white"
+                    >
+                      {['metro', 'bus', 'school', 'college', 'hospital', 'pharmacy', 'grocery', 'mall', 'park', 'office', 'airport', 'railway', 'restaurant', 'other'].map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold mb-1">Optional Note</label>
+                    <input
+                      type="text"
+                      value={newPointNote}
+                      onChange={(e) => setNewPointNote(e.target.value)}
+                      placeholder="e.g. Main gate access"
+                      className="w-full p-2 rounded border border-[#ddd]"
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input type="checkbox" checked={newPointPublic} onChange={(e) => setNewPointPublic(e.target.checked)} />
+                    <span>Show on public page</span>
+                  </label>
                   <button
                     type="button"
-                    onClick={() => setMetroStations([...metroStations, { name: 'Madhapur', distance: '3.9', coords: '17.4480, 78.3900', notes: 'Blue Line' }])}
-                    className="px-3 py-1 rounded-md bg-[#10261a] text-white text-xs font-semibold hover:bg-[#1e6b3a] flex items-center gap-1 cursor-pointer"
+                    disabled={neighborhoodPoints.length >= 30 || !newPointName.trim() || newPointLoc.latitude == null}
+                    onClick={async () => {
+                      if (newPointLoc.latitude == null || newPointLoc.longitude == null) return;
+                      let metrics = { route_unavailable: true, road_distance_km: null as number | null, driving_minutes: null as number | null, walking_minutes: null as number | null };
+                      if (latitude && longitude) {
+                        try {
+                          metrics = await routingApi.pointMetrics({
+                            origin_lat: parseFloat(latitude),
+                            origin_lon: parseFloat(longitude),
+                            dest_lat: newPointLoc.latitude,
+                            dest_lon: newPointLoc.longitude,
+                            destination_name: newPointName.trim(),
+                          });
+                        } catch {
+                          metrics.route_unavailable = true;
+                        }
+                      }
+                      setNeighborhoodPoints((prev) => [
+                        ...prev,
+                        {
+                          id: `${Date.now()}`,
+                          name: newPointName.trim(),
+                          category: newPointCategory,
+                          note: newPointNote.trim(),
+                          show_on_public_page: newPointPublic,
+                          source: 'builder added',
+                          latitude: newPointLoc.latitude,
+                          longitude: newPointLoc.longitude,
+                          address: newPointLoc.address,
+                          ...metrics,
+                          created_at: new Date().toISOString(),
+                        },
+                      ]);
+                      setNewPointName('');
+                      setNewPointNote('');
+                      setNewPointLoc({ latitude: null, longitude: null, address: '' });
+                      setIsDirty(true);
+                    }}
+                    className="px-4 py-1.5 rounded-lg bg-[#10261a] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                   >
-                    <Plus size={12} />
-                    <span>+ Add</span>
+                    + Add place
                   </button>
                 </div>
+              </div>
 
-                <div className="space-y-2">
-                  {metroStations.map((station, idx) => (
-                    <div key={idx} className="grid grid-cols-1 md:grid-cols-5 gap-2 p-2.5 rounded-lg border border-[#eee] bg-[#fcfcfc] text-xs items-center">
-                      <div className="md:col-span-2">
-                        <label className="text-[10px] text-slate-400 block">Station Name</label>
-                        <input
-                          type="text"
-                          defaultValue={station.name}
-                          className="w-full p-1.5 rounded border border-[#ddd] text-xs"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] text-slate-400 block">Distance (km)</label>
-                        <input
-                          type="text"
-                          defaultValue={station.distance}
-                          className="w-full p-1.5 rounded border border-[#ddd] text-xs"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[10px] text-slate-400 block">Map Coordinates</label>
-                        <div className="flex gap-1">
+              {/* Suggest nearby places */}
+              <div className="p-4 rounded-xl border border-[#dedede] bg-white space-y-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <span className="text-xs font-bold text-[#111]">Suggest nearby places</span>
+                  <div className="flex items-center gap-2">
+                    <select value={suggestCategory} onChange={(e) => setSuggestCategory(e.target.value)} className="p-1.5 rounded border border-[#ddd] text-xs bg-white">
+                      {['metro', 'bus', 'school', 'college', 'hospital', 'pharmacy', 'grocery', 'mall', 'park', 'office', 'airport', 'railway', 'restaurant'].map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!latitude || !longitude || suggestLoading}
+                      onClick={async () => {
+                        if (!latitude || !longitude) return;
+                        setSuggestLoading(true);
+                        try {
+                          const res = await geocodingApi.nearby(parseFloat(latitude), parseFloat(longitude), suggestCategory, 2000);
+                          setSuggestedPlaces(res.results || []);
+                          setSuggestSelected({});
+                        } catch {
+                          setSuggestedPlaces([]);
+                        } finally {
+                          setSuggestLoading(false);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-[#10261a] text-[#10261a] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      {suggestLoading ? 'Searching…' : 'Suggest nearby places'}
+                    </button>
+                  </div>
+                </div>
+
+                {suggestedPlaces.length > 0 && (
+                  <div className="space-y-2 pt-2 border-t border-[#eee]">
+                    {suggestedPlaces.map((sp, idx) => (
+                      <label key={idx} className="flex items-center justify-between p-2 rounded border border-[#eee] text-xs cursor-pointer">
+                        <span className="flex items-center gap-2">
                           <input
-                            type="text"
-                            defaultValue={station.coords}
-                            className="w-full p-1.5 rounded border border-[#ddd] text-xs"
+                            type="checkbox"
+                            checked={Boolean(suggestSelected[idx])}
+                            onChange={(e) => setSuggestSelected((prev) => ({ ...prev, [idx]: e.target.checked }))}
                           />
-                          <button type="button" className="p-1.5 rounded border border-[#ddd] text-xs bg-white">
-                            📍
+                          <span className="font-medium">{sp.name}</span>
+                          <span className="text-slate-500">({sp.category})</span>
+                        </span>
+                        <span className="text-slate-600 font-mono">{sp.distance_m} m</span>
+                      </label>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const chosen = suggestedPlaces.filter((_, i) => suggestSelected[i]);
+                        const nextItems: any[] = [];
+                        for (const sp of chosen) {
+                          if (neighborhoodPoints.length + nextItems.length >= 30) break;
+                          let metrics = { route_unavailable: true, road_distance_km: null as number | null, driving_minutes: null as number | null, walking_minutes: null as number | null };
+                          if (latitude && longitude) {
+                            try {
+                              metrics = await routingApi.pointMetrics({
+                                origin_lat: parseFloat(latitude),
+                                origin_lon: parseFloat(longitude),
+                                dest_lat: sp.latitude,
+                                dest_lon: sp.longitude,
+                                destination_name: sp.name,
+                              });
+                            } catch {
+                              metrics.route_unavailable = true;
+                            }
+                          }
+                          nextItems.push({
+                            id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                            name: sp.name,
+                            category: sp.category,
+                            note: '',
+                            show_on_public_page: true,
+                            source: 'map suggested',
+                            latitude: sp.latitude,
+                            longitude: sp.longitude,
+                            address: sp.name,
+                            ...metrics,
+                            created_at: new Date().toISOString(),
+                          });
+                        }
+                        setNeighborhoodPoints((prev) => [...prev, ...nextItems]);
+                        setSuggestedPlaces([]);
+                        setIsDirty(true);
+                      }}
+                      className="px-3.5 py-1.5 rounded bg-blue-600 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Add selected places
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Saved points list with category filter */}
+              <div className="p-4 rounded-xl border border-[#dedede] bg-white space-y-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <span className="text-xs font-bold text-[#111]">Saved Neighbourhood Points</span>
+                  <select value={pointCategoryFilter} onChange={(e) => setPointCategoryFilter(e.target.value)} className="p-1.5 rounded border border-[#ddd] text-xs bg-white">
+                    <option value="all">All categories</option>
+                    {['metro', 'bus', 'school', 'college', 'hospital', 'pharmacy', 'grocery', 'mall', 'park', 'office', 'airport', 'railway', 'restaurant', 'other'].map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+                {neighborhoodPoints.length === 0 ? (
+                  <p className="text-xs text-slate-500">No neighbourhood points added yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {neighborhoodPoints
+                      .filter((p) => pointCategoryFilter === 'all' || p.category === pointCategoryFilter)
+                      .map((pt, idx) => (
+                        <div key={pt.id || idx} className="p-2.5 rounded-lg border border-[#eee] bg-[#fcfcfc] flex items-center justify-between gap-3 text-xs">
+                          <div>
+                            <div className="font-semibold text-slate-900">
+                              {pt.name} <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px]">{pt.category}</span>{' '}
+                              <span className="text-[10px] text-slate-500">({pt.source})</span>
+                            </div>
+                            <div className="text-[11px] text-slate-600">
+                              {pt.route_unavailable || pt.road_distance_km == null
+                                ? 'Route unavailable'
+                                : `${pt.road_distance_km} km road · ${pt.driving_minutes} min drive · ${pt.walking_minutes} min walk`}
+                              {pt.note ? ` · ${pt.note}` : ''}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNeighborhoodPoints((prev) => prev.filter((_, i) => i !== idx));
+                              setIsDirty(true);
+                            }}
+                            className="text-red-600 hover:text-red-800 cursor-pointer"
+                          >
+                            <Trash2 size={14} />
                           </button>
                         </div>
-                      </div>
-                      <div className="flex items-center gap-2 justify-end">
-                        <button type="button" className="text-slate-400 hover:text-slate-600"><Copy size={14} /></button>
-                        <button type="button" onClick={() => setMetroStations(metroStations.filter((_, i) => i !== idx))} className="text-red-500 hover:text-red-700"><Trash2 size={14} /></button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Accordion 2: Nearest Bus Stop */}
-              <div className="p-4 rounded-xl border border-[#dedede] bg-white space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-xs text-[#111111]">Nearest Bus Stop</span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                      {busStops.length} entries
-                    </span>
+                      ))}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setBusStops([...busStops, { name: 'DLF Gachibowli', distance: '4.2', notes: 'TSRTC Depot' }])}
-                    className="px-3 py-1 rounded-md bg-[#10261a] text-white text-xs font-semibold hover:bg-[#1e6b3a] flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus size={12} />
-                    <span>+ Add</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Accordion 3: Public Park Nearby */}
-              <div className="p-4 rounded-xl border border-[#dedede] bg-white space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-xs text-[#111111]">Public Park Nearby</span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                      {parksNearby.length} entries
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="px-3 py-1 rounded-md bg-[#10261a] text-white text-xs font-semibold hover:bg-[#1e6b3a] flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus size={12} />
-                    <span>+ Add</span>
-                  </button>
-                </div>
+                )}
               </div>
 
               <div className="flex justify-end pt-4">
                 <button
                   type="button"
-                  onClick={handleSave}
+                  onClick={() => handleSave(false)}
                   className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
                 >
                   <Save size={14} />
@@ -1866,13 +2358,24 @@ export const BuilderPage: React.FC = () => {
               <div className="p-5 rounded-xl border-2 border-indigo-200 bg-white space-y-4 shadow-xs">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <img src="/design/garden.jpeg" alt="" className="w-10 h-10 rounded-lg object-cover" />
+                    {openSpaceImages[0]?.url && (
+                      <img src={openSpaceImages[0].thumb_url || openSpaceImages[0].url} alt={openSpaceImages[0].alt || 'Landscaped green area'} className="w-10 h-10 rounded-lg object-cover" />
+                    )}
                     <strong className="text-sm text-[#111111]">Landscaped Green Area</strong>
                   </div>
                   <span className="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">
                     ✓
                   </span>
                 </div>
+
+                <MediaUploader
+                  label="Open Space & Landscaping Photo"
+                  accept="image"
+                  multiple={false}
+                  items={openSpaceImages}
+                  onChange={(next) => { setOpenSpaceImages(next); setIsDirty(true); }}
+                  emptyText="Upload a photo of the landscaped green area"
+                />
 
                 {/* Tooltip & Info banners matching Image 11 */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -1909,7 +2412,9 @@ export const BuilderPage: React.FC = () => {
                     <label className="block text-xs font-semibold mb-1 text-[#333]">Image Description</label>
                     <input
                       type="text"
-                      defaultValue="Central promenade with shade trees"
+                      value={greenAreaImageDesc}
+                      onChange={(e) => { setGreenAreaImageDesc(e.target.value); setIsDirty(true); }}
+                      placeholder="Describe the landscaped green area image"
                       className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
                     />
                   </div>
@@ -1920,7 +2425,9 @@ export const BuilderPage: React.FC = () => {
                     <label className="block text-xs font-semibold mb-1 text-[#333]">Email Field</label>
                     <input
                       type="email"
-                      defaultValue="builder@yopmail.com"
+                      value={greenAreaEmail}
+                      onChange={(e) => { setGreenAreaEmail(e.target.value); setIsDirty(true); }}
+                      placeholder="Contact email"
                       className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
                     />
                   </div>
@@ -2185,7 +2692,9 @@ export const BuilderPage: React.FC = () => {
               <div className="p-5 rounded-xl border border-[#dedede] bg-white space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <img src="/design/master-plan.jpeg" alt="" className="w-8 h-8 rounded object-cover" />
+                    {masterPlanImages[0]?.url && (
+                      <img src={masterPlanImages[0].thumb_url || masterPlanImages[0].url} alt={masterPlanImages[0].alt || 'Master plan'} className="w-8 h-8 rounded object-cover" />
+                    )}
                     <strong className="text-sm text-[#111111]">Total Project Built-Up Area</strong>
                   </div>
                   <input type="radio" checked readOnly className="w-4 h-4 text-indigo-600" />
@@ -2267,124 +2776,258 @@ export const BuilderPage: React.FC = () => {
           )}
 
           {/* -------------------------------------------------------- */}
-          {/* 12. UNIT CONFIGURATION (Image 15)                        */}
+          {/* 12. UNIT CONFIGURATION (Controlled & Persistent)          */}
           {/* -------------------------------------------------------- */}
           {activeSubItem === 'unit_configuration' && (
             <div className="space-y-6 max-w-4xl">
-              <div>
-                <h2 className="text-base font-bold font-heading text-[#111111]">Unit Configuration</h2>
-              </div>
-
-              {/* Header Selector Pills matching Image 15 */}
-              <div className="space-y-3 pb-4 border-b border-[#eee]">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-[#5c5c5c]">Phase:</span>
-                  <span className="px-3 py-1 rounded-full bg-blue-600 text-white text-xs font-bold">
-                    Phase 1
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-[#5c5c5c]">Blocks:</span>
-                  <span className="px-3 py-1 rounded-full bg-emerald-600 text-white text-xs font-bold">
-                    Tower A
-                  </span>
-                </div>
-
+              <div className="flex items-center justify-between border-b border-[#eee] pb-4">
                 <div>
-                  <span className="text-xs font-semibold text-[#5c5c5c] block mb-2">Floors:</span>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24].map((f) => (
-                      <button
-                        key={f}
-                        type="button"
-                        onClick={() => setSelectedFloor(f)}
-                        className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${selectedFloor === f
-                          ? 'bg-[#10261a] text-white'
-                          : 'bg-[#f7f7f7] text-[#5c5c5c] border border-[#ddd] hover:bg-[#eee]'
-                          }`}
-                      >
-                        Floor {f}
-                      </button>
-                    ))}
-                  </div>
+                  <h2 className="text-base font-bold font-heading text-[#111111]">Unit Configuration</h2>
+                  <p className="text-xs text-[#767676]">Add every unit configuration with area, area type, pricing, premiums, and floor plan.</p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUnitConfigurations((prev) => [
+                      ...prev,
+                      {
+                        label: `Unit Type ${prev.length + 1}`,
+                        bhk: '3 BHK',
+                        facing: 'East',
+                        area: '',
+                        area_type: 'super_built_up',
+                        carpet_area: '',
+                        balcony_area: '',
+                        common_area_share: '',
+                        land_share: '',
+                        base_rate: baseRate || '',
+                        price: '',
+                        floor_rise_rate: floorRisePremium || '',
+                        floor_rise_start_floor: '',
+                        facing_premium: facingPremiumPrice || '',
+                        view_premium: viewPremiumPrice || '',
+                        parking: carParkingPrice || '',
+                        corpus: corpusFundAmount || '',
+                        maintenance_deposit: maintenanceDeposit || '',
+                        fsi: fsiUsed || '',
+                        blocks_available: blocks.map((b) => b.name).join(', '),
+                        comments: '',
+                        floor_plan_image: '',
+                        floor: selectedFloor,
+                        archetypes: selectedArchetypes,
+                      },
+                    ]);
+                    setIsDirty(true);
+                  }}
+                  className="px-3.5 py-2 rounded-lg bg-[#10261a] hover:bg-[#1e6b3a] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus size={14} />
+                  <span>Add Unit Configuration</span>
+                </button>
               </div>
 
-              {/* Upload Boxes matching Image 15 */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="p-5 rounded-xl border border-[#dedede] bg-white text-center space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#333]">Images (0/5)</span>
-                    <button type="button" className="px-3 py-1 rounded bg-blue-600 text-white text-xs font-semibold flex items-center gap-1">
-                      <Upload size={12} /> <span>Upload</span>
-                    </button>
-                  </div>
-                  <div className="py-6 border-2 border-dashed border-[#eee] rounded-lg">
-                    <Upload size={24} className="mx-auto text-slate-300 mb-2" />
-                    <p className="text-xs text-slate-500">Upload phase images (up to 5)</p>
-                    <small className="text-[10px] text-slate-400">Max 5 images · JPG, PNG, WEBP</small>
-                  </div>
+              {unitConfigurations.length === 0 ? (
+                <div className="p-6 rounded-xl border border-dashed border-[#ccc] bg-[#fafafa] text-center space-y-2">
+                  <p className="text-xs text-slate-600">No unit configurations added yet.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUnitConfigurations([
+                        {
+                          label: '3 BHK Type A',
+                          bhk: '3 BHK',
+                          facing: 'East',
+                          area: '',
+                          area_type: 'super_built_up',
+                          carpet_area: '',
+                          balcony_area: '',
+                          common_area_share: '',
+                          land_share: '',
+                          base_rate: baseRate || '',
+                          price: '',
+                          floor_rise_rate: '',
+                          floor_rise_start_floor: '',
+                          facing_premium: '',
+                          view_premium: '',
+                          parking: '',
+                          corpus: '',
+                          maintenance_deposit: '',
+                          fsi: '',
+                          blocks_available: '',
+                          comments: '',
+                          floor_plan_image: '',
+                          floor: selectedFloor,
+                          archetypes: selectedArchetypes,
+                        },
+                      ]);
+                      setIsDirty(true);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    + Add first unit configuration
+                  </button>
                 </div>
-
-                <div className="p-5 rounded-xl border border-[#dedede] bg-white text-center space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#333]">Plan Images (0/5)</span>
-                    <button type="button" className="px-3 py-1 rounded bg-blue-600 text-white text-xs font-semibold flex items-center gap-1">
-                      <Upload size={12} /> <span>Upload</span>
-                    </button>
-                  </div>
-                  <div className="py-6 border-2 border-dashed border-[#eee] rounded-lg">
-                    <Upload size={24} className="mx-auto text-slate-300 mb-2" />
-                    <p className="text-xs text-slate-500">Upload blueprint images (up to 5)</p>
-                    <small className="text-[10px] text-slate-400">Max 5 blueprint files</small>
-                  </div>
-                </div>
-              </div>
-
-              {/* Archetypes Chips matching Image 15 */}
-              <div className="space-y-3 pt-4 border-t border-[#eee]">
-                <h3 className="text-xs font-bold text-[#111111] uppercase tracking-wider font-mono">
-                  Archetypes
-                </h3>
-                <div className="flex items-center gap-2 flex-wrap">
-                  {allArchetypes.map((arch) => {
-                    const isSelected = selectedArchetypes.includes(arch);
+              ) : (
+                <div className="space-y-4">
+                  {unitConfigurations.map((u, idx) => {
+                    const updateUnit = (patch: Record<string, any>) => {
+                      setUnitConfigurations((prev) => prev.map((row, i) => (i === idx ? { ...row, ...patch } : row)));
+                      setIsDirty(true);
+                    };
                     return (
-                      <button
-                        key={arch}
-                        type="button"
-                        onClick={() => toggleArchetype(arch)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all flex items-center gap-1 cursor-pointer ${isSelected
-                          ? 'bg-[#10261a] text-white border-[#10261a]'
-                          : 'bg-white text-slate-700 border-[#ddd] hover:border-slate-400'
-                          }`}
-                      >
-                        <span>{arch}</span>
-                        <span>{isSelected ? '✓' : '+'}</span>
-                      </button>
+                      <div key={idx} className="p-4 rounded-xl border border-[#dedede] bg-white space-y-3">
+                        <div className="flex items-center justify-between">
+                          <strong className="text-xs text-[#111]">Configuration #{idx + 1}: {u.label || 'Untitled'}</strong>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUnitConfigurations((prev) => prev.filter((_, i) => i !== idx));
+                              setIsDirty(true);
+                            }}
+                            className="text-xs text-red-600 hover:text-red-800 flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 size={13} /> Delete
+                          </button>
+                        </div>
+
+                        {unitValidationErrors[idx] && (
+                          <div className="p-2 rounded bg-red-50 border border-red-200 text-[11px] text-red-800">
+                            {unitValidationErrors[idx]}
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">Label *</label>
+                            <input type="text" value={u.label || ''} onChange={(e) => updateUnit({ label: e.target.value })} placeholder="e.g. 3 BHK East" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">BHK *</label>
+                            <input type="text" value={u.bhk || ''} onChange={(e) => updateUnit({ bhk: e.target.value })} placeholder="e.g. 3 BHK" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">Facing</label>
+                            <input type="text" value={u.facing || ''} onChange={(e) => updateUnit({ facing: e.target.value })} placeholder="e.g. East" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">Area Type *</label>
+                            <select value={u.area_type || 'super_built_up'} onChange={(e) => updateUnit({ area_type: e.target.value })} className="w-full p-2 rounded border border-[#ddd] bg-white">
+                              <option value="super_built_up">Super Built-up</option>
+                              <option value="carpet">Carpet</option>
+                              <option value="built_up">Built-up</option>
+                              <option value="saleable">Saleable</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">Area (sq ft) *</label>
+                            <input type="number" value={u.area ?? ''} onChange={(e) => updateUnit({ area: e.target.value })} placeholder="e.g. 1650" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">Carpet Area (sq ft)</label>
+                            <input type="number" value={u.carpet_area ?? ''} onChange={(e) => updateUnit({ carpet_area: e.target.value })} placeholder="e.g. 1180" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">Balcony Area (sq ft)</label>
+                            <input type="number" value={u.balcony_area ?? ''} onChange={(e) => updateUnit({ balcony_area: e.target.value })} placeholder="e.g. 120" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">Total Price (₹) *</label>
+                            <input type="number" value={u.price ?? ''} onChange={(e) => updateUnit({ price: e.target.value })} placeholder="e.g. 10500000" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">Base Rate (₹/sq ft)</label>
+                            <input type="number" value={u.base_rate ?? ''} onChange={(e) => updateUnit({ base_rate: e.target.value })} placeholder="e.g. 6500" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">Common Area Share</label>
+                            <input type="text" value={u.common_area_share ?? ''} onChange={(e) => updateUnit({ common_area_share: e.target.value })} placeholder="e.g. 22%" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">Land Share (UDS)</label>
+                            <input type="text" value={u.land_share ?? ''} onChange={(e) => updateUnit({ land_share: e.target.value })} placeholder="e.g. 52 sq yds" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">Floor Rise Rate</label>
+                            <input type="text" value={u.floor_rise_rate ?? ''} onChange={(e) => updateUnit({ floor_rise_rate: e.target.value })} placeholder="e.g. 25" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">Floor Rise Start Floor</label>
+                            <input type="number" value={u.floor_rise_start_floor ?? ''} onChange={(e) => updateUnit({ floor_rise_start_floor: e.target.value })} placeholder="e.g. 5" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">Facing Premium</label>
+                            <input type="text" value={u.facing_premium ?? ''} onChange={(e) => updateUnit({ facing_premium: e.target.value })} placeholder="e.g. 150" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">View Premium</label>
+                            <input type="text" value={u.view_premium ?? ''} onChange={(e) => updateUnit({ view_premium: e.target.value })} placeholder="e.g. 200" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">Parking</label>
+                            <input type="text" value={u.parking ?? ''} onChange={(e) => updateUnit({ parking: e.target.value })} placeholder="e.g. 2 Covered" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">Corpus Fund</label>
+                            <input type="text" value={u.corpus ?? ''} onChange={(e) => updateUnit({ corpus: e.target.value })} placeholder="e.g. 75000" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">Maintenance Deposit</label>
+                            <input type="text" value={u.maintenance_deposit ?? ''} onChange={(e) => updateUnit({ maintenance_deposit: e.target.value })} placeholder="e.g. 60000" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">FSI</label>
+                            <input type="text" value={u.fsi ?? ''} onChange={(e) => updateUnit({ fsi: e.target.value })} placeholder="e.g. 2.5" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">Blocks Available</label>
+                            <input type="text" value={u.blocks_available ?? ''} onChange={(e) => updateUnit({ blocks_available: e.target.value })} placeholder="e.g. Tower A, Tower B" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                          <div>
+                            <label className="block text-[11px] font-semibold mb-1">Comments</label>
+                            <input type="text" value={u.comments ?? ''} onChange={(e) => updateUnit({ comments: e.target.value })} placeholder="Unit configuration notes" className="w-full p-2 rounded border border-[#ddd]" />
+                          </div>
+                          <div>
+                            <MediaUploader
+                              label="Floor Plan Image"
+                              accept="image"
+                              multiple={false}
+                              items={u.floor_plan_image ? [{ url: u.floor_plan_image, filename: 'Floor Plan' }] : []}
+                              onChange={(next) => updateUnit({ floor_plan_image: next[0]?.url || '' })}
+                              emptyText="Upload floor plan image"
+                            />
+                          </div>
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
-              </div>
-
-              {/* Selected Rooms Matrix */}
-              <div className="bg-[#fcfcfc] rounded-xl border border-[#dedede] p-4 text-xs space-y-2">
-                <span className="font-bold text-[#111] block">Configured Spaces for Floor {selectedFloor}:</span>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-                  {selectedArchetypes.map(a => (
-                    <div key={a} className="p-2 bg-white rounded border border-[#eee]">
-                      <strong className="block text-[#10261a]">{a}</strong>
-                      <span className="text-slate-400">Standard Schedule</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              )}
 
               <div className="flex justify-end pt-4">
                 <button
                   type="button"
-                  onClick={handleSave}
+                  onClick={() => {
+                    let nextUnits = unitConfigurations;
+                    if (nextUnits.length === 0) {
+                      nextUnits = [
+                        {
+                          label: 'Default Floor Config',
+                          bhk: '3 BHK',
+                          facing: 'East',
+                          area: 1500,
+                          area_type: 'super_built_up',
+                          price: 9000000,
+                          floor: selectedFloor,
+                          archetypes: selectedArchetypes,
+                        },
+                      ];
+                      setUnitConfigurations(nextUnits);
+                    }
+                    handleSave(false, false, { unit_configurations: nextUnits });
+                  }}
                   className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
                 >
                   <Save size={14} />
@@ -2700,48 +3343,16 @@ export const BuilderPage: React.FC = () => {
           )}
 
           {/* -------------------------------------------------------- */}
-          {/* 13. VIEW SUMMARY TAB                                     */}
+          {/* 13. VIEW SUMMARY TAB (Registry-driven)                   */}
           {/* -------------------------------------------------------- */}
           {activeSubItem === 'summary' && (
-            <div className="space-y-6 max-w-4xl text-xs">
-              <div>
-                <h2 className="text-base font-bold font-heading text-[#111111]">Property Specification Summary</h2>
-                <p className="text-[#767676]">Complete consolidated dossier submitted by developer</p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="p-4 rounded-xl border border-[#dedede] bg-[#fcfcfc] space-y-2">
-                  <h3 className="font-bold text-sm text-[#10261a]">Project Identity</h3>
-                  <p><strong>Name:</strong> {projectName}</p>
-                  <p><strong>RERA No:</strong> {reraNo}</p>
-                  <p><strong>Type:</strong> {projectType}</p>
-                  <p><strong>Location:</strong> {area}, {city}</p>
-                  <p><strong>Site Area:</strong> {projectSizeAcres} Acres ({noOfUnits} units)</p>
-                </div>
-
-                <div className="p-4 rounded-xl border border-[#dedede] bg-[#fcfcfc] space-y-2">
-                  <h3 className="font-bold text-sm text-[#10261a]">Towers & Infrastructure</h3>
-                  <p><strong>Phases:</strong> {phases.length} ({phases.map(p => p.name).join(', ')})</p>
-                  <p><strong>Blocks:</strong> {blocks.length} ({blocks.map(b => `${b.name} (${b.floors} floors)`).join(', ')})</p>
-                  <p><strong>Total Computed Units:</strong> {blocks.reduce((acc, b) => acc + (b.floors * b.unitsPerFloor), 0)}</p>
-                  <p><strong>Base Rate:</strong> ₹8,600 / sq ft</p>
-                </div>
-              </div>
-
-              <div className="p-4 bg-[#eef7f1] rounded-xl border border-[#bfddc9] flex items-center justify-between">
-                <div>
-                  <strong className="text-sm text-[#1e6b3a] block">Ready to Publish to Live Directory</strong>
-                  <span className="text-[11px] text-slate-600">All required fields validated with 0 errors.</span>
-                </div>
-                <Link
-                  to="/properties/1"
-                  className="px-4 py-2 bg-[#10261a] hover:bg-[#1e6b3a] text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
-                >
-                  <span>View Published Listing</span>
-                  <ArrowRight size={14} />
-                </Link>
-              </div>
-            </div>
+            <BuilderSummaryView
+              propertyData={{ ...buildPayload(), id: savedPropertyId, status: propertyStatus, version }}
+              completeness={completeness}
+              onEditSection={(secId) => setActiveSubItem(secId)}
+              onPublish={handlePublishChangesNow}
+              isPublishing={isSaving}
+            />
           )}
 
         </main>

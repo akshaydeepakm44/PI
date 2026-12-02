@@ -1,5 +1,5 @@
 from typing import List, Optional, Any, Dict
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator
 import datetime
 
 # --- Auth & User Schemas ---
@@ -82,8 +82,37 @@ class PropertyBase(BaseModel):
     developer_profile: Optional[str] = None
     modules_data: Optional[Dict[str, Any]] = None
 
-    # Status
-    status: str = "published" # draft, published
+    # Status & Locking
+    status: str = "draft" # draft, published
+    version: int = 1
+
+    @field_validator("modules_data")
+    @classmethod
+    def validate_modules_data_units(cls, v):
+        if not isinstance(v, dict):
+            return v
+        units = v.get("unit_configurations")
+        if units is not None:
+            if not isinstance(units, list):
+                raise ValueError("unit_configurations must be a list")
+            for idx, u in enumerate(units):
+                if not isinstance(u, dict):
+                    raise ValueError(f"unit_configurations[{idx}] must be an object")
+                area = u.get("area")
+                price = u.get("price")
+                if area is not None and str(area).strip() != "":
+                    try:
+                        if float(area) <= 0:
+                            raise ValueError(f"unit_configurations[{idx}].area must be positive")
+                    except (TypeError, ValueError) as exc:
+                        raise ValueError(f"unit_configurations[{idx}].area must be a positive number") from exc
+                if price is not None and str(price).strip() != "":
+                    try:
+                        if float(price) <= 0:
+                            raise ValueError(f"unit_configurations[{idx}].price must be positive")
+                    except (TypeError, ValueError) as exc:
+                        raise ValueError(f"unit_configurations[{idx}].price must be a positive number") from exc
+        return v
 
 class PropertyCreate(PropertyBase):
     pass
@@ -100,6 +129,11 @@ class PropertyUpdate(BaseModel):
     longitude: Optional[float] = Field(None, ge=-180.0, le=180.0)
     area: Optional[float] = None
     area_unit: Optional[str] = None
+    acreage: Optional[float] = None
+    rera_number: Optional[str] = None
+    usp: Optional[str] = None
+    overview: Optional[str] = None
+    ownership_info: Optional[str] = None
     road_access_m: Optional[float] = None
     frontage_m: Optional[float] = None
     survey_number: Optional[str] = None
@@ -124,6 +158,12 @@ class PropertyUpdate(BaseModel):
     possession_date: Optional[str] = None
     developer_profile: Optional[str] = None
     status: Optional[str] = None
+    version: Optional[int] = None
+
+    @field_validator("modules_data")
+    @classmethod
+    def validate_update_modules_data_units(cls, v):
+        return PropertyBase.validate_modules_data_units(v)
 
 class PropertyOut(PropertyBase):
     id: int
@@ -132,6 +172,8 @@ class PropertyOut(PropertyBase):
     verification_status: str
     is_demo: bool
     views_count: int
+    version: int = 1
+    has_unpublished_changes: bool = False
     rera_number: Optional[str] = None
     usp: Optional[str] = None
     overview: Optional[str] = None

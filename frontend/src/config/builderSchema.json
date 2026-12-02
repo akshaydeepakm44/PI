@@ -1,0 +1,104 @@
+{
+  "version": "1.0.0",
+  "uploads": {
+    "allowed_image_types": ["image/jpeg", "image/png", "image/webp"],
+    "allowed_image_exts": [".jpg", ".jpeg", ".png", ".webp"],
+    "allowed_doc_types": ["application/pdf"],
+    "allowed_doc_exts": [".pdf"],
+    "max_image_bytes": 10485760,
+    "max_doc_bytes": 20971520
+  },
+  "required_sections": [
+    {
+      "id": "project",
+      "label": "Project",
+      "fields": [
+        { "key": "name", "label": "Project Name" },
+        { "key": "builder", "label": "Builder / Developer Name" },
+        { "key": "property_type", "label": "Project Type" }
+      ]
+    },
+    {
+      "id": "project_location",
+      "label": "Location",
+      "fields": [
+        { "key": "location_pin", "label": "Map-chosen location pin" },
+        { "key": "city", "label": "City" },
+        { "key": "locality", "label": "Locality / Area" }
+      ]
+    },
+    {
+      "id": "scale_density",
+      "label": "Scale & Density",
+      "fields": [
+        { "key": "acreage", "label": "Project Size (Acres)" },
+        { "key": "unit_count", "label": "Total Units" }
+      ]
+    },
+    {
+      "id": "status_ownership",
+      "label": "Project Status & Ownership",
+      "fields": [
+        { "key": "construction_status", "label": "Project Status" },
+        { "key": "possession_date", "label": "Possession Date" }
+      ]
+    },
+    {
+      "id": "phases",
+      "label": "Phases",
+      "min_items": 1,
+      "fields": [
+        { "key": "phases", "label": "At least 1 phase" }
+      ]
+    },
+    {
+      "id": "blocks",
+      "label": "Blocks",
+      "min_items": 1,
+      "fields": [
+        { "key": "blocks", "label": "At least 1 block (with floors and units)" }
+      ]
+    },
+    {
+      "id": "unit_configuration",
+      "label": "Unit Configurations",
+      "min_items": 1,
+      "fields": [
+        { "key": "unit_configurations", "label": "At least 1 unit configuration (BHK, area, area type, price)" }
+      ]
+    },
+    {
+      "id": "pricing",
+      "label": "Pricing",
+      "fields": [
+        { "key": "pricing_basis", "label": "Pricing Basis" },
+        { "key": "base_rate", "label": "Base Rate" }
+      ]
+    },
+    {
+      "id": "media",
+      "label": "Media",
+      "min_items": 1,
+      "fields": [
+        { "key": "photos", "label": "At least 1 project photo" }
+      ]
+    },
+    {
+      "id": "contact",
+      "label": "Contact",
+      "fields": [
+        { "key": "contact_name", "label": "Contact Name" },
+        { "key": "contact_channel", "label": "Contact Phone or Email" }
+      ]
+    }
+  ],
+  "optional_sections": [
+    { "id": "amenities", "label": "Amenities (improves the analysis)" },
+    { "id": "sustainability", "label": "Sustainability (improves the analysis)" },
+    { "id": "safety_security", "label": "Safety & Security (improves the analysis)" },
+    { "id": "neighborhood", "label": "Neighbourhood Points (improves the analysis)" },
+    { "id": "documents", "label": "Documents (improves the analysis)" },
+    { "id": "offers", "label": "Special Offers (improves the analysis)" },
+    { "id": "master_plan_areas", "label": "Master-plan Areas (improves the analysis)" }
+  ]
+}

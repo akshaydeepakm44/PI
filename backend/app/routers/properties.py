@@ -1,5 +1,7 @@
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status, BackgroundTasks
+import json
+import os
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status, BackgroundTasks
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, desc, asc
 from app.database import get_db
@@ -9,6 +11,106 @@ from app.services.pipeline import run_property_research
 from app.routers.feature_intelligence import async_precompute_property_intelligence, db_feature_cache
 
 router = APIRouter(tags=["Properties"])
+
+_BUILDER_SCHEMA_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "config",
+    "builder_schema.json",
+)
+
+
+def load_builder_schema() -> Dict[str, Any]:
+    with open(_BUILDER_SCHEMA_PATH, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _snapshot_property(prop: models.Property) -> Dict[str, Any]:
+    snap = schemas.PropertyOut.model_validate(prop).model_dump(mode="json")
+    snap["seller_contact"] = None
+    if isinstance(snap.get("modules_data"), dict):
+        md = dict(snap["modules_data"])
+        if isinstance(md.get("status_ownership"), dict):
+            so = dict(md["status_ownership"])
+            so.pop("ownershipType", None)
+            so.pop("landTitleStatus", None)
+            so.pop("notes", None)
+            md["status_ownership"] = so
+        snap["modules_data"] = md
+    return snap
+
+
+def validate_publish_completeness(prop: models.Property) -> List[Dict[str, str]]:
+    """Validate every required section/field from builder_schema.json before publishing."""
+    md = prop.modules_data if isinstance(prop.modules_data, dict) else {}
+    pricing_bd = md.get("pricing_breakdown") if isinstance(md.get("pricing_breakdown"), dict) else {}
+    phases = md.get("phases") if isinstance(md.get("phases"), list) else []
+    blocks = md.get("towers") if isinstance(md.get("towers"), list) else []
+    units = md.get("unit_configurations") if isinstance(md.get("unit_configurations"), list) else []
+    photos = prop.photos if isinstance(prop.photos, list) else []
+
+    missing: List[Dict[str, str]] = []
+
+    def add(sec: str, field: str, label: str):
+        missing.append({"section": sec, "field": field, "label": label})
+
+    if not (prop.name or "").strip():
+        add("project", "name", "Project Name")
+    if not (prop.seller_name or "").strip() or prop.seller_name.strip() == "Builder":
+        add("project", "builder", "Builder / Developer Name")
+    if not (prop.property_type or "").strip():
+        add("project", "property_type", "Project Type")
+
+    if prop.latitude is None or prop.longitude is None or (prop.latitude == 0 and prop.longitude == 0):
+        add("project_location", "location_pin", "Map-chosen location pin")
+    if not (prop.city or "").strip() or prop.city == "Not specified":
+        add("project_location", "city", "City")
+    if not (prop.locality or "").strip() or prop.locality == "Not specified":
+        add("project_location", "locality", "Locality / Area")
+
+    if not prop.acreage or float(prop.acreage) <= 0:
+        add("scale_density", "acreage", "Project Size (Acres)")
+    if not prop.unit_count or int(prop.unit_count) <= 0:
+        add("scale_density", "unit_count", "Total Units")
+
+    if not (prop.construction_status or "").strip() or prop.construction_status == "Not provided":
+        add("status_ownership", "construction_status", "Project Status")
+    if not (prop.possession_date or "").strip() or prop.possession_date == "Not provided":
+        add("status_ownership", "possession_date", "Possession Date")
+
+    if len(phases) < 1:
+        add("phases", "phases", "At least 1 phase")
+
+    valid_blocks = [b for b in blocks if isinstance(b, dict) and int(b.get("floors") or 0) > 0 and int(b.get("unitsPerFloor") or b.get("units_per_floor") or 0) > 0]
+    if len(valid_blocks) < 1:
+        add("blocks", "blocks", "At least 1 block (with floors and units)")
+
+    valid_units = [
+        u for u in units
+        if isinstance(u, dict)
+        and (u.get("bhk") or "").strip()
+        and float(u.get("area") or 0) > 0
+        and (u.get("area_type") or "").strip()
+        and float(u.get("price") or 0) > 0
+    ]
+    if len(valid_units) < 1:
+        add("unit_configuration", "unit_configurations", "At least 1 unit configuration (BHK, area, area type, price)")
+
+    if not (pricing_bd.get("pricing_basis") or md.get("pricing_basis")):
+        add("pricing", "pricing_basis", "Pricing Basis")
+    if not (pricing_bd.get("base_rate") and float(pricing_bd.get("base_rate") or 0) > 0):
+        add("pricing", "base_rate", "Base Rate")
+
+    if len(photos) < 1:
+        add("media", "photos", "At least 1 project photo")
+
+    contact_name = (md.get("contact") or {}).get("name") if isinstance(md.get("contact"), dict) else None
+    contact_channel = ((md.get("contact") or {}).get("phone") or (md.get("contact") or {}).get("email")) if isinstance(md.get("contact"), dict) else None
+    if not (contact_name or (prop.seller_name or "").strip()):
+        add("contact", "contact_name", "Contact Name")
+    if not (contact_channel or ((prop.seller_contact or "").strip() and prop.seller_contact != "contact@builder.local")):
+        add("contact", "contact_channel", "Contact Phone or Email")
+
+    return missing
 
 # --- PUBLIC DIRECTORY ENDPOINTS ---
 
@@ -25,7 +127,7 @@ def list_published_properties(
     sort_by: Optional[str] = Query("newest", description="newest, price_asc, price_desc, area_asc, area_desc"),
     db: Session = Depends(get_db)
 ):
-    query = db.query(models.Property).filter(models.Property.status != "suspended")
+    query = db.query(models.Property).filter(models.Property.status == "published")
 
     if search:
         s = f"%{search.strip()}%"
@@ -72,7 +174,15 @@ def list_published_properties(
         query = query.order_by(desc(models.Property.created_at))
 
     props = query.all()
-    return [schemas.PropertyOut.model_validate(p).model_copy(update={"seller_contact": None}) for p in props]
+    out = []
+    for p in props:
+        if isinstance(p.published_snapshot, dict) and p.published_snapshot.get("id") == p.id:
+            snap = dict(p.published_snapshot)
+            snap["seller_contact"] = None
+            out.append(schemas.PropertyOut.model_validate(snap))
+        else:
+            out.append(schemas.PropertyOut.model_validate(p).model_copy(update={"seller_contact": None}))
+    return out
 
 
 @router.get("/properties/{property_id}", response_model=schemas.PropertyOut)
@@ -85,17 +195,25 @@ def get_property_detail(
     if not prop:
         raise HTTPException(status_code=404, detail="Property listing not found")
 
-    # In open mode, allow viewing draft listings; only block suspended listings unless admin
+    is_owner = bool(current_user and (current_user.id == prop.seller_id or current_user.role == "admin"))
+
     if prop.status == "suspended":
-        if not current_user or (current_user.id != prop.seller_id and current_user.role != "admin"):
+        if not is_owner:
             raise HTTPException(status_code=403, detail="This listing is currently suspended")
+
+    if prop.status == "draft" and not is_owner:
+        raise HTTPException(status_code=404, detail="Property listing not found")
 
     # Increment view count
     prop.views_count = (prop.views_count or 0) + 1
     db.commit()
     db.refresh(prop)
 
-    is_owner = bool(current_user and (current_user.id == prop.seller_id or current_user.role == "admin"))
+    if prop.status == "published" and isinstance(prop.published_snapshot, dict) and not is_owner:
+        snap = dict(prop.published_snapshot)
+        snap["seller_contact"] = None
+        return schemas.PropertyOut.model_validate(snap)
+
     out = schemas.PropertyOut.model_validate(prop)
     if not is_owner:
         out = out.model_copy(update={"seller_contact": None})
@@ -224,6 +342,14 @@ def update_property(
         raise HTTPException(status_code=403, detail="You do not have permission to edit this property")
 
     update_data = prop_in.model_dump(exclude_unset=True)
+    expected_version = update_data.pop("version", None)
+
+    if expected_version is not None and prop.version is not None and int(expected_version) != int(prop.version):
+        latest = schemas.PropertyOut.model_validate(prop).model_dump(mode="json")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"message": "Conflict: this property was modified in another tab.", "latest": latest},
+        )
 
     # Permission guard: sellers cannot un-suspend a listing without admin approval
     if seller.role != "admin":
@@ -235,6 +361,13 @@ def update_property(
         if "status" in update_data and update_data["status"] not in ["draft", "published"]:
             raise HTTPException(status_code=400, detail="Invalid status value for seller")
 
+    # If property is already published and builder saves draft edits, preserve published_snapshot and flag unpublished changes
+    if prop.status == "published" and update_data.get("status") != "published":
+        if prop.published_snapshot is None:
+            prop.published_snapshot = _snapshot_property(prop)
+        update_data.pop("status", None)
+        prop.has_unpublished_changes = True
+
     coords_changed = (
         ("latitude" in update_data and update_data["latitude"] != prop.latitude) or
         ("longitude" in update_data and update_data["longitude"] != prop.longitude)
@@ -244,16 +377,22 @@ def update_property(
     for field, value in update_data.items():
         setattr(prop, field, value)
 
+    prop.version = (prop.version or 1) + 1
+    if prop.status == "published" and update_data.get("status") == "published":
+        prop.has_unpublished_changes = False
+        prop.published_snapshot = _snapshot_property(prop)
+
     db.commit()
     db.refresh(prop)
 
     # Log audit entry
+    audit_action = "PROPERTY_PUBLISHED" if published_now else "PROPERTY_DRAFT_SAVED"
     audit = models.AuditLog(
         user_id=seller.id,
-        action="PROPERTY_UPDATED",
+        action=audit_action,
         target_type="Property",
         target_id=prop.id,
-        details=f"Updated property {prop.name}"
+        details=f"Saved property {prop.name} (v{prop.version}, status={prop.status})"
     )
     db.add(audit)
     db.commit()
@@ -276,6 +415,102 @@ def update_property(
     db_feature_cache.invalidate_property(db, prop.id)
     background_tasks.add_task(async_precompute_property_intelligence, prop.id)
 
+    return prop
+
+
+@router.post("/properties/{property_id}/publish", response_model=schemas.PropertyOut)
+def publish_property(
+    property_id: int,
+    payload: Optional[Dict[str, Any]] = Body(default=None),
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_current_user_optional),
+):
+    seller = _get_open_seller(db, current_user)
+    prop = db.query(models.Property).filter(models.Property.id == property_id).first()
+    if not prop:
+        raise HTTPException(status_code=404, detail="Property not found")
+    if current_user is not None and prop.seller_id != seller.id and seller.role != "admin":
+        raise HTTPException(status_code=403, detail="You do not have permission to publish this property")
+    if prop.status == "suspended" and seller.role != "admin":
+        raise HTTPException(status_code=403, detail="Cannot publish a suspended listing without administrative review")
+
+    expected_version = (payload or {}).get("version") if isinstance(payload, dict) else None
+    if expected_version is not None and prop.version is not None and int(expected_version) != int(prop.version):
+        latest = schemas.PropertyOut.model_validate(prop).model_dump(mode="json")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"message": "Conflict: this property was modified in another tab.", "latest": latest},
+        )
+
+    missing = validate_publish_completeness(prop)
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"message": "Cannot publish until all required fields are complete.", "missing": missing},
+        )
+
+    prop.status = "published"
+    prop.has_unpublished_changes = False
+    prop.version = (prop.version or 1) + 1
+    prop.published_snapshot = _snapshot_property(prop)
+    db.commit()
+    db.refresh(prop)
+
+    audit = models.AuditLog(
+        user_id=seller.id,
+        action="PROPERTY_PUBLISHED",
+        target_type="Property",
+        target_id=prop.id,
+        details=f"Published property {prop.name} (v{prop.version})",
+    )
+    db.add(audit)
+    db.commit()
+    return prop
+
+
+@router.post("/properties/{property_id}/unpublish", response_model=schemas.PropertyOut)
+def unpublish_property(
+    property_id: int,
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_current_user_optional),
+):
+    seller = _get_open_seller(db, current_user)
+    prop = db.query(models.Property).filter(models.Property.id == property_id).first()
+    if not prop:
+        raise HTTPException(status_code=404, detail="Property not found")
+    if current_user is not None and prop.seller_id != seller.id and seller.role != "admin":
+        raise HTTPException(status_code=403, detail="You do not have permission to unpublish this property")
+
+    prop.status = "draft"
+    prop.has_unpublished_changes = False
+    prop.version = (prop.version or 1) + 1
+    db.commit()
+    db.refresh(prop)
+
+    audit = models.AuditLog(
+        user_id=seller.id,
+        action="PROPERTY_UNPUBLISHED",
+        target_type="Property",
+        target_id=prop.id,
+        details=f"Unpublished property {prop.name} (v{prop.version})",
+    )
+    db.add(audit)
+    db.commit()
+    return prop
+
+
+@router.get("/seller/properties/{property_id}", response_model=schemas.PropertyOut)
+def get_seller_property_detail(
+    property_id: int,
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_current_user_optional),
+):
+    seller = _get_open_seller(db, current_user)
+    prop = db.query(models.Property).filter(models.Property.id == property_id).first()
+    if not prop:
+        raise HTTPException(status_code=404, detail="Property not found")
+    if current_user is not None and prop.seller_id != seller.id and seller.role != "admin":
+        raise HTTPException(status_code=403, detail="You do not have permission to view this property")
     return prop
 
 

@@ -26,6 +26,7 @@ import { PropertyAnalysisPage } from './pages/buyer/PropertyAnalysisPage';
 
 // Seller Pages
 import { BuilderPage } from './pages/seller/BuilderPage';
+import { BuilderReviewPage } from './pages/seller/BuilderReviewPage';
 import { SellerDashboard } from './pages/seller/SellerDashboard';
 import { NewListingPage } from './pages/seller/NewListingPage';
 import { EditListingPage } from './pages/seller/EditListingPage';
@@ -95,6 +96,7 @@ export const App: React.FC = () => {
               <Route path="/property-analysis" element={<PropertyAnalysisPage />} />
               <Route path="/builder" element={<BuilderPage />} />
               <Route path="/builder/create" element={<BuilderPage />} />
+              <Route path="/builder/properties/:id/review" element={<BuilderReviewPage />} />
               <Route path="/seller/create" element={<BuilderPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />

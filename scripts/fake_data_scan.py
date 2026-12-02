@@ -32,12 +32,21 @@ BANNED_STRINGS = [
     "Wipro Circle",
     "Jubilee Hills Checkpost",
     "Gachibowli Stadium",
+    "₹8,600 / sq ft",
+    "Peddamma Gudi",
+    "Gopanapally X Roads",
+    "Gopi Cheruvu Lake Park",
+    "builder@yopmail.com",
+    "Property sample data",
 ]
 
 PATTERN_CHECKS = [
     (re.compile(r"\balert\s*\("), "alert() call in live code"),
     (re.compile(r"Math\.random\s*\("), "Math.random() in live code"),
     (re.compile(r"from\s+['\"][^'\"]*demo/"), "demo/ import in live path"),
+    (re.compile(r"/design/(?:master-plan|garden|icon-)"), "static /design/ image path in live screen"),
+    (re.compile(r"https?://(?:images\.unsplash\.com|via\.placeholder\.com|picsum\.photos)"), "placeholder image URL in live screen"),
+    (re.compile(r"import\s+\w+\s+from\s+['\"][^'\"]*\.(?:png|jpe?g|webp|gif)['\"]"), "static image import in live screen"),
 ]
 
 # Files intentionally allowed to reference demo/ behind VITE_AI_ANALYSIS_MODE / VITE_PROPERTY_ANALYSIS_DEMO
