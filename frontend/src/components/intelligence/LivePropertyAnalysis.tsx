@@ -136,7 +136,12 @@ export const LivePropertyAnalysis: React.FC = () => {
 
   const handleExtractText = async () => {
     setErrorMsg(null);
-    if (pastedText.trim().length < 20) {
+    const trimmed = pastedText.trim();
+    if (/^https?:\/\/\S+$/i.test(trimmed)) {
+      setErrorMsg('You pasted a URL. Paste the actual listing text copied from the page, or click "Find details from other sources" below.');
+      return;
+    }
+    if (trimmed.length < 20) {
       setErrorMsg('Please paste at least 20 characters of listing text.');
       return;
     }
@@ -330,12 +335,89 @@ export const LivePropertyAnalysis: React.FC = () => {
                   This site doesn't allow us to read its pages automatically.
                 </h2>
                 <p className="text-xs text-slate-600">
-                  Provide content directly below (labelled <strong>from content you provided (unverified)</strong>) or search other public sources that allow reading.
+                  Search other public sources that allow reading, or provide content directly below (labelled <strong>from content you provided (unverified)</strong>).
                 </p>
                 {blockedInfo?.reason && (
                   <div className="text-[11px] text-slate-500">
                     Reason: <code>{blockedInfo.reason}</code>
                     {blockedInfo?.domain_policy?.policy && ` · Policy: ${blockedInfo.domain_policy.policy}`}
+                  </div>
+                )}
+              </div>
+
+              {/* Search-first fallback at the top so it is immediately visible */}
+              <div className="space-y-3 pt-3 border-t border-slate-100">
+                <div>
+                  <div className="text-xs font-semibold text-slate-800">
+                    Find details from other sources
+                  </div>
+                  {blockedInfo?.proposed_project_name && (
+                    <div className="text-[11px] text-amber-800 mt-0.5">
+                      Proposed project name: <strong>{blockedInfo.proposed_project_name}</strong> —{' '}
+                      <span className="italic">{blockedInfo.proposed_project_label || 'From the link (not read from the page)'}</span>
+                    </div>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    aria-label="Project name for search"
+                    type="text"
+                    value={searchProject}
+                    onChange={(e) => setSearchProject(e.target.value)}
+                    placeholder="Project name (e.g. MVV GV The Grand)"
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                  />
+                  <input
+                    aria-label="Locality for search"
+                    type="text"
+                    value={searchLocality}
+                    onChange={(e) => setSearchLocality(e.target.value)}
+                    placeholder="Locality (e.g. Madhurawada)"
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                  />
+                  <input
+                    aria-label="City for search"
+                    type="text"
+                    value={searchCity}
+                    onChange={(e) => setSearchCity(e.target.value)}
+                    placeholder="City (e.g. Visakhapatnam)"
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                  />
+                  <input
+                    aria-label="Builder for search"
+                    type="text"
+                    value={searchBuilder}
+                    onChange={(e) => setSearchBuilder(e.target.value)}
+                    placeholder="Builder (optional)"
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSearchOtherSources()}
+                  disabled={loading}
+                  className="px-4 py-2 rounded-lg bg-teal-800 hover:bg-teal-900 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {loading ? 'Searching…' : 'Find details from other sources'}
+                </button>
+
+                {projectCandidates.length > 0 && (
+                  <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 space-y-2">
+                    <div className="text-xs font-semibold text-amber-900">
+                      Multiple projects matched. Choose one:
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {projectCandidates.map((cand) => (
+                        <button
+                          key={cand}
+                          type="button"
+                          onClick={() => handleSearchOtherSources(cand)}
+                          className="px-3 py-1 rounded-lg bg-white border border-amber-300 text-xs font-semibold text-slate-900 hover:bg-amber-100 cursor-pointer"
+                        >
+                          {cand}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -350,7 +432,7 @@ export const LivePropertyAnalysis: React.FC = () => {
                   rows={4}
                   value={pastedText}
                   onChange={(e) => setPastedText(e.target.value)}
-                  placeholder="Paste the property description, price, RERA number, and possession details..."
+                  placeholder="Copy and paste the actual listing text from the page (description, price, RERA number, possession)..."
                   className="w-full p-2.5 rounded-lg border border-slate-300 text-sm"
                 />
                 <button
@@ -406,83 +488,6 @@ export const LivePropertyAnalysis: React.FC = () => {
                     Extract from screenshot
                   </button>
                 </div>
-              </div>
-
-              {/* 4. Find details from other sources */}
-              <div className="space-y-3 pt-3 border-t border-slate-100">
-                <div>
-                  <div className="text-xs font-semibold text-slate-800">
-                    Find details from other sources
-                  </div>
-                  {blockedInfo?.proposed_project_name && (
-                    <div className="text-[11px] text-amber-800 mt-0.5">
-                      Proposed project name: <strong>{blockedInfo.proposed_project_name}</strong> —{' '}
-                      <span className="italic">{blockedInfo.proposed_project_label || 'From the link (not read from the page)'}</span>
-                    </div>
-                  )}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <input
-                    aria-label="Project name for search"
-                    type="text"
-                    value={searchProject}
-                    onChange={(e) => setSearchProject(e.target.value)}
-                    placeholder="Project name (e.g. MVV GV The Grand)"
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
-                  />
-                  <input
-                    aria-label="Locality for search"
-                    type="text"
-                    value={searchLocality}
-                    onChange={(e) => setSearchLocality(e.target.value)}
-                    placeholder="Locality (e.g. Madhurawada)"
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
-                  />
-                  <input
-                    aria-label="City for search"
-                    type="text"
-                    value={searchCity}
-                    onChange={(e) => setSearchCity(e.target.value)}
-                    placeholder="City (e.g. Visakhapatnam)"
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
-                  />
-                  <input
-                    aria-label="Builder for search"
-                    type="text"
-                    value={searchBuilder}
-                    onChange={(e) => setSearchBuilder(e.target.value)}
-                    placeholder="Builder (optional)"
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleSearchOtherSources()}
-                  disabled={loading}
-                  className="px-4 py-2 rounded-lg bg-teal-800 hover:bg-teal-900 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-                >
-                  Find details from other sources
-                </button>
-
-                {projectCandidates.length > 0 && (
-                  <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 space-y-2">
-                    <div className="text-xs font-semibold text-amber-900">
-                      Multiple projects matched. Choose one:
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {projectCandidates.map((cand) => (
-                        <button
-                          key={cand}
-                          type="button"
-                          onClick={() => handleSearchOtherSources(cand)}
-                          className="px-3 py-1 rounded-lg bg-white border border-amber-300 text-xs font-semibold text-slate-900 hover:bg-amber-100 cursor-pointer"
-                        >
-                          {cand}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
           )}

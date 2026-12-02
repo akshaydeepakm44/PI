@@ -557,14 +557,28 @@ async def search_other_sources(
             allowed_hits.append(h)
 
     today_str = datetime.date.today().isoformat()
+    candidate_hits = allowed_hits[: min(4, settings.FETCH_MAX_PAGES)]
+    fetch_results = await asyncio.gather(
+        *[fetch_safe_url(h.url) for h in candidate_hits],
+        return_exceptions=True,
+    )
+
     per_source_extractions: List[Dict[str, Any]] = []
-    for h in allowed_hits[: min(4, settings.FETCH_MAX_PAGES)]:
-        fetched = await fetch_safe_url(h.url)
-        if not fetched.ok or not fetched.text:
-            continue
-        vis_text, st, inj = extract_visible_text_and_structured(fetched.text, url=fetched.final_url)
+    for h, fetched in zip(candidate_hits, fetch_results):
+        vis_text = ""
+        st: Dict[str, Any] = {}
+        inj: List[str] = []
+        if not isinstance(fetched, Exception) and getattr(fetched, "ok", False) and fetched.text:
+            vis_text, st, inj = extract_visible_text_and_structured(fetched.text, url=fetched.final_url)
+
         if len(vis_text.strip()) < 200:
-            continue
+            snippet_text = f"{h.title or ''}. {h.snippet or ''}".strip(" .")
+            if len(snippet_text) < 40:
+                continue
+            vis_text = snippet_text
+            st = {}
+            inj = detect_prompt_injection(vis_text)
+
         flds = await extract_listing_fields(vis_text, structured_data=st)
         per_source_extractions.append({
             "hit": h,
