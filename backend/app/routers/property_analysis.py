@@ -173,7 +173,7 @@ async def _run_searxng_allowed_crawl(
     if settings.SEARXNG_URL:
         searx = SearXNGSearchProvider()
         res_lists = await asyncio.gather(
-            *[searx.search(q, language="en", max_results=5) for q in queries],
+            *[searx.search(q, language="en", max_results=12) for q in queries],
             return_exceptions=True,
         )
         for rl in res_lists:
@@ -182,7 +182,7 @@ async def _run_searxng_allowed_crawl(
     elif use_ddg_if_no_searxng:
         ddg = DuckDuckGoSearchProvider()
         res_lists = await asyncio.gather(
-            *[ddg.search(q, language="en", max_results=5) for q in queries],
+            *[ddg.search(q, language="en", max_results=12) for q in queries],
             return_exceptions=True,
         )
         for rl in res_lists:
@@ -370,7 +370,7 @@ async def extract_from_link(
                 f"{slug_q} RERA price possession",
                 f"{slug_q} sq ft units floors amenities",
             ][: max(1, settings.SEARCH_MAX_QUERIES)]
-            crawl = await _run_searxng_allowed_crawl(queries, use_ddg_if_no_searxng=False)
+            crawl = await _run_searxng_allowed_crawl(queries, selected_project=proposed_name, use_ddg_if_no_searxng=False)
             if not crawl.get("multiple_projects") and crawl.get("has_any"):
                 merged = crawl["merged"]
                 lat, lon, pin_src, pin_label = _geocode_from_fields(merged)
@@ -484,7 +484,7 @@ async def extract_from_link(
                 f"{slug_q} RERA price possession",
                 f"{slug_q} sq ft units floors amenities",
             ][: max(1, settings.SEARCH_MAX_QUERIES)]
-            crawl = await _run_searxng_allowed_crawl(queries, use_ddg_if_no_searxng=False)
+            crawl = await _run_searxng_allowed_crawl(queries, selected_project=proposed_name, use_ddg_if_no_searxng=False)
             if not crawl.get("multiple_projects") and crawl.get("has_any"):
                 merged = crawl["merged"]
                 lat, lon, pin_src, pin_label = _geocode_from_fields(merged)
@@ -777,7 +777,7 @@ async def search_other_sources(
     if settings.SEARXNG_URL:
         searx = SearXNGSearchProvider()
         res_lists = await asyncio.gather(
-            *[searx.search(q, language="en", max_results=5) for q in queries],
+            *[searx.search(q, language="en", max_results=12) for q in queries],
             return_exceptions=True,
         )
         for rl in res_lists:
@@ -786,7 +786,7 @@ async def search_other_sources(
     else:
         ddg = DuckDuckGoSearchProvider()
         res_lists = await asyncio.gather(
-            *[ddg.search(q, language="en", max_results=5) for q in queries],
+            *[ddg.search(q, language="en", max_results=12) for q in queries],
             return_exceptions=True,
         )
         for rl in res_lists:
