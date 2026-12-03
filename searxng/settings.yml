@@ -18,8 +18,8 @@ search:
     - json
 
 outgoing:
-  request_timeout: 4.0
-  max_request_timeout: 5.0
+  request_timeout: 8.0
+  max_request_timeout: 12.0
   pool_connections: 20
   pool_maxsize: 10
 
@@ -27,6 +27,14 @@ engines:
   - name: google
     engine: google
     shortcut: g
+    disabled: false
+  - name: startpage
+    engine: startpage
+    shortcut: sp
+    disabled: false
+  - name: qwant
+    engine: qwant
+    shortcut: qw
     disabled: false
   - name: brave
     engine: brave
@@ -39,6 +47,10 @@ engines:
   - name: bing
     engine: bing
     shortcut: bi
+    disabled: false
+  - name: mojeek
+    engine: mojeek
+    shortcut: mj
     disabled: false
   - name: bing news
     engine: bing_news
@@ -53,4 +65,4 @@ engines:
   - name: wikipedia
     engine: wikipedia
     shortcut: wp
-    disabled: false
+    disabled: true
