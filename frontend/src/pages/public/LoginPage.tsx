@@ -67,8 +67,13 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
     try {
       await login(email, password);
-      const savedUser = JSON.parse(localStorage.getItem('hi_in_user') || '{}');
-      if (savedUser?.role === 'admin') {
+      let savedRole = '';
+      try {
+        savedRole = JSON.parse(localStorage.getItem('hi_in_user') || '{}')?.role || '';
+      } catch {
+        savedRole = '';
+      }
+      if (savedRole === 'admin') {
         navigate('/admin/sources');
       } else {
         navigate('/');

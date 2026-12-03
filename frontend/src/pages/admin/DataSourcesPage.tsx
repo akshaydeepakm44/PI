@@ -11,22 +11,26 @@ export const DataSourcesPage: React.FC = () => {
 
   const { data: sources, isLoading } = useQuery({
     queryKey: ['admin-sources'],
-    queryFn: () => adminApi.getDataSources()
+    queryFn: () => adminApi.getDataSources(),
+    retry: false,
   });
 
   const { data: domainPolicies, error: policiesErr } = useQuery({
     queryKey: ['admin-domain-policies'],
-    queryFn: () => adminApi.getDomainPolicies()
+    queryFn: () => adminApi.getDomainPolicies(),
+    retry: false,
   });
 
   const { data: reviewQueue } = useQuery({
     queryKey: ['admin-domain-review-queue'],
-    queryFn: () => adminApi.getDomainReviewQueue()
+    queryFn: () => adminApi.getDomainReviewQueue(),
+    retry: false,
   });
 
   const { data: reviewShortcut } = useQuery({
     queryKey: ['admin-domain-review-shortcut'],
-    queryFn: () => adminApi.getDomainReviewShortcut()
+    queryFn: () => adminApi.getDomainReviewShortcut(),
+    retry: false,
   });
 
   const [editingDomain, setEditingDomain] = useState<string | null>(null);

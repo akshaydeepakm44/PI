@@ -518,7 +518,7 @@ async def _check_robots_readonly(domain: str) -> str:
     robots_url = f"https://{domain}/robots.txt"
     try:
         validate_and_resolve_url(robots_url)
-        async with httpx.AsyncClient(timeout=4.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=2.0, follow_redirects=False) as client:
             resp = await client.get(robots_url, headers={"User-Agent": "HI-IN-PropertyAnalysis/1.0"})
         if resp.status_code == 404:
             return "not_found_404"
