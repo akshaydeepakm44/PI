@@ -149,11 +149,10 @@ async def evaluate_finding_llm_judge(
     """
     rule_eval = evaluate_finding_rubric(finding, packet)
 
-    base_url = settings.AI_BASE_URL or os.getenv("AI_BASE_URL", "")
-    api_key = settings.AI_API_KEY or os.getenv("AI_API_KEY", "")
-    model = settings.AI_MODEL or os.getenv("AI_MODEL", "current-model")
+    from app.services.llm.deepseek_client import DeepSeekClient
+    ds_client = DeepSeekClient()
 
-    if not base_url:
+    if not ds_client.is_configured():
         return {
             "llm_judge_available": False,
             "rule_evaluation": rule_eval,
@@ -174,40 +173,21 @@ async def evaluate_finding_llm_judge(
         "Evaluate this finding against the 5 rubrics and output strictly the JSON schema requested."
     )
 
-    owns_client = False
-    if client is None:
-        client = httpx.AsyncClient(timeout=45.0)
-        owns_client = True
-
     llm_judge_result: Dict[str, Any] = {}
     try:
-        headers = {"Content-Type": "application/json"}
-        if api_key:
-            headers["Authorization"] = f"Bearer {api_key}"
-
-        payload = {
-            "model": model,
-            "messages": [
+        res = await ds_client.chat(
+            [
                 {"role": "system", "content": LLM_JUDGE_SYSTEM_PROMPT},
-                {"role": "user", "content": user_msg}
+                {"role": "user", "content": user_msg},
             ],
-            "temperature": 0.1
-        }
-
-        resp = await client.post(f"{base_url}/chat/completions", json=payload, headers=headers)
-        resp.raise_for_status()
-        raw_text = resp.json()["choices"][0]["message"]["content"].strip()
-        
-        # Clean JSON from markdown fences if needed
-        cleaned = re.sub(r"^```(?:json)?\s*", "", raw_text, flags=re.MULTILINE)
-        cleaned = re.sub(r"\s*```$", "", cleaned, flags=re.MULTILINE).strip()
-        llm_judge_result = json.loads(cleaned)
+            use_deep=False,
+            use_thinking=False,
+            json_mode=True,
+        )
+        llm_judge_result = res.get("parsed") or {}
     except Exception as judge_err:
         logger.warning(f"LLM-judge evaluation call failed: {judge_err}")
         llm_judge_result = {"error": str(judge_err), "passed_all": False}
-    finally:
-        if owns_client:
-            await client.aclose()
 
     # Compare rule-based evaluation vs LLM-judge verdict
     rule_passed = rule_eval["passed_all_rubrics"]

@@ -178,6 +178,10 @@ export const adminApi = {
     const res = await api.get('/admin/domain-policies');
     return res.data;
   },
+  getDomainReviewQueue: async (): Promise<Array<any>> => {
+    const res = await api.get('/admin/domain-review-queue');
+    return res.data;
+  },
   updateDomainPolicy: async (
     domain: string,
     payload: { policy: 'allow' | 'user_content_only' | 'blocked'; reviewer_name: string; terms_url: string; notes?: string }

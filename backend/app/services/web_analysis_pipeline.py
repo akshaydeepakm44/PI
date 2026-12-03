@@ -379,10 +379,9 @@ async def _generate_llm_summary(
     ledger: List[Dict[str, Any]],
     engine_out: Dict[str, Any],
 ) -> Tuple[Optional[str], List[str]]:
-    api_key = settings.LLM_TEXT_API_KEY or settings.AI_API_KEY
-    base_url = (settings.LLM_TEXT_BASE_URL or settings.AI_BASE_URL or "").rstrip("/")
-    model = settings.LLM_TEXT_MODEL or settings.AI_MODEL
-    if not api_key or not base_url or not model:
+    from app.services.llm.deepseek_client import DeepSeekClient
+    ds_client = DeepSeekClient()
+    if not ds_client.is_configured():
         return None, []
 
     compact_confirmed = {k: v for k, v in confirmed.items() if v}
@@ -413,28 +412,17 @@ async def _generate_llm_summary(
         f"Location & Environmental Telemetry: {json.dumps(compact_env, ensure_ascii=False)}"
     )
     try:
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            resp = await client.post(
-                f"{base_url}/chat/completions",
-                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-                json={
-                    "model": model,
-                    "messages": [{"role": "user", "content": prompt}],
-                    "temperature": 0.2,
-                    "max_tokens": 500,
-                },
-            )
-            resp.raise_for_status()
-            content = resp.json()["choices"][0]["message"]["content"].strip()
-        if content.startswith("```"):
-            content = re.sub(r"^```(?:json)?\s*", "", content)
-            content = re.sub(r"\s*```$", "", content)
-        s_idx, e_idx = content.find("{"), content.rfind("}")
-        if s_idx != -1 and e_idx > s_idx:
-            parsed = json.loads(content[s_idx : e_idx + 1])
-            summary = str(parsed.get("executive_summary") or "").strip() or None
-            highlights = [str(x).strip() for x in (parsed.get("key_highlights") or []) if str(x).strip()][:5]
-            return summary, highlights
+        res = await ds_client.chat(
+            [{"role": "user", "content": prompt}],
+            use_deep=False,
+            use_thinking=False,
+            json_mode=True,
+            max_tokens=500,
+        )
+        parsed = res.get("parsed") or {}
+        summary = str(parsed.get("executive_summary") or "").strip() or None
+        highlights = [str(x).strip() for x in (parsed.get("key_highlights") or []) if str(x).strip()][:5]
+        return summary, highlights
     except Exception:
         pass
     return None, []

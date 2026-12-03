@@ -1,12 +1,26 @@
 {
   "tiers": {
     "official": 5,
+    "rating_agency": 4,
     "news": 4,
     "builder": 3,
     "portal": 2,
     "community": 1,
+    "reference": 1,
+    "other": 1,
     "ignored": 0
   },
+  "rating_agency_domains": [
+    "crisil.com",
+    "icra.in",
+    "careratings.com"
+  ],
+  "reference_domains": [
+    "wikipedia.org",
+    "en.wikipedia.org",
+    "wikidata.org",
+    "britannica.com"
+  ],
   "official_domains": [
     "gov.in",
     "nic.in",
@@ -93,67 +107,103 @@
       "reviewed_at": null
     },
     "rera.telangana.gov.in": {
-      "policy": "allow",
+      "policy": "user_content_only",
       "terms_checked_date": "2026-12-02",
-      "notes": "Official public RERA registry; automated reading allowed subject to robots.txt and rate limits.",
+      "terms_url": "",
+      "notes": "Reset to user_content_only pending human reviewer name and terms URL.",
       "reviewed_by": "",
       "reviewed_at": null
     },
     "maharerait.maharashtra.gov.in": {
-      "policy": "allow",
+      "policy": "user_content_only",
       "terms_checked_date": "2026-12-02",
-      "notes": "Official public RERA registry; automated reading allowed subject to robots.txt and rate limits.",
+      "terms_url": "",
+      "notes": "Reset to user_content_only pending human reviewer name and terms URL.",
       "reviewed_by": "",
       "reviewed_at": null
     },
     "rera.karnataka.gov.in": {
-      "policy": "allow",
+      "policy": "user_content_only",
       "terms_checked_date": "2026-12-02",
-      "notes": "Official public RERA registry; automated reading allowed subject to robots.txt and rate limits.",
+      "terms_url": "",
+      "notes": "Reset to user_content_only pending human reviewer name and terms URL.",
       "reviewed_by": "",
       "reviewed_at": null
     },
     "en.wikipedia.org": {
-      "policy": "allow",
+      "policy": "user_content_only",
       "terms_checked_date": "2026-12-02",
-      "notes": "Open encyclopedia; automated reading allowed subject to robots.txt and rate limits.",
+      "terms_url": "",
+      "notes": "Reset to user_content_only pending human reviewer name and terms URL; reference tier never fills project fields.",
       "reviewed_by": "",
       "reviewed_at": null
     },
     "thehindu.com": {
-      "policy": "allow",
+      "policy": "user_content_only",
       "terms_checked_date": "2026-12-02",
-      "notes": "News source; automated reading allowed subject to robots.txt and rate limits.",
+      "terms_url": "",
+      "notes": "Reset to user_content_only pending human reviewer name and terms URL.",
       "reviewed_by": "",
       "reviewed_at": null
     },
     "indianexpress.com": {
-      "policy": "allow",
+      "policy": "user_content_only",
       "terms_checked_date": "2026-12-02",
-      "notes": "News source; automated reading allowed subject to robots.txt and rate limits.",
+      "terms_url": "",
+      "notes": "Reset to user_content_only pending human reviewer name and terms URL.",
       "reviewed_by": "",
       "reviewed_at": null
     },
     "livemint.com": {
-      "policy": "allow",
+      "policy": "user_content_only",
       "terms_checked_date": "2026-12-02",
-      "notes": "News source; automated reading allowed subject to robots.txt and rate limits.",
+      "terms_url": "",
+      "notes": "Reset to user_content_only pending human reviewer name and terms URL.",
       "reviewed_by": "",
       "reviewed_at": null
     },
     "moneycontrol.com": {
-      "policy": "allow",
+      "policy": "user_content_only",
       "terms_checked_date": "2026-12-02",
-      "notes": "News source; automated reading allowed subject to robots.txt and rate limits.",
+      "terms_url": "",
+      "notes": "Reset to user_content_only pending human reviewer name and terms URL.",
       "reviewed_by": "",
       "reviewed_at": null
     },
     "economictimes.indiatimes.com": {
-      "policy": "allow",
+      "policy": "user_content_only",
       "terms_checked_date": "2026-12-02",
-      "notes": "News source; automated reading allowed subject to robots.txt and rate limits.",
+      "terms_url": "",
+      "notes": "Reset to user_content_only pending human reviewer name and terms URL.",
       "reviewed_by": "",
       "reviewed_at": null
     }
-  }
+  },
+  "pending_review_queue": [
+    {
+      "domain": "rera.ap.gov.in",
+      "tier": "official",
+      "reason": "Andhra Pradesh RERA registry for Visakhapatnam projects"
+    },
+    {
+      "domain": "mvvbuilders.com",
+      "tier": "builder",
+      "reason": "Builder official website for MVV Builders"
+    },
+    {
+      "domain": "crisil.com",
+      "tier": "rating_agency",
+      "reason": "Rating-agency report site seen in search results"
+    },
+    {
+      "domain": "icra.in",
+      "tier": "rating_agency",
+      "reason": "Rating-agency report site seen in search results"
+    },
+    {
+      "domain": "careratings.com",
+      "tier": "rating_agency",
+      "reason": "Rating-agency report site seen in search results"
+    }
+  ]
 }

@@ -228,7 +228,7 @@ def _regex_fallback_extract(visible_text: str) -> Dict[str, Dict[str, Any]]:
         "floors": r"(\d+\s*Floors?)",
         "units": r"(\d[\d,]*\s*(?:Units|Apartments|Homes|Flats))",
         "possession_date": r"(Possession[:\s-]*(?:[A-Za-z]{3,9}\s+\d{4}|\d{4}))",
-        "builder": r"(?:by|Developer[:\s]*|Builder[:\s]*)([A-Z][A-Za-z0-9 &]{2,45})",
+        "builder": r"\b(?:by\s+|Developer[:\s]*|Builder[:\s]*)([A-Z][A-Za-z0-9 &]{2,45})",
     }
     for field, pat in patterns.items():
         m = re.search(pat, visible_text, re.IGNORECASE)
@@ -583,6 +583,88 @@ def _map_rich_to_legacy(rich: Dict[str, Any], visible_text: str) -> Dict[str, Di
     return mapped
 
 
+_RELEVANCE_STOPWORDS = {"the", "and", "of", "in", "at", "by", "for", "to", "on", "a", "an", "is", "are", "with"}
+
+
+def _norm_tokens(text: str) -> List[str]:
+    return [t for t in re.findall(r"[a-z0-9]+", (text or "").lower()) if t]
+
+
+def value_matches_quote(value: Any, quote: Optional[str], min_overlap: float = 0.9) -> bool:
+    """Normalised value must appear inside its quote with token overlap >= min_overlap."""
+    if value is None or not quote:
+        return False
+    val_str = " ".join(_norm_tokens(" ".join(value) if isinstance(value, list) else str(value)))
+    q_str = " ".join(_norm_tokens(str(quote)))
+    if not val_str or not q_str:
+        return False
+    if val_str in q_str:
+        return True
+    v_tokens = set(val_str.split())
+    q_tokens = set(q_str.split())
+    if not v_tokens:
+        return False
+    return (len(v_tokens & q_tokens) / len(v_tokens)) >= min_overlap
+
+
+def builder_quote_is_valid(value: Any, quote: Optional[str]) -> bool:
+    """Builder values need a label in the quote or an organisation pattern."""
+    if not quote or value is None:
+        return False
+    q = str(quote).lower()
+    has_label = bool(re.search(r"\b(developed\s+by|built\s+by|constructed\s+by|promoted\s+by|builder|developer)\b", q))
+    has_by = bool(re.search(r"\bby\s+[a-z0-9]{2,}", q))
+    has_org = bool(re.search(r"\b(ltd|limited|pvt|llp|developers?|constructions?|builders?|infra|group|properties|realty|estates?|homes)\b", str(value).lower() + " " + q))
+    return has_label or has_by or has_org
+
+
+def fuzzy_entity_match(entity: str, text: str, threshold: Optional[float] = None) -> bool:
+    """Fuzzy match on distinctive tokens of entity against text."""
+    if not entity or not text:
+        return False
+    th = threshold if threshold is not None else float(getattr(settings, "RELEVANCE_FUZZY_THRESHOLD", 0.6))
+    ent_tokens = [t for t in _norm_tokens(entity) if len(t) >= 2 and t not in _RELEVANCE_STOPWORDS]
+    if not ent_tokens:
+        return False
+    txt_tokens = set(_norm_tokens(text))
+    matched = sum(1 for t in ent_tokens if t in txt_tokens)
+    return (matched / len(ent_tokens)) >= th
+
+
+def is_result_relevant(
+    title: str,
+    snippet: str,
+    url: str,
+    project_name: str,
+    locality: Optional[str] = None,
+    city: Optional[str] = None,
+    builder: Optional[str] = None,
+) -> bool:
+    """Keep a search result only if title/snippet/url matches project_name (fuzzy) AND mentions locality, city, or builder."""
+    combined = f"{title or ''} {snippet or ''} {url or ''}"
+    if not fuzzy_entity_match(project_name, combined):
+        return False
+    ctx_terms = [x.strip() for x in (locality, city, builder) if x and x.strip()]
+    if not ctx_terms:
+        return True
+    return any(fuzzy_entity_match(term, combined, threshold=0.8) for term in ctx_terms)
+
+
+def is_page_relevant(
+    page_text: str,
+    project_name: str,
+    locality: Optional[str] = None,
+    city: Optional[str] = None,
+) -> bool:
+    """Require fetched page text to contain project_name (fuzzy) and locality or city."""
+    if not page_text or not fuzzy_entity_match(project_name, page_text):
+        return False
+    geo_terms = [x.strip() for x in (locality, city) if x and x.strip()]
+    if not geo_terms:
+        return True
+    return any(fuzzy_entity_match(term, page_text, threshold=0.8) for term in geo_terms)
+
+
 async def extract_listing_fields(
     visible_text: str,
     structured_data: Optional[Dict[str, Any]] = None,
@@ -592,11 +674,10 @@ async def extract_listing_fields(
     returning the 15-field dictionary (with regex fallback for any missed verbatim matches).
     """
     raw_fields: Dict[str, Any] = {}
-    base_url = (settings.LLM_TEXT_BASE_URL or "").rstrip("/")
-    model = settings.LLM_TEXT_MODEL
-    api_key = settings.LLM_TEXT_API_KEY
+    from app.services.llm.deepseek_client import DeepSeekClient
+    ds_client = DeepSeekClient()
 
-    if base_url and model and not circuit_breaker.is_open("llm_text"):
+    if ds_client.is_configured() and not circuit_breaker.is_open("deepseek"):
         prompt = (
             "Extract the sections: page, project, location, land, unit_types, pricing, amenities, "
             "unlabelled_values, alternatives, other_projects_mentioned.\n"
@@ -604,45 +685,149 @@ async def extract_listing_fields(
             f"Schema (where F is the fact object or null):\n{COMPACT_SCHEMA_TEMPLATE}\n\n"
             f"<<<PAGE>>>\n{visible_text[:8000]}\n<<<END PAGE>>>"
         )
-        headers = {"Content-Type": "application/json"}
-        if api_key:
-            headers["Authorization"] = f"Bearer {api_key}"
         try:
-            timeout_s = max(45.0, float(settings.AI_TIMEOUT_SECONDS or 45.0))
-            async with httpx.AsyncClient(timeout=timeout_s) as client:
-                resp = await client.post(
-                    f"{base_url}/chat/completions",
-                    headers=headers,
-                    json={
-                        "model": model,
-                        "messages": [
-                            {"role": "system", "content": STRICT_EXTRACTION_SYSTEM_PROMPT},
-                            {"role": "user", "content": prompt},
-                        ],
-                        "response_format": {"type": "json_object"},
-                        "temperature": 0.0,
-                    },
+            async with httpx.AsyncClient(timeout=settings.DEEPSEEK_TIMEOUT_SECONDS) as hc:
+                ds_scoped = DeepSeekClient(http_client=hc)
+                res = await ds_scoped.chat(
+                    [
+                        {"role": "system", "content": STRICT_EXTRACTION_SYSTEM_PROMPT},
+                        {"role": "user", "content": prompt},
+                    ],
+                    use_deep=False,
+                    use_thinking=False,
+                    json_mode=True,
                 )
-                resp.raise_for_status()
-                content = resp.json()["choices"][0]["message"]["content"]
-                parsed = _parse_json_safe(content)
-                if "project" in parsed or "location" in parsed or "pricing" in parsed:
-                    raw_fields = _map_rich_to_legacy(parsed, visible_text)
-                else:
-                    raw_fields = parsed
-                circuit_breaker.record_success("llm_text")
+            parsed = res.get("parsed") or _parse_json_safe(res.get("content", ""))
+            if "project" in parsed or "location" in parsed or "pricing" in parsed:
+                raw_fields = _map_rich_to_legacy(parsed, visible_text)
+            else:
+                raw_fields = parsed
         except Exception:
-            circuit_breaker.record_failure("llm_text")
             raw_fields = {}
 
     if not raw_fields:
         raw_fields = _regex_fallback_extract(visible_text)
 
+    verified: Dict[str, Any] = {}
+    for field in EXTRACTION_FIELDS:
+        entry = raw_fields.get(field) if isinstance(raw_fields, dict) else None
+        if not isinstance(entry, dict):
+            verified[field] = {"value": None, "quote": None, "confidence": 0.0}
+            continue
+        val = entry.get("value")
+        quote = entry.get("quote")
+        if val is None or not verify_quote_verbatim(quote, visible_text):
+            verified[field] = {"value": None, "quote": None, "confidence": 0.0}
+            continue
+        if field == "builder" and not builder_quote_is_valid(val, quote):
+            verified[field] = {"value": None, "quote": None, "confidence": 0.0}
+            continue
+        if field == "possession_date" and not _is_date_confirmed_in_quote(quote, entry.get("label_in_quote")):
+            out_entry = dict(entry)
+            out_entry["value"] = None
+            out_entry["unconfirmed_date"] = True
+            verified[field] = out_entry
+            continue
+        if field in ("super_builtup_area", "carpet_area") and "area_type" not in entry:
+            entry = dict(entry)
+            entry["area_type"] = _infer_area_type_from_quote(quote, entry.get("area_type"))
+        verified[field] = entry
+    return verified
+
+_RELEVANCE_STOPWORDS = {"the", "and", "of", "in", "at", "by", "for", "to", "on", "a", "an", "is", "are", "with"}
+
+
+def _norm_tokens(text: str) -> List[str]:
+    return [t for t in re.findall(r"[a-z0-9]+", (text or "").lower()) if t]
+
+
+def value_matches_quote(value: Any, quote: Optional[str], min_overlap: float = 0.9) -> bool:
+    """Normalised value must appear inside its quote with token overlap >= min_overlap."""
+    if value is None or not quote:
+        return False
+    val_str = " ".join(_norm_tokens(" ".join(value) if isinstance(value, list) else str(value)))
+    q_str = " ".join(_norm_tokens(str(quote)))
+    if not val_str or not q_str:
+        return False
+    if val_str in q_str:
+        return True
+    v_tokens = set(val_str.split())
+    q_tokens = set(q_str.split())
+    if not v_tokens:
+        return False
+    return (len(v_tokens & q_tokens) / len(v_tokens)) >= min_overlap
+
+
+def builder_quote_is_valid(value: Any, quote: Optional[str]) -> bool:
+    """Builder values need a label in the quote or an organisation pattern."""
+    if not quote or value is None:
+        return False
+    q = str(quote).lower()
+    has_label = bool(re.search(r"\b(developed\s+by|built\s+by|constructed\s+by|promoted\s+by|builder|developer)\b", q))
+    has_by = bool(re.search(r"\bby\s+[a-z0-9]{2,}", q))
+    has_org = bool(re.search(r"\b(ltd|limited|pvt|llp|developers?|constructions?|builders?|infra|group|properties|realty|estates?|homes)\b", str(value).lower() + " " + q))
+    return has_label or has_by or has_org
+
+
+def fuzzy_entity_match(entity: str, text: str, threshold: Optional[float] = None) -> bool:
+    """Fuzzy match on distinctive tokens of entity against text."""
+    if not entity or not text:
+        return False
+    th = threshold if threshold is not None else float(getattr(settings, "RELEVANCE_FUZZY_THRESHOLD", 0.6))
+    ent_tokens = [t for t in _norm_tokens(entity) if len(t) >= 2 and t not in _RELEVANCE_STOPWORDS]
+    if not ent_tokens:
+        return False
+    txt_tokens = set(_norm_tokens(text))
+    matched = sum(1 for t in ent_tokens if t in txt_tokens)
+    return (matched / len(ent_tokens)) >= th
+
+
+def is_result_relevant(
+    title: str,
+    snippet: str,
+    url: str,
+    project_name: str,
+    locality: Optional[str] = None,
+    city: Optional[str] = None,
+    builder: Optional[str] = None,
+) -> bool:
+    """Keep a search result only if title/snippet/url matches project_name (fuzzy) AND mentions locality, city, or builder."""
+    combined = f"{title or ''} {snippet or ''} {url or ''}"
+    if not fuzzy_entity_match(project_name, combined):
+        return False
+    ctx_terms = [x.strip() for x in (locality, city, builder) if x and x.strip()]
+    if not ctx_terms:
+        return True
+    return any(fuzzy_entity_match(term, combined, threshold=0.8) for term in ctx_terms)
+
+
+def is_page_relevant(
+    page_text: str,
+    project_name: str,
+    locality: Optional[str] = None,
+    city: Optional[str] = None,
+) -> bool:
+    """Require fetched page text to contain project_name (fuzzy) and locality or city."""
+    if not page_text or not fuzzy_entity_match(project_name, page_text):
+        return False
+    geo_terms = [x.strip() for x in (locality, city) if x and x.strip()]
+    if not geo_terms:
+        return True
+    return any(fuzzy_entity_match(term, page_text, threshold=0.8) for term in geo_terms)
+
+
     regex_fields = _regex_fallback_extract(visible_text)
     verified: Dict[str, Dict[str, Any]] = {}
     for f in EXTRACTION_FIELDS:
         entry = raw_fields.get(f)
-        if isinstance(entry, dict) and entry.get("value") is not None and verify_quote_verbatim(entry.get("quote"), visible_text):
+        cand_ok = (
+            isinstance(entry, dict)
+            and entry.get("value") is not None
+            and verify_quote_verbatim(entry.get("quote"), visible_text)
+            and value_matches_quote(entry.get("value"), entry.get("quote"), min_overlap=0.9)
+            and (f != "builder" or builder_quote_is_valid(entry.get("value"), entry.get("quote")))
+        )
+        if cand_ok:
             q_str = entry.get("quote").strip()
             item: Dict[str, Any] = {
                 "value": entry.get("value"),
@@ -652,9 +837,18 @@ async def extract_listing_fields(
             if f in ("super_builtup_area", "carpet_area"):
                 item["area_type"] = _infer_area_type_from_quote(q_str)
             if f == "possession_date":
-                item["unconfirmed_date"] = not _is_date_confirmed_in_quote(q_str, entry.get("label_in_quote"))
+                unconf = not _is_date_confirmed_in_quote(q_str, entry.get("label_in_quote"))
+                item["unconfirmed_date"] = unconf
+                if unconf:
+                    verified[f] = {"value": None, "quote": None, "confidence": 0.0}
+                    continue
             verified[f] = item
-        elif regex_fields.get(f, {}).get("value") is not None and verify_quote_verbatim(regex_fields[f].get("quote"), visible_text):
+        elif (
+            regex_fields.get(f, {}).get("value") is not None
+            and verify_quote_verbatim(regex_fields[f].get("quote"), visible_text)
+            and value_matches_quote(regex_fields[f].get("value"), regex_fields[f].get("quote"), min_overlap=0.9)
+            and (f != "builder" or builder_quote_is_valid(regex_fields[f].get("value"), regex_fields[f].get("quote")))
+        ):
             item = dict(regex_fields[f])
             if f in ("super_builtup_area", "carpet_area"):
                 item["area_type"] = _infer_area_type_from_quote(item.get("quote"))

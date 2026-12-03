@@ -189,7 +189,7 @@ def _extract_facts_via_llm(pages: List[Dict[str, Any]], filename: str) -> List[D
     Use configured LLM to extract structured facts with {fact_key, fact_value, page_number, exact_quote, confidence}.
     Page text is enclosed in explicit untrusted-data boundaries.
     """
-    if not settings.AI_BASE_URL or not settings.AI_API_KEY:
+    if not settings.DEEPSEEK_API_KEY:
         return []
 
     page_blocks = []
@@ -213,19 +213,20 @@ def _extract_facts_via_llm(pages: List[Dict[str, Any]], filename: str) -> List[D
     )
 
     try:
-        url = settings.AI_BASE_URL.rstrip("/") + "/chat/completions"
+        url = settings.DEEPSEEK_BASE_URL.rstrip("/") + "/chat/completions"
         payload = {
-            "model": settings.AI_MODEL,
+            "model": settings.DEEPSEEK_MODEL_FAST,
             "messages": [
                 {"role": "system", "content": "You are a strict JSON document fact extractor. Output JSON only."},
                 {"role": "user", "content": prompt},
             ],
-            "temperature": 0.0,
+            "temperature": settings.DEEPSEEK_TEMPERATURE,
             "max_tokens": 1800,
             "response_format": {"type": "json_object"},
+            "thinking": {"type": "disabled"},
         }
-        headers = {"Authorization": f"Bearer {settings.AI_API_KEY}", "Content-Type": "application/json"}
-        with httpx.Client(timeout=settings.AI_TIMEOUT_SECONDS) as client:
+        headers = {"Authorization": f"Bearer {settings.DEEPSEEK_API_KEY}", "Content-Type": "application/json"}
+        with httpx.Client(timeout=settings.DEEPSEEK_TIMEOUT_SECONDS) as client:
             resp = client.post(url, json=payload, headers=headers)
             resp.raise_for_status()
             content = resp.json()["choices"][0]["message"]["content"]

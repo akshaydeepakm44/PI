@@ -24,36 +24,37 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "uploads")
     BACKUP_DIR: str = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backups")
 
-    # AI Provider Configuration
-    AI_PROVIDER: str = os.getenv("AI_PROVIDER", "openai_compatible")
-    AI_BASE_URL: str = os.getenv("AI_BASE_URL", "")
-    AI_MODEL: str = os.getenv("AI_MODEL", "current-model")
-    AI_API_KEY: str = os.getenv("AI_API_KEY", "")
-    AI_TIMEOUT_SECONDS: float = float(os.getenv("AI_TIMEOUT_SECONDS", "30.0"))
-    AI_MAX_TOKENS: int = int(os.getenv("AI_MAX_TOKENS", "3500"))
-    AI_PROMPT_VERSION: str = "v4.0.0-real-evidence"
+    # DeepSeek LLM Provider Configuration
+    DEEPSEEK_API_KEY: str = os.getenv("DEEPSEEK_API_KEY", "")
+    DEEPSEEK_BASE_URL: str = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
+    DEEPSEEK_MODEL_FAST: str = os.getenv("DEEPSEEK_MODEL_FAST", "deepseek-flash")
+    DEEPSEEK_MODEL_DEEP: str = os.getenv("DEEPSEEK_MODEL_DEEP", "deepseek-v4-pro")
+    DEEPSEEK_TIMEOUT_SECONDS: float = float(os.getenv("DEEPSEEK_TIMEOUT_SECONDS", "30.0"))
+    DEEPSEEK_MAX_RETRIES: int = int(os.getenv("DEEPSEEK_MAX_RETRIES", "3"))
+    DEEPSEEK_ENABLE_THINKING_FOR_AGENT: bool = os.getenv("DEEPSEEK_ENABLE_THINKING_FOR_AGENT", "true").lower() in ("true", "1", "yes")
+    DEEPSEEK_TEMPERATURE: float = float(os.getenv("DEEPSEEK_TEMPERATURE", "0.1"))
+    DEEPSEEK_MAX_TOKENS: int = int(os.getenv("DEEPSEEK_MAX_TOKENS", "3500"))
+    DEEPSEEK_DAILY_USER_QUOTA: int = int(os.getenv("DEEPSEEK_DAILY_USER_QUOTA", "50"))
+    ENABLE_DEEPSEEK_SERVER_TOOLS: bool = os.getenv("ENABLE_DEEPSEEK_SERVER_TOOLS", "false").lower() in ("true", "1", "yes")
+    PRIVATE_DOCS_TO_LLM: bool = os.getenv("PRIVATE_DOCS_TO_LLM", "false").lower() in ("true", "1", "yes")
+    AI_PROMPT_VERSION: str = "v5.0.0-deepseek-agent"
 
     # Guardrails
     SIMILARITY_THRESHOLD: float = float(os.getenv("SIMILARITY_THRESHOLD", "0.85"))
     VIRUS_SCAN_CMD: str = os.getenv("VIRUS_SCAN_CMD", "")
 
-    # Property Analysis (Web Search, Extraction & Vision)
+    # Property Analysis (Web Search & Extraction)
     PROPERTY_ANALYSIS_MODE: str = os.getenv("PROPERTY_ANALYSIS_MODE", "live")  # live | demo | off
     SEARXNG_URL: str = os.getenv("SEARXNG_URL", "")
-    LLM_TEXT_BASE_URL: str = os.getenv("LLM_TEXT_BASE_URL", os.getenv("AI_BASE_URL", ""))
-    LLM_TEXT_MODEL: str = os.getenv("LLM_TEXT_MODEL", os.getenv("AI_MODEL", ""))
-    LLM_TEXT_API_KEY: str = os.getenv("LLM_TEXT_API_KEY", os.getenv("AI_API_KEY", ""))
-    LLM_VISION_BASE_URL: str = os.getenv("LLM_VISION_BASE_URL", "")
-    LLM_VISION_MODEL: str = os.getenv("LLM_VISION_MODEL", "")
-    LLM_VISION_API_KEY: str = os.getenv("LLM_VISION_API_KEY", "")
-    EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "")
-    RERANKER_MODEL: str = os.getenv("RERANKER_MODEL", "")
     RENDER_JS_PAGES: bool = os.getenv("RENDER_JS_PAGES", "false").lower() in ("true", "1", "yes")
     CRAWL4AI_URL: str = os.getenv("CRAWL4AI_URL", "")
     ALLOW_USER_PAGE_SUBMIT: bool = os.getenv("ALLOW_USER_PAGE_SUBMIT", "false").lower() in ("true", "1", "yes")
     AUTOCOMPLETE_GEOCODE_URL: str = os.getenv("AUTOCOMPLETE_GEOCODE_URL", "https://photon.komoot.io/api")
     SEARCH_MAX_QUERIES: int = int(os.getenv("SEARCH_MAX_QUERIES", "8"))
     FETCH_MAX_PAGES: int = int(os.getenv("FETCH_MAX_PAGES", "12"))
+    AGENT_MAX_SEARCHES_PER_JOB: int = int(os.getenv("AGENT_MAX_SEARCHES_PER_JOB", "12"))
+    AGENT_MAX_FETCHES_PER_JOB: int = int(os.getenv("AGENT_MAX_FETCHES_PER_JOB", "15"))
+    RELEVANCE_FUZZY_THRESHOLD: float = float(os.getenv("RELEVANCE_FUZZY_THRESHOLD", "0.6"))
     FETCH_USER_AGENT: str = os.getenv("FETCH_USER_AGENT", "HI-IN-PropertyAnalysis/1.0 (+https://example.invalid/bot)")
 
     ROOT_ENV_PATH: str = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), ".env")
@@ -67,14 +68,6 @@ class Settings(BaseSettings):
         case_sensitive=True,
         extra="ignore"
     )
-
-    def model_post_init(self, __context) -> None:
-        if not self.LLM_TEXT_BASE_URL and self.AI_BASE_URL:
-            self.LLM_TEXT_BASE_URL = self.AI_BASE_URL
-        if not self.LLM_TEXT_MODEL and self.AI_MODEL:
-            self.LLM_TEXT_MODEL = self.AI_MODEL
-        if not self.LLM_TEXT_API_KEY and self.AI_API_KEY:
-            self.LLM_TEXT_API_KEY = self.AI_API_KEY
 
 
 settings = Settings()

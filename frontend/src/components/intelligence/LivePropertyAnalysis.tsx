@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { propertyAnalysisApi } from '../../services/api';
 import { AdminFeedback } from '../admin/AdminFeedback';
 import { MapPicker } from '../common/MapPicker';
+import { CoverageReportCard, type CoverageReportData } from './CoverageReportCard';
 
 const FIELD_LABELS: Array<[string, string]> = [
   ['project_name', 'Project Name'],
@@ -27,6 +28,7 @@ export const LivePropertyAnalysis: React.FC = () => {
   const [tab, setTab] = useState<'link' | 'picture'>('link');
   const [urlInput, setUrlInput] = useState('');
   const [pastedText, setPastedText] = useState('');
+  const [coverageReport, setCoverageReport] = useState<CoverageReportData | null>(null);
   const [showPasteFallback, setShowPasteFallback] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -52,6 +54,12 @@ export const LivePropertyAnalysis: React.FC = () => {
   const [searchBuilder, setSearchBuilder] = useState('');
   const [projectCandidates, setProjectCandidates] = useState<string[]>([]);
   const [sourcesChecked, setSourcesChecked] = useState<any[]>([]);
+  const [ignoredCount, setIgnoredCount] = useState(0);
+  const [relevantCount, setRelevantCount] = useState(0);
+  const [readCount, setReadCount] = useState(0);
+  const [waitingReviewDomains, setWaitingReviewDomains] = useState<string[]>([]);
+  const [mapCenterLat, setMapCenterLat] = useState<number | null>(null);
+  const [mapCenterLon, setMapCenterLon] = useState<number | null>(null);
   const [reconciliation, setReconciliation] = useState<any>(null);
   const [searchProgress, setSearchProgress] = useState<string[]>([]);
   const [searchUnavailable, setSearchUnavailable] = useState(false);
@@ -100,10 +108,17 @@ export const LivePropertyAnalysis: React.FC = () => {
     setEditableValues(vals);
     setLatitude(res.latitude != null ? String(res.latitude) : '');
     setLongitude(res.longitude != null ? String(res.longitude) : '');
-    setMapPinLabel(res.map_pin_label || (res.map_pin_source ? `Source: ${res.map_pin_source}` : null));
+    setMapPinLabel(res.map_pin_label || (res.map_pin_source ? `Source: ${res.map_pin_source}` : 'Location not set'));
     setMapPinConfirmed(false);
     setSourcesChecked(res.sources_checked || []);
+    setIgnoredCount(res.ignored_count || 0);
+    setRelevantCount(res.relevant_count ?? (res.sources_checked || []).length);
+    setReadCount(res.read_count ?? (res.sources_checked || []).filter((s: any) => s.status !== 'skipped').length);
+    setWaitingReviewDomains(res.waiting_review_domains || []);
+    setMapCenterLat(res.map_center_lat ?? null);
+    setMapCenterLon(res.map_center_lon ?? null);
     setReconciliation(res.reconciliation || null);
+    setCoverageReport(res.coverage || null);
     setProjectCandidates([]);
     setConfirmed(false);
   };
@@ -205,8 +220,10 @@ export const LivePropertyAnalysis: React.FC = () => {
 
   const handleSearchOtherSources = async (selectedProject?: string) => {
     const proj = (selectedProject || searchProject).trim();
-    if (proj.length < 2) {
-      setErrorMsg('Enter at least the project name before searching other sources.');
+    const loc = searchLocality.trim();
+    const cityVal = searchCity.trim();
+    if (proj.length < 2 || (!selectedProject && !blockedInfo?.proposed_project_name && !loc && !cityVal)) {
+      setErrorMsg('Please enter Project name and at least Locality or City before searching.');
       return;
     }
     setErrorMsg(null);
@@ -317,8 +334,14 @@ export const LivePropertyAnalysis: React.FC = () => {
           <p className="text-xs text-slate-600">
             {config?.vision_available
               ? 'Vision model is configured.'
-              : 'Vision model (LLM_VISION_BASE_URL / LLM_VISION_MODEL) is not configured yet; use the Paste a link or Paste listing text option.'}
+              : 'Picture analysis is not available yet. For text-heavy screenshots, use the screenshot OCR upload under Paste a link.'}
           </p>
+        </div>
+      )}
+
+      {config && config.web_available === false && (
+        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-medium" role="status">
+          Web analysis is not available yet
         </div>
       )}
 
@@ -549,11 +572,18 @@ export const LivePropertyAnalysis: React.FC = () => {
 
           {jobId && (
             <form onSubmit={handleConfirm} className="p-5 bg-white rounded-xl border border-slate-200 space-y-4">
+              <div className="flex items-start justify-between gap-2 flex-wrap">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">Confirm extracted details</h2>
+                  <p className="text-xs text-slate-600">
+                    Review and correct the extracted fields and map pin before running web searches. Fields without a verbatim quote were left blank.
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800">
+                  {FIELD_LABELS.filter(([k]) => Boolean((editableValues[k] || '').trim())).length} of 15 fields filled
+                </span>
+              </div>
               <div>
-                <h2 className="text-lg font-bold text-slate-900">Confirm extracted details</h2>
-                <p className="text-xs text-slate-600">
-                  Review and correct the extracted fields and map pin before running web searches. Fields without a verbatim quote were left blank.
-                </p>
                 {sourcesChecked.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {sourcesChecked.map((s, idx) => (
@@ -643,11 +673,24 @@ export const LivePropertyAnalysis: React.FC = () => {
                 })}
               </div>
 
-              {sourcesChecked.length > 0 && (
-                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5" data-testid="sources-checked-panel">
-                  <div className="text-xs font-semibold text-slate-800">Sources checked</div>
+              {(sourcesChecked.length > 0 || ignoredCount > 0 || waitingReviewDomains.length > 0) && (
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2" data-testid="sources-checked-panel">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="text-xs font-semibold text-slate-800">Sources checked</div>
+                    <div className="text-[11px] font-medium text-slate-600">
+                      {relevantCount} relevant pages found, {readCount} read, {waitingReviewDomains.length} waiting for review
+                    </div>
+                  </div>
+                  {waitingReviewDomains.length > 0 && (
+                    <div className="p-2 rounded bg-amber-50 border border-amber-200 text-[11px] text-amber-900" data-testid="waiting-review-banner">
+                      We found {waitingReviewDomains.length} relevant pages on sites we haven&apos;t reviewed yet:{' '}
+                      <span className="font-mono font-semibold">{waitingReviewDomains.join(', ')}</span>
+                    </div>
+                  )}
                   <div className="space-y-1 text-[11px]">
-                    {sourcesChecked.map((s: any, idx: number) => (
+                    {[...sourcesChecked]
+                      .sort((a, b) => (a.status === 'read' ? -1 : 1) - (b.status === 'read' ? -1 : 1))
+                      .map((s: any, idx: number) => (
                       <div key={idx} className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1 last:border-0 last:pb-0">
                         <div className="text-slate-700">
                           <span className="font-semibold">{s.domain}</span>
@@ -661,6 +704,16 @@ export const LivePropertyAnalysis: React.FC = () => {
                       </div>
                     ))}
                   </div>
+                  {ignoredCount > 0 && (
+                    <details className="text-[11px] text-slate-500 pt-1">
+                      <summary className="cursor-pointer font-medium">
+                        {ignoredCount} results ignored as not about this project
+                      </summary>
+                      <p className="mt-1 text-[10px]">
+                        These search results did not match both the project name and locality/city/builder, so they were never fetched.
+                      </p>
+                    </details>
+                  )}
                 </div>
               )}
 
@@ -703,6 +756,43 @@ export const LivePropertyAnalysis: React.FC = () => {
                 </div>
               )}
 
+              {coverageReport && (
+                <CoverageReportCard
+                  coverage={coverageReport}
+                  onFillField={(key, val) => {
+                    setEditableValues((prev) => ({ ...prev, [key]: val }));
+                    setCoverageReport((prev) => {
+                      if (!prev) return prev;
+                      let newlyFilled = 0;
+                      const nextGroups = prev.groups.map((g) => {
+                        let gFilled = g.filled_count;
+                        const nextFields = g.fields.map((f) => {
+                          if (f.key !== key) return f;
+                          if (f.status !== 'found' && f.status !== 'conflict') {
+                            newlyFilled = 1;
+                            gFilled += 1;
+                          }
+                          return {
+                            ...f,
+                            status: 'found' as const,
+                            value: val,
+                            source_domain: 'manual_entry',
+                          };
+                        });
+                        return { ...g, filled_count: gFilled, fields: nextFields };
+                      });
+                      const nextFilledCount = prev.filled_count + newlyFilled;
+                      return {
+                        ...prev,
+                        filled_count: nextFilledCount,
+                        summary_label: `${nextFilledCount} of ${prev.total_count} fields filled`,
+                        groups: nextGroups,
+                      };
+                    });
+                  }}
+                />
+              )}
+
               <div className="pt-3 border-t border-slate-100 space-y-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div>
@@ -723,44 +813,19 @@ export const LivePropertyAnalysis: React.FC = () => {
                 </div>
 
                 <MapPicker
-                  latitude={latitude ? Number(latitude) : 17.728}
-                  longitude={longitude ? Number(longitude) : 83.325}
+                  latitude={latitude ? Number(latitude) : null}
+                  longitude={longitude ? Number(longitude) : null}
+                  centerLat={mapCenterLat}
+                  centerLng={mapCenterLon}
+                  hasPin={Boolean(latitude && longitude)}
                   height="240px"
                   onChange={(latVal, lngVal) => {
                     setLatitude(String(latVal));
                     setLongitude(String(lngVal));
+                    setMapPinLabel('User-selected map pin');
                     setMapPinConfirmed(true);
                   }}
                 />
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="pin-lat" className="block text-xs font-semibold text-slate-800 mb-1">
-                      Map pin latitude
-                    </label>
-                    <input
-                      id="pin-lat"
-                      type="text"
-                      value={latitude}
-                      onChange={(e) => setLatitude(e.target.value)}
-                      placeholder="e.g. 17.447"
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="pin-lon" className="block text-xs font-semibold text-slate-800 mb-1">
-                      Map pin longitude
-                    </label>
-                    <input
-                      id="pin-lon"
-                      type="text"
-                      value={longitude}
-                      onChange={(e) => setLongitude(e.target.value)}
-                      placeholder="e.g. 78.318"
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
-                    />
-                  </div>
-                </div>
               </div>
 
               <div className="flex items-center gap-3">
@@ -881,6 +946,43 @@ export const LivePropertyAnalysis: React.FC = () => {
                     </table>
                   </div>
                 </div>
+              )}
+
+              {coverageReport && (
+                <CoverageReportCard
+                  coverage={coverageReport}
+                  onFillField={(key, val) => {
+                    setEditableValues((prev) => ({ ...prev, [key]: val }));
+                    setCoverageReport((prev) => {
+                      if (!prev) return prev;
+                      let newlyFilled = 0;
+                      const nextGroups = prev.groups.map((g) => {
+                        let gFilled = g.filled_count;
+                        const nextFields = g.fields.map((f) => {
+                          if (f.key !== key) return f;
+                          if (f.status !== 'found' && f.status !== 'conflict') {
+                            newlyFilled = 1;
+                            gFilled += 1;
+                          }
+                          return {
+                            ...f,
+                            status: 'found' as const,
+                            value: val,
+                            source_domain: 'manual_entry',
+                          };
+                        });
+                        return { ...g, filled_count: gFilled, fields: nextFields };
+                      });
+                      const nextFilledCount = prev.filled_count + newlyFilled;
+                      return {
+                        ...prev,
+                        filled_count: nextFilledCount,
+                        summary_label: `${nextFilledCount} of ${prev.total_count} fields filled`,
+                        groups: nextGroups,
+                      };
+                    });
+                  }}
+                />
               )}
 
               {reportData.engine_numbers && (

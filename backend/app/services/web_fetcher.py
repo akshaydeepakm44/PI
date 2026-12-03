@@ -14,6 +14,7 @@ import logging
 import re
 import socket
 import time
+from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urljoin, urlparse
@@ -473,3 +474,184 @@ async def render_js_page_with_crawl4ai(url: str) -> FetchResult:
             blocked_reason=f"crawl4ai_error: {exc}",
             timing_ms=int((time.time() - t0) * 1000),
         )
+
+
+class PageFetcher(ABC):
+    """Clean interface for fetching web pages with strict domain-policy enforcement."""
+
+    @abstractmethod
+    async def fetch(self, url: str) -> FetchResult:
+        raise NotImplementedError
+
+
+def _enforce_allow_policy(url: str) -> Optional[FetchResult]:
+    pol = get_domain_policy(url)
+    if pol.get("policy") != "allow":
+        return FetchResult(
+            ok=False,
+            final_url=url,
+            blocked_reason=f"domain_policy_{pol.get('policy')}",
+        )
+    return None
+
+
+class SsrSafePageFetcher(PageFetcher):
+    """Policy-gated wrapper around fetch_safe_url."""
+
+    async def fetch(self, url: str) -> FetchResult:
+        denied = _enforce_allow_policy(url)
+        if denied is not None:
+            return denied
+        return await fetch_safe_url(url)
+
+
+class DeepSeekPageFetcher(PageFetcher):
+    """
+    Calls DeepSeek POST {base}/v1/tools/fetch for allowed domains only.
+    Never requests non-allow domains, and never retries 404/policy-blocked responses.
+    """
+
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        base_url: Optional[str] = None,
+        timeout_seconds: Optional[float] = None,
+        http_client: Optional[httpx.AsyncClient] = None,
+    ):
+        self.api_key = (api_key if api_key is not None else settings.DEEPSEEK_API_KEY).strip()
+        self.base_url = (base_url if base_url is not None else settings.DEEPSEEK_BASE_URL).rstrip("/")
+        self.timeout_seconds = float(timeout_seconds or settings.DEEPSEEK_TIMEOUT_SECONDS or 15.0)
+        self.http_client = http_client
+
+    def is_configured(self) -> bool:
+        return bool(self.api_key)
+
+    async def fetch(self, url: str) -> FetchResult:
+        denied = _enforce_allow_policy(url)
+        if denied is not None:
+            return denied
+
+        if not self.is_configured():
+            return FetchResult(ok=False, final_url=url, blocked_reason="deepseek_not_configured")
+
+        canon = canonicalize_url(url)
+        now = time.time()
+        cached = _PAGE_CACHE.get(f"ds:{canon}")
+        if cached and (now - cached[0]) < PAGE_CACHE_TTL:
+            return cached[1]
+
+        endpoint = f"{self.base_url}/tools/fetch"
+        if not self.base_url.endswith("/v1"):
+            endpoint = f"{self.base_url}/v1/tools/fetch"
+
+        t0 = time.time()
+        try:
+            headers = {
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+            }
+            if self.http_client is not None:
+                resp = await self.http_client.post(endpoint, json={"url": url}, headers=headers)
+            else:
+                async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+                    resp = await client.post(endpoint, json={"url": url}, headers=headers)
+
+            if resp.status_code == 404:
+                return FetchResult(
+                    ok=False,
+                    final_url=url,
+                    status_code=404,
+                    blocked_reason="http_404",
+                    timing_ms=int((time.time() - t0) * 1000),
+                )
+            resp.raise_for_status()
+            data = resp.json()
+            page_status = int(data.get("status_code") or 200)
+            if page_status == 404:
+                return FetchResult(
+                    ok=False,
+                    final_url=data.get("url") or url,
+                    status_code=404,
+                    blocked_reason="http_404",
+                    timing_ms=int((time.time() - t0) * 1000),
+                )
+            text = data.get("content") or data.get("text") or data.get("html") or ""
+            content_type = data.get("content_type") or "text/html"
+            markers = detect_block_markers(page_status, text)
+            if markers:
+                return FetchResult(
+                    ok=False,
+                    final_url=data.get("url") or url,
+                    status_code=page_status,
+                    content_type=content_type,
+                    text=text,
+                    body_bytes=text.encode("utf-8", errors="ignore"),
+                    blocked_reason=f"block_marker_detected: {','.join(markers)}",
+                    block_markers=markers,
+                    timing_ms=int((time.time() - t0) * 1000),
+                )
+            res = FetchResult(
+                ok=True,
+                final_url=data.get("url") or url,
+                status_code=page_status,
+                content_type=content_type,
+                text=text,
+                body_bytes=text.encode("utf-8", errors="ignore"),
+                timing_ms=int((time.time() - t0) * 1000),
+            )
+            _PAGE_CACHE[f"ds:{canon}"] = (now, res)
+            return res
+        except Exception as exc:
+            return FetchResult(
+                ok=False,
+                final_url=url,
+                blocked_reason=f"deepseek_fetch_error: {exc}",
+                timing_ms=int((time.time() - t0) * 1000),
+            )
+
+
+class CompositePageFetcher(PageFetcher):
+    """
+    Defaults to DeepSeekPageFetcher and falls back to SsrSafePageFetcher on transport/unconfigured errors.
+    NEVER falls back when blocked by domain policy, 404, robots.txt, noindex, or block markers.
+    """
+
+    def __init__(
+        self,
+        primary: Optional[PageFetcher] = None,
+        fallback: Optional[PageFetcher] = None,
+        budget: Optional[Any] = None,
+    ):
+        self.primary = primary or DeepSeekPageFetcher()
+        self.fallback = fallback or SsrSafePageFetcher()
+        self.budget = budget
+
+    async def fetch(self, url: str) -> FetchResult:
+        denied = _enforce_allow_policy(url)
+        if denied is not None:
+            return denied
+
+        if self.budget is not None and not self.budget.can_fetch():
+            return FetchResult(ok=False, final_url=url, blocked_reason="not_searched_budget")
+
+        if getattr(self.primary, "is_configured", lambda: True)():
+            res = await self.primary.fetch(url)
+            if self.budget is not None:
+                self.budget.record_fetch()
+            if res.ok:
+                return res
+            reason = res.blocked_reason or ""
+            # Never retry 404 or policy/robots/noindex/block-marker rejections via another provider/cache/mirror
+            if (
+                res.status_code == 404
+                or reason == "http_404"
+                or reason.startswith("domain_policy_")
+                or reason in ("robots_disallow", "noindex")
+                or reason.startswith("block_marker_detected")
+            ):
+                return res
+        else:
+            if self.budget is not None:
+                self.budget.record_fetch()
+
+        return await self.fallback.fetch(url)

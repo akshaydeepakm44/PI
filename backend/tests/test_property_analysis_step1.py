@@ -190,8 +190,8 @@ def test_extraction_four_html_fixtures_and_quote_gate(monkeypatch):
     assert f4["price_range"]["value"] is None
 
     # Quote Gate drops ungrounded LLM quote
-    monkeypatch.setattr(settings, "LLM_TEXT_BASE_URL", "http://mock-llm.local/v1")
-    monkeypatch.setattr(settings, "LLM_TEXT_MODEL", "mock-model")
+    monkeypatch.setattr(settings, "DEEPSEEK_API_KEY", "sk-test-fake")
+    monkeypatch.setattr(settings, "DEEPSEEK_MODEL_FAST", "deepseek-flash")
 
     class FakeResp:
         def raise_for_status(self): pass
@@ -213,14 +213,14 @@ def test_extraction_four_html_fixtures_and_quote_gate(monkeypatch):
 def test_property_analysis_config_and_confirm_endpoints(monkeypatch):
     client = TestClient(app)
     monkeypatch.setattr(settings, "SEARXNG_URL", "http://searxng:8080")
-    monkeypatch.setattr(settings, "LLM_TEXT_BASE_URL", "http://llm:8000/v1")
-    monkeypatch.setattr(settings, "LLM_TEXT_MODEL", "qwen2.5-14b-instruct")
+    monkeypatch.setattr(settings, "DEEPSEEK_API_KEY", "sk-test-fake")
+    monkeypatch.setattr(settings, "DEEPSEEK_MODEL_FAST", "deepseek-flash")
 
     cfg = client.get("/api/v1/property-analysis/config")
     assert cfg.status_code == 200
     body = cfg.json()
     assert body["web_available"] is True
-    assert body["configured_models"]["text_model"] == "qwen2.5-14b-instruct"
+    assert body["configured_models"]["fast_model"] == "deepseek-flash"
     # Never leak server addresses
     assert "searxng:8080" not in json.dumps(body)
     assert "llm:8000" not in json.dumps(body)

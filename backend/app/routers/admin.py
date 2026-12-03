@@ -426,5 +426,74 @@ def update_domain_policy(
         details=f"domain={clean_domain}; {prev_policy} -> {payload.policy}; reviewer={payload.reviewer_name.strip()}; terms_url={payload.terms_url.strip()}",
     )
     db.add(audit)
+    q_entry = db.query(models.DomainReviewQueue).filter(models.DomainReviewQueue.domain == clean_domain).first()
+    if q_entry:
+        q_entry.status = "reviewed"
     db.commit()
     return {"domain": clean_domain, **dp[clean_domain]}
+
+
+@router.get("/domain-review-queue")
+def get_domain_review_queue(
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_role(["admin"])),
+):
+    """Return domains awaiting human review, sorted by number of relevant hits."""
+    rows = (
+        db.query(models.DomainReviewQueue)
+        .filter(models.DomainReviewQueue.status == "pending")
+        .order_by(desc(models.DomainReviewQueue.relevant_hits))
+        .all()
+    )
+    out = [
+        {
+            "id": r.id,
+            "domain": r.domain,
+            "relevant_hits": r.relevant_hits,
+            "last_query": r.last_query,
+            "status": r.status,
+            "terms_url": f"https://{r.domain}/terms",
+            "robots_url": f"https://{r.domain}/robots.txt",
+            "last_seen_at": r.last_seen_at.isoformat() if r.last_seen_at else None,
+        }
+        for r in rows
+    ]
+    seen_domains = {item["domain"] for item in out}
+    pol = load_source_policy()
+    for seed in pol.get("pending_review_queue", []):
+        dom = seed.get("domain")
+        if dom and dom not in seen_domains:
+            out.append({
+                "id": None,
+                "domain": dom,
+                "relevant_hits": 0,
+                "last_query": seed.get("reason"),
+                "status": "pending",
+                "terms_url": f"https://{dom}/terms",
+                "robots_url": f"https://{dom}/robots.txt",
+                "last_seen_at": None,
+            })
+    return out
+
+
+@router.get("/searxng-health")
+async def admin_searxng_health(
+    admin: models.User = Depends(require_role(["admin"])),
+):
+    """Run one test query against SearXNG and report engines returning errors."""
+    from app.services.web_search import check_searxng_health, get_provider_logs
+
+    health = await check_searxng_health()
+    return {
+        **health,
+        "recent_provider_calls": get_provider_logs(limit=25),
+    }
+
+
+@router.get("/search-providers/status")
+def admin_search_provider_status(
+    admin: models.User = Depends(require_role(["admin"])),
+):
+    from app.services.web_search import get_provider_logs
+
+    return {"provider_calls": get_provider_logs(limit=50)}

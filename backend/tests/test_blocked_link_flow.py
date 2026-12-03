@@ -112,7 +112,7 @@ def test_blocked_domain_never_fetched_and_non_allowed_skipped(monkeypatch):
         ]
 
     monkeypatch.setattr(settings, "SEARXNG_URL", "http://searxng.internal:8080")
-    monkeypatch.setattr(settings, "LLM_TEXT_BASE_URL", "")
+    monkeypatch.setattr(settings, "DEEPSEEK_API_KEY", "")
     monkeypatch.setattr("app.routers.property_analysis.fetch_safe_url", fake_fetch_safe_url)
     monkeypatch.setattr(SearXNGSearchProvider, "search", fake_search)
 
@@ -190,7 +190,7 @@ def test_no_merging_across_different_projects(monkeypatch):
         }
 
     monkeypatch.setattr(settings, "SEARXNG_URL", "http://searxng.internal:8080")
-    monkeypatch.setattr(settings, "LLM_TEXT_BASE_URL", "")
+    monkeypatch.setattr(settings, "DEEPSEEK_API_KEY", "")
     monkeypatch.setattr("app.routers.property_analysis.fetch_safe_url", fake_fetch_safe_url)
     monkeypatch.setattr("app.routers.property_analysis.extract_listing_fields", fake_extract_fields)
     monkeypatch.setattr(SearXNGSearchProvider, "search", fake_search)

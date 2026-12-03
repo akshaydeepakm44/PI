@@ -290,7 +290,7 @@ class PropertyIntelligenceReport(Base):
     # Evidence & Prompt Versioning
     research_version = Column(String(100), nullable=True) # e.g. "v2-20261022T062000"
     prompt_version = Column(String(50), default="v3.0.0-buyer-analyst")
-    model_name = Column(String(100), default="current-model")
+    model_name = Column(String(100), default="deepseek-flash")
     
     # Input snapshots
     evidence_snapshot = Column(JSON, nullable=False) # Full structured evidence layer with stable IDs
@@ -698,6 +698,17 @@ class PropertyAnalysisJob(Base):
     timings_ms = Column(JSONVariant, default=dict, nullable=False)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
+
+
+class DomainReviewQueue(Base):
+    __tablename__ = "domain_review_queue"
+
+    id = Column(Integer, primary_key=True, index=True)
+    domain = Column(String(255), unique=True, nullable=False, index=True)
+    relevant_hits = Column(Integer, default=0, nullable=False)
+    last_query = Column(String(300), nullable=True)
+    status = Column(String(30), default="pending", nullable=False, index=True) # pending | reviewed
+    last_seen_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
 
 
 

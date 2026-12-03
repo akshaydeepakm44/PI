@@ -11,6 +11,5 @@
   - Attribution: Includes [Crawl4AI](https://github.com/unclecode/crawl4ai) (Apache License 2.0) for optional isolated JavaScript page rendering. Firecrawl (AGPL-3.0) is not used.
 
 ## Models (Configured via Environment Variables)
-- **Text Extraction & Analysis LLM** (`LLM_TEXT_MODEL`): Open-weight instruct model served via OpenAI-compatible runtime (vLLM / Ollama), Apache-2.0 / respective open model license.
-- **Vision-Language Model** (`LLM_VISION_MODEL`): Open vision-language instruct model (e.g. Qwen-VL family, Apache-2.0 / Qwen license).
-- **Optional Embeddings / Reranker** (`EMBEDDING_MODEL`, `RERANKER_MODEL`): Open multilingual embedding/reranker models (MIT / Apache-2.0).
+- **DeepSeek API (`DEEPSEEK_MODEL_FAST`, `DEEPSEEK_MODEL_DEEP`):** Commercial API (`deepseek-flash` / `deepseek-v4-pro`) via `https://api.deepseek.com` (see `docs/PRIVACY.md` for data egress policy and required legal review before production).
+- **OCR / Document Parsing:** Tesseract OCR (`tesseract-ocr` / `pytesseract`), Poppler (`poppler-utils`), PyMuPDF, and `pdfplumber` run locally for scanned PDFs and screenshots (no external vision model configured).

@@ -72,7 +72,7 @@ class DbFeatureIntelligenceCache:
         prompt_version: str = PROMPT_VERSION,
         model_name: Optional[str] = None
     ) -> Tuple[str, str]:
-        m_name = model_name or settings.AI_MODEL or "current-model"
+        m_name = model_name or settings.DEEPSEEK_MODEL_FAST
         packet_bytes = json.dumps(packet, sort_keys=True).encode("utf-8")
         hash_input = packet_bytes + f":{prompt_version}:{m_name}".encode("utf-8")
         packet_hash = hashlib.sha256(hash_input).hexdigest()[:16]
@@ -439,10 +439,9 @@ async def answer_feature_followup(
         packet_context_header = f"CALCULATION PACKET FOR MODULE '{mod}':"
         validation_packet = packet
 
-    base_url = (settings.AI_BASE_URL or "").rstrip("/")
-    api_key = settings.AI_API_KEY or ""
-    model = settings.AI_MODEL or "current-model"
-    timeout = float(settings.AI_TIMEOUT_SECONDS or "45.0")
+    from app.services.llm.deepseek_client import DeepSeekClient
+
+    ds_client = DeepSeekClient()
 
     system_prompt = (
         "You are a neutral senior property research consultant and Property Intelligence Agent.\n"
@@ -480,7 +479,7 @@ async def answer_feature_followup(
         "Unconfirmed statutory taxes and unlisted builder items remain unestablished."
     )
 
-    if not base_url:
+    if not ds_client.is_configured():
         return {
             "property_id": property_id,
             "module": mod,
@@ -494,26 +493,17 @@ async def answer_feature_followup(
     raw_answer = safe_deterministic_fallback
     source = "deterministic_fallback"
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            headers = {"Content-Type": "application/json"}
-            if api_key:
-                headers["Authorization"] = f"Bearer {api_key}"
-            resp = await client.post(
-                f"{base_url}/chat/completions",
-                json={
-                    "model": model,
-                    "messages": [
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_prompt}
-                    ],
-                    "temperature": 0.2
-                },
-                headers=headers
-            )
-            resp.raise_for_status()
-            res_data = resp.json()
-            raw_answer = res_data["choices"][0]["message"]["content"].strip()
-            source = "llm"
+        res_data = await ds_client.chat(
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            use_deep=False,
+            use_thinking=False,
+            json_mode=False,
+        )
+        raw_answer = (res_data.get("content") or "").strip() or safe_deterministic_fallback
+        source = "llm"
     except Exception as err:
         logger.warning(f"Follow-up LLM call failed: {err}. Using safe fallback.")
         raw_answer = safe_deterministic_fallback
@@ -653,13 +643,13 @@ def feature_intelligence_health(
     """
     Admin health-check endpoint for Feature Intelligence latency, model configuration, and database cache status.
     """
-    base_url = settings.AI_BASE_URL or ""
-    model = settings.AI_MODEL or "current-model"
+    api_key_set = bool(settings.DEEPSEEK_API_KEY)
+    model = settings.DEEPSEEK_MODEL_FAST
 
     return {
         "status": "healthy",
-        "llm_configured": bool(base_url),
-        "llm_base_url": base_url if base_url else "none (using deterministic calculation fallback)",
+        "llm_configured": api_key_set,
+        "llm_base_url": settings.DEEPSEEK_BASE_URL if api_key_set else "none (using deterministic calculation fallback)",
         "llm_model": model,
         "cache_storage": "database_table (feature_intelligence_cache)",
         "cache_entries_active": db_feature_cache.count(db),

@@ -4,8 +4,11 @@ import { Search, Loader2, MapPin } from 'lucide-react';
 import { geocodingApi } from '../../services/api';
 
 interface MapPickerProps {
-  latitude: number;
-  longitude: number;
+  latitude?: number | null;
+  longitude?: number | null;
+  centerLat?: number | null;
+  centerLng?: number | null;
+  hasPin?: boolean;
   onChange: (lat: number, lng: number) => void;
   onAddressSelected?: (addressData: { locality?: string; city?: string; address?: string }) => void;
   height?: string;
@@ -15,6 +18,9 @@ interface MapPickerProps {
 export const MapPicker: React.FC<MapPickerProps> = ({
   latitude,
   longitude,
+  centerLat,
+  centerLng,
+  hasPin = true,
   onChange,
   onAddressSelected,
   height = '320px',
@@ -38,12 +44,14 @@ export const MapPicker: React.FC<MapPickerProps> = ({
       mapInstanceRef.current = null;
     }
 
-    const defaultLat = latitude && !isNaN(latitude) ? latitude : 17.7280;
-    const defaultLng = longitude && !isNaN(longitude) ? longitude : 83.3250;
+    const hasValidPin = Boolean(hasPin && latitude != null && longitude != null && !isNaN(Number(latitude)) && !isNaN(Number(longitude)));
+    const initLat = hasValidPin ? Number(latitude) : (centerLat != null && !isNaN(Number(centerLat)) ? Number(centerLat) : 20.5937);
+    const initLng = hasValidPin ? Number(longitude) : (centerLng != null && !isNaN(Number(centerLng)) ? Number(centerLng) : 78.9629);
+    const initZoom = hasValidPin ? 14 : (centerLat != null ? 12 : 5);
 
     const map = L.map(mapContainerRef.current, {
-      center: [defaultLat, defaultLng],
-      zoom: 13,
+      center: [initLat, initLng],
+      zoom: initZoom,
       zoomControl: true
     });
 
@@ -67,13 +75,6 @@ export const MapPicker: React.FC<MapPickerProps> = ({
       popupAnchor: [0, -34]
     });
 
-    const marker = L.marker([defaultLat, defaultLng], {
-      icon: customIcon,
-      draggable: true
-    }).addTo(map);
-
-    marker.bindPopup('<span style="font-size:11px;font-family:sans-serif">Drag pin or click map to set exact coordinates</span>').openPopup();
-
     const handleCoordChange = async (lat: number, lng: number) => {
       const fixedLat = parseFloat(lat.toFixed(5));
       const fixedLng = parseFloat(lng.toFixed(5));
@@ -96,18 +97,34 @@ export const MapPicker: React.FC<MapPickerProps> = ({
       }
     };
 
-    marker.on('dragend', () => {
-      const pos = marker.getLatLng();
-      handleCoordChange(pos.lat, pos.lng);
-    });
+    const ensureMarker = (lat: number, lng: number) => {
+      if (markerRef.current) {
+        markerRef.current.setLatLng([lat, lng]);
+        return markerRef.current;
+      }
+      const m = L.marker([lat, lng], {
+        icon: customIcon,
+        draggable: true
+      }).addTo(map);
+      m.bindPopup('<span style="font-size:11px;font-family:sans-serif">Drag pin or click map to set exact coordinates</span>').openPopup();
+      m.on('dragend', () => {
+        const pos = m.getLatLng();
+        handleCoordChange(pos.lat, pos.lng);
+      });
+      markerRef.current = m;
+      return m;
+    };
+
+    if (hasValidPin) {
+      ensureMarker(initLat, initLng);
+    }
 
     map.on('click', (e: L.LeafletMouseEvent) => {
-      marker.setLatLng(e.latlng);
+      ensureMarker(e.latlng.lat, e.latlng.lng);
       handleCoordChange(e.latlng.lat, e.latlng.lng);
     });
 
     mapInstanceRef.current = map;
-    markerRef.current = marker;
 
     setTimeout(() => {
       map.invalidateSize();
@@ -206,6 +223,23 @@ export const MapPicker: React.FC<MapPickerProps> = ({
             className="px-3 py-2 bg-slate-900 text-white rounded text-xs font-semibold hover:bg-slate-800 shrink-0"
           >
             Locate
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!navigator?.geolocation) return;
+              navigator.geolocation.getCurrentPosition((pos) => {
+                const lat = parseFloat(pos.coords.latitude.toFixed(5));
+                const lng = parseFloat(pos.coords.longitude.toFixed(5));
+                onChange(lat, lng);
+                if (mapInstanceRef.current) {
+                  mapInstanceRef.current.setView([lat, lng], 15);
+                }
+              });
+            }}
+            className="px-2.5 py-2 border border-slate-300 bg-white text-slate-700 rounded text-xs font-semibold hover:bg-slate-50 shrink-0"
+          >
+            Auto-locate
           </button>
         </form>
 

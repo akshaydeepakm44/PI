@@ -481,11 +481,7 @@ def clean_json_response(raw_text: str) -> str:
 
 
 async def _generate_module_briefing_step(
-    client: httpx.AsyncClient,
-    base_url: str,
-    api_key: str,
-    model: str,
-    headers: Dict[str, str],
+    ds_client: Any,
     module: str,
     packet: Dict[str, Any],
     findings: List[Dict[str, Any]],
@@ -496,7 +492,6 @@ async def _generate_module_briefing_step(
     Produces an executive briefing (<= 80 words) and up to 4 builder questions
     strictly grounded in the validated findings and calculation packet.
     """
-    endpoint = f"{base_url}/chat/completions"
     findings_summary = "\n".join([f"- {f.get('claim')} {f.get('why_it_follows')} (Changes if: {f.get('flip_condition')})" for f in findings])
     results_summary = json.dumps([{"id": r.get("id"), "value": r.get("value")} for r in packet.get("results", [])], indent=2)
 
@@ -513,24 +508,22 @@ async def _generate_module_briefing_step(
         "Respond strictly with a JSON object matching the briefing schema."
     )
 
-    req_payload = {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": "You are a quantitative real-estate intelligence system. Output strictly structured JSON."},
-            {"role": "user", "content": prompt}
-        ],
-        "temperature": 0.2,
-        "response_format": BRIEFING_JSON_SCHEMA
-    }
+    messages: List[Dict[str, Any]] = [
+        {"role": "system", "content": "You are a quantitative real-estate intelligence system. Output strictly structured JSON."},
+        {"role": "user", "content": prompt}
+    ]
 
     attempt = 0
     while attempt <= max_retries:
         attempt += 1
         try:
-            resp = await client.post(endpoint, json=req_payload, headers=headers)
-            resp.raise_for_status()
-            data = resp.json()
-            raw_content = data["choices"][0]["message"]["content"]
+            res = await ds_client.chat(
+                messages=messages,
+                use_deep=False,
+                use_thinking=False,
+                json_mode=True,
+            )
+            raw_content = res.get("content", "")
             parsed = json.loads(clean_json_response(raw_content))
             val_res = validate_briefing(parsed, packet, findings)
             if val_res.is_valid:
@@ -538,8 +531,8 @@ async def _generate_module_briefing_step(
             else:
                 logger.warning(f"Step 2 briefing validation failed on attempt {attempt}: {val_res.errors}")
                 if attempt <= max_retries:
-                    req_payload["messages"].append({"role": "assistant", "content": raw_content})
-                    req_payload["messages"].append({
+                    messages.append({"role": "assistant", "content": raw_content})
+                    messages.append({
                         "role": "user",
                         "content": f"Validation failed with errors: {val_res.errors}. Please correct according to strict limits (<= 80 words, <= 4 questions, traceable numbers, no advice/evaluative words)."
                     })
@@ -622,15 +615,21 @@ async def generate_feature_intelligence(
                 "packet": packet
             }
 
-    base_url = (settings.AI_BASE_URL or os.getenv("AI_BASE_URL", "")).rstrip("/")
-    api_key = settings.AI_API_KEY or os.getenv("AI_API_KEY", "")
-    model = settings.AI_MODEL or os.getenv("AI_MODEL", "current-model")
-    timeout = max(45.0, float(settings.AI_TIMEOUT_SECONDS or os.getenv("AI_TIMEOUT_SECONDS", "45.0")))
+    from app.services.llm.deepseek_client import DeepSeekClient
 
-    # If no LLM endpoint is configured or no calculation results exist at all, fall back immediately
-    if not base_url or not packet.get("results"):
-        logger.info("Using deterministic calculation fallback (no AI_BASE_URL or empty packet results).")
+    api_key = (settings.DEEPSEEK_API_KEY or os.getenv("DEEPSEEK_API_KEY") or "").strip()
+    base_url = settings.DEEPSEEK_BASE_URL
+    if client is not None and not api_key:
+        # Support injected test MockTransport clients without weakening live DEEPSEEK_API_KEY gate.
+        api_key = (os.getenv("AI_API_KEY") or "").strip()
+        base_url = (os.getenv("AI_BASE_URL") or settings.DEEPSEEK_BASE_URL).rstrip("/")
+
+    # If no DeepSeek key is configured or no calculation results exist at all, fall back immediately
+    if not api_key or not packet.get("results"):
+        logger.info("Using deterministic calculation fallback (no DEEPSEEK_API_KEY or empty packet results).")
         return build_fallback_intelligence(packet, module, prop_id)
+
+    ds_client = DeepSeekClient(api_key=api_key, base_url=base_url, http_client=client)
 
     # Trim verbose hourly arrays before sending packet to LLM so inference stays fast
     compact_packet = copy.deepcopy(packet)
@@ -655,148 +654,117 @@ async def generate_feature_intelligence(
         {"role": "user", "content": user_prompt}
     ]
 
-    headers = {
-        "Content-Type": "application/json"
-    }
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-
-    req_payload = {
-        "model": model,
-        "messages": messages,
-        "temperature": 0.2,
-        "response_format": FINDINGS_JSON_SCHEMA
-    }
-
     max_retries = 2
-    owns_client = False
-    if client is None:
-        client = httpx.AsyncClient(timeout=timeout)
-        owns_client = True
+    current_attempt = 0
+    while current_attempt <= max_retries:
+        current_attempt += 1
+        try:
+            res = await ds_client.chat(
+                messages=messages,
+                use_deep=False,
+                use_thinking=False,
+                json_mode=True,
+            )
+            raw_content = res.get("content", "")
+        except Exception as err:
+            logger.warning(f"DeepSeek request failed: {err}. Falling back to calculation.")
+            break
 
-    try:
-        current_attempt = 0
-        while current_attempt <= max_retries:
-            current_attempt += 1
-            try:
-                endpoint = f"{base_url}/chat/completions"
-                resp = await client.post(endpoint, json=req_payload, headers=headers)
-                resp.raise_for_status()
-                data = resp.json()
-                raw_content = data["choices"][0]["message"]["content"]
-            except httpx.TimeoutException:
-                logger.warning(f"LLM request timed out after {timeout}s. Falling back to calculation.")
-                break
-            except (httpx.ConnectError, httpx.RequestError) as err:
-                logger.warning(f"LLM request connection error: {err}. Falling back to calculation.")
-                break
-            except Exception as err:
-                logger.warning(f"LLM request failed: {err}. Falling back to calculation.")
-                break
-
-            # Parse JSON
-            try:
-                cleaned = clean_json_response(raw_content)
-                parsed = json.loads(cleaned)
-                raw_findings = parsed.get("findings", [])
-                if not isinstance(raw_findings, list) or len(raw_findings) == 0:
-                    raise ValueError("No findings list found in response")
-            except Exception as parse_err:
-                logger.warning(f"JSON parsing failed on attempt {current_attempt}: {parse_err}")
-                if current_attempt <= max_retries:
-                    req_payload["messages"].append({"role": "assistant", "content": raw_content})
-                    req_payload["messages"].append({
-                        "role": "user",
-                        "content": f"Your response was not valid JSON: {parse_err}. Please output strictly a valid JSON object with a 'findings' list."
-                    })
-                    continue
-                else:
-                    break
-
-            # Validate each finding
-            all_valid = True
-            all_errors: List[str] = []
-            for idx, finding in enumerate(raw_findings):
-                val_res = validate_finding(finding, packet)
-                if not val_res.is_valid:
-                    all_valid = False
-                    for err in val_res.errors:
-                        all_errors.append(f"Finding {idx + 1}: {err}")
-
-            if all_valid:
-                filtered_findings = [f for f in raw_findings if validate_finding(f, packet).is_valid]
-                if not filtered_findings:
-                    return build_fallback_intelligence(packet, module, prop_id)
-
-                # Step 2: Generate module briefing and builder questions
-                briefing_data = await _generate_module_briefing_step(
-                    client=client,
-                    base_url=base_url,
-                    api_key=api_key,
-                    model=model,
-                    headers=headers,
-                    module=module,
-                    packet=packet,
-                    findings=filtered_findings,
-                    max_retries=2
-                )
-
-                if briefing_data and briefing_data.get("briefing"):
-                    return {
-                        "status": "ready",
-                        "property_id": prop_id,
-                        "module": module,
-                        "generated_by": "llm",
-                        "llm_status": "active",
-                        "ai_summary_available": True,
-                        "briefing": briefing_data["briefing"],
-                        "key_numbers": briefing_data.get("key_numbers", []),
-                        "questions": briefing_data.get("questions", []),
-                        "attempts": current_attempt,
-                        "packet": packet,
-                        "findings": filtered_findings
-                    }
-                else:
-                    logger.warning(f"Step 2 briefing failed for module {module}; falling back to non-narrative state.")
-                    return build_fallback_intelligence(packet, module, prop_id)
-
-            # Validation failed
-            logger.warning(f"Validation failed on attempt {current_attempt}: {all_errors}")
-            log_validator_rejection(module, current_attempt, all_errors, raw_content)
+        # Parse JSON
+        try:
+            cleaned = clean_json_response(raw_content)
+            parsed = json.loads(cleaned)
+            raw_findings = parsed.get("findings", [])
+            if not isinstance(raw_findings, list) or len(raw_findings) == 0:
+                raise ValueError("No findings list found in response")
+        except Exception as parse_err:
+            logger.warning(f"JSON parsing failed on attempt {current_attempt}: {parse_err}")
             if current_attempt <= max_retries:
-                error_feedback = "\n".join(all_errors)
-                req_payload["messages"].append({"role": "assistant", "content": raw_content})
-                req_payload["messages"].append({
+                messages.append({"role": "assistant", "content": raw_content})
+                messages.append({
                     "role": "user",
-                    "content": (
-                        f"Validation failed with the following errors:\n{error_feedback}\n\n"
-                        "Please correct the findings strictly according to these rules:\n"
-                        "- Word limits: claim <= 25 words, why_it_follows <= 70 words, what_it_changes <= 40 words.\n"
-                        "- Tone: NEVER use 'must', 'should', 'advisable', 'visit', 'inspect'. Use neutral inquiry ('worth asking', 'worth confirming').\n"
-                        "- Under construction: NEVER suggest visiting or inspecting under-construction projects.\n"
-                        "- Qualifiers: NEVER use 'substantial', 'disproportionately', 'high', 'low', 'relatively', 'small', 'large', 'significantly', 'major', 'high percentage', 'high density'.\n"
-                        "- Currency: write without trailing '.00' (e.g. ₹25, ₹50, ₹260,000, ₹1,300,000).\n"
-                        "- Every number must exist in the calculation packet or assumptions registry (including in flip_condition).\n"
-                        "- Do not use benchmark or norm words ('typical', 'standard', 'industry', 'normally', 'mandatory', 'significant', 'critical', 'low-rise') unless tied to a verified registry entry.\n"
-                        "- Do not use internal terms in buyer text ('packet', 'calculation packet', result IDs like true_cheque, 'assumption ID', or field names).\n"
-                        "- Numbers must have at most 2 decimal places.\n"
-                        "- why_it_follows must cite at least one numerical value from the calculation results.\n"
-                        "- For parking: cars are underground, so NEVER mention green space or outdoor amenities. State required area, 63.2% per level, and questions about basement levels and slots.\n"
-                        "- For commute: NO coincidental comparisons (do not compare ISB matching DLF). Airport: do NOT claim it is more efficient than local commutes.\n"
-                        "- For lifts: discuss only homes per lift and questions about speed/capacity. Do NOT infer wait times or crowding.\n"
-                        "- For offer: state 39 days left, charges start above floor 4, and full range ₹32,500 to ₹1,300,000. Do not suggest choosing a floor by waiver size.\n"
-                        "- For usable foot: 1,001 sq ft usable (897 carpet + 104 balcony). Do not call 403 sq ft common area or non-usable.\n"
-                        "- Flip condition must name a specific project or builder fact, not generic assumption divergence.\n"
-                        "Respond ONLY with the corrected valid JSON object."
-                    )
+                    "content": f"Your response was not valid JSON: {parse_err}. Please output strictly a valid JSON object with a 'findings' list."
                 })
+                continue
             else:
-                logger.warning("Max validation retries exhausted. Falling back to calculation.")
                 break
 
-    finally:
-        if owns_client:
-            await client.aclose()
+        # Validate each finding
+        all_valid = True
+        all_errors: List[str] = []
+        for idx, finding in enumerate(raw_findings):
+            val_res = validate_finding(finding, packet)
+            if not val_res.is_valid:
+                all_valid = False
+                for err in val_res.errors:
+                    all_errors.append(f"Finding {idx + 1}: {err}")
+
+        if all_valid:
+            filtered_findings = [f for f in raw_findings if validate_finding(f, packet).is_valid]
+            if not filtered_findings:
+                return build_fallback_intelligence(packet, module, prop_id)
+
+            # Step 2: Generate module briefing and builder questions
+            briefing_data = await _generate_module_briefing_step(
+                ds_client=ds_client,
+                module=module,
+                packet=packet,
+                findings=filtered_findings,
+                max_retries=2
+            )
+
+            if briefing_data and briefing_data.get("briefing"):
+                return {
+                    "status": "ready",
+                    "property_id": prop_id,
+                    "module": module,
+                    "generated_by": "llm",
+                    "llm_status": "active",
+                    "ai_summary_available": True,
+                    "briefing": briefing_data["briefing"],
+                    "key_numbers": briefing_data.get("key_numbers", []),
+                    "questions": briefing_data.get("questions", []),
+                    "attempts": current_attempt,
+                    "packet": packet,
+                    "findings": filtered_findings
+                }
+            else:
+                logger.warning(f"Step 2 briefing failed for module {module}; falling back to non-narrative state.")
+                return build_fallback_intelligence(packet, module, prop_id)
+
+        # Validation failed
+        logger.warning(f"Validation failed on attempt {current_attempt}: {all_errors}")
+        log_validator_rejection(module, current_attempt, all_errors, raw_content)
+        if current_attempt <= max_retries:
+            error_feedback = "\n".join(all_errors)
+            messages.append({"role": "assistant", "content": raw_content})
+            messages.append({
+                "role": "user",
+                "content": (
+                    f"Validation failed with the following errors:\n{error_feedback}\n\n"
+                    "Please correct the findings strictly according to these rules:\n"
+                    "- Word limits: claim <= 25 words, why_it_follows <= 70 words, what_it_changes <= 40 words.\n"
+                    "- Tone: NEVER use 'must', 'should', 'advisable', 'visit', 'inspect'. Use neutral inquiry ('worth asking', 'worth confirming').\n"
+                    "- Under construction: NEVER suggest visiting or inspecting under-construction projects.\n"
+                    "- Qualifiers: NEVER use 'substantial', 'disproportionately', 'high', 'low', 'relatively', 'small', 'large', 'significantly', 'major', 'high percentage', 'high density'.\n"
+                    "- Currency: write without trailing '.00' (e.g. ₹25, ₹50, ₹260,000, ₹1,300,000).\n"
+                    "- Every number must exist in the calculation packet or assumptions registry (including in flip_condition).\n"
+                    "- Do not use benchmark or norm words ('typical', 'standard', 'industry', 'normally', 'mandatory', 'significant', 'critical', 'low-rise') unless tied to a verified registry entry.\n"
+                    "- Do not use internal terms in buyer text ('packet', 'calculation packet', result IDs like true_cheque, 'assumption ID', or field names).\n"
+                    "- Numbers must have at most 2 decimal places.\n"
+                    "- why_it_follows must cite at least one numerical value from the calculation results.\n"
+                    "- For parking: cars are underground, so NEVER mention green space or outdoor amenities. State required area, 63.2% per level, and questions about basement levels and slots.\n"
+                    "- For commute: NO coincidental comparisons (do not compare ISB matching DLF). Airport: do NOT claim it is more efficient than local commutes.\n"
+                    "- For lifts: discuss only homes per lift and questions about speed/capacity. Do NOT infer wait times or crowding.\n"
+                    "- For offer: state 39 days left, charges start above floor 4, and full range ₹32,500 to ₹1,300,000. Do not suggest choosing a floor by waiver size.\n"
+                    "- For usable foot: 1,001 sq ft usable (897 carpet + 104 balcony). Do not call 403 sq ft common area or non-usable.\n"
+                    "- Flip condition must name a specific project or builder fact, not generic assumption divergence.\n"
+                    "Respond ONLY with the corrected valid JSON object."
+                )
+            })
+        else:
+            logger.warning("Max validation retries exhausted. Falling back to calculation.")
+            break
 
     # Fallback to non-narrative calculation state
     return build_fallback_intelligence(packet, module, prop_id)

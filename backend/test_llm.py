@@ -3,12 +3,12 @@ import httpx
 import time
 import json
 
-api_key = os.getenv("AI_API_KEY", "")
-base_url = os.getenv("AI_BASE_URL", "http://127.0.0.1:8000/v1")
+api_key = os.getenv("DEEPSEEK_API_KEY", "")
+base_url = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1").rstrip("/")
 
 headers = {"Authorization": f"Bearer {api_key}"}
 payload = {
-    "model": "current-model",
+    "model": os.getenv("DEEPSEEK_MODEL_FAST", "deepseek-flash"),
     "messages": [
         {"role": "system", "content": "You are a JSON assistant. Output only JSON."},
         {"role": "user", "content": "Return a JSON object with key 'status': 'ok' and key 'insights': ['tip 1', 'tip 2']."}

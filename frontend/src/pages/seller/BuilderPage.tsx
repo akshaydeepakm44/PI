@@ -131,6 +131,7 @@ export const BuilderPage: React.FC = () => {
   const [towerSiteImages, setTowerSiteImages] = useState<MediaItem[]>([]);
   const [amenityImages, setAmenityImages] = useState<MediaItem[]>([]);
   const [documentsList, setDocumentsList] = useState<MediaItem[]>([]);
+  const [documentsLlmConsent, setDocumentsLlmConsent] = useState(false);
   const [contactName, setContactName] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [contactEmail, setContactEmail] = useState('');
@@ -1394,6 +1395,14 @@ export const BuilderPage: React.FC = () => {
                   <div>
                     <h3 className="text-xs font-bold text-[#111111]">Ownership &amp; Approval Documents (Files Area)</h3>
                     <p className="text-[11px] text-[#666]">Attach RERA certificate, sanctioned building plan, title deed, encumbrance certificate, or brochure.</p>
+                    <label className="mt-1.5 inline-flex items-center gap-2 text-[11px] text-[#333] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={documentsLlmConsent}
+                        onChange={(e) => setDocumentsLlmConsent(e.target.checked)}
+                      />
+                      <span>Allow AI text extraction on this document (off by default; local OCR only unless checked)</span>
+                    </label>
                   </div>
                   <label className="px-3.5 py-2 rounded-lg bg-[#10261a] hover:bg-[#1e6b3a] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
                     <Upload size={14} />
@@ -1411,6 +1420,7 @@ export const BuilderPage: React.FC = () => {
                           category: 'Builder Document',
                           sizeKb: Math.max(1, Math.round(f.size / 1024)),
                           uploadedAt: new Date().toISOString().slice(0, 10),
+                          llmConsent: documentsLlmConsent,
                         }));
                         setStatusOwnership((prev) => ({
                           ...prev,

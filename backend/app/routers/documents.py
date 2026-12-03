@@ -43,6 +43,7 @@ async def upload_property_document(
     file: UploadFile = File(...),
     doc_type: str = Form("other"),
     is_public: bool = Form(False),
+    llm_consent: bool = Form(False),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(require_role(["seller", "admin"])),
 ):
@@ -104,6 +105,7 @@ async def upload_property_document(
         "filename": doc.filename,
         "content_hash": doc.content_hash,
         "is_public": doc.is_public,
+        "llm_consent": bool(llm_consent),
         "extraction_status": doc.extraction_status,
     }
 

@@ -19,6 +19,11 @@ export const DataSourcesPage: React.FC = () => {
     queryFn: () => adminApi.getDomainPolicies()
   });
 
+  const { data: reviewQueue } = useQuery({
+    queryKey: ['admin-domain-review-queue'],
+    queryFn: () => adminApi.getDomainReviewQueue()
+  });
+
   const [editingDomain, setEditingDomain] = useState<string | null>(null);
   const [editPolicy, setEditPolicy] = useState<'allow' | 'user_content_only' | 'blocked'>('user_content_only');
   const [reviewerName, setReviewerName] = useState('');
@@ -201,6 +206,59 @@ export const DataSourcesPage: React.FC = () => {
             </div>
           );
         })}
+      </div>
+
+      {/* Domains Awaiting Review Queue */}
+      <div className="bg-white p-6 rounded-lg border border-brand-border space-y-3">
+        <div>
+          <h2 className="text-base font-bold text-slate-900">Domains awaiting review</h2>
+          <p className="text-xs text-slate-500">
+            Unreviewed domains with relevant property search hits, sorted by hit count. Human reviewer name and terms URL required before changing status.
+          </p>
+        </div>
+        {(reviewQueue || []).length === 0 ? (
+          <p className="text-xs text-slate-500">No domains awaiting review.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500">
+                  <th className="py-2 pr-3">Domain</th>
+                  <th className="py-2 pr-3">Relevant Hits</th>
+                  <th className="py-2 pr-3">Links</th>
+                  <th className="py-2">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(reviewQueue || []).map((q: any) => (
+                  <tr key={q.domain} className="border-b border-slate-100 last:border-0">
+                    <td className="py-2 pr-3 font-mono font-semibold text-slate-800">{q.domain}</td>
+                    <td className="py-2 pr-3 text-slate-700">{q.relevant_hits}</td>
+                    <td className="py-2 pr-3 space-x-3">
+                      <a href={q.terms_url} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">Terms</a>
+                      <a href={q.robots_url} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">robots.txt</a>
+                    </td>
+                    <td className="py-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingDomain(q.domain);
+                          setEditPolicy('user_content_only');
+                          setReviewerName('');
+                          setTermsUrl(q.terms_url);
+                          setPolicyError(null);
+                        }}
+                        className="text-blue-600 hover:underline font-semibold cursor-pointer"
+                      >
+                        Review
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Domain Policies Table */}

@@ -1,0 +1,559 @@
+version: 1
+groups:
+  - id: identity
+    label: Identity & Location
+    fields:
+      - key: project_name
+        label: Project Name
+        data_type: string
+        required: true
+        source_priority: [official, builder, news, portal]
+        query_hints: ["RERA", "project"]
+        validation_rule: non_empty_string
+      - key: rera_id
+        label: RERA Registration ID
+        data_type: string
+        required: true
+        source_priority: [official, builder, news]
+        query_hints: ["RERA", "registration number"]
+        validation_rule: rera_id_format
+      - key: rera_status
+        label: RERA Status
+        data_type: string
+        required: false
+        source_priority: [official, builder]
+        query_hints: ["RERA status", "registered"]
+        validation_rule: non_empty_string
+      - key: builder_name
+        label: Builder / Developer Name
+        data_type: string
+        required: true
+        source_priority: [official, builder, news]
+        query_hints: ["developer", "builder"]
+        validation_rule: non_empty_string
+      - key: locality
+        label: Locality
+        data_type: string
+        required: true
+        source_priority: [official, builder, news]
+        query_hints: ["locality", "area"]
+        validation_rule: non_empty_string
+      - key: city
+        label: City
+        data_type: string
+        required: true
+        source_priority: [official, builder, news]
+        query_hints: ["city"]
+        validation_rule: non_empty_string
+      - key: state
+        label: State
+        data_type: string
+        required: false
+        source_priority: [official, builder]
+        query_hints: ["state"]
+        validation_rule: non_empty_string
+      - key: pin_code
+        label: PIN Code
+        data_type: string
+        required: false
+        source_priority: [official, builder]
+        query_hints: ["address"]
+        validation_rule: pin_code_6_digit
+      - key: address
+        label: Site Address
+        data_type: string
+        required: false
+        source_priority: [official, builder]
+        query_hints: ["address", "survey number"]
+        validation_rule: non_empty_string
+
+  - id: status_timeline
+    label: Status & Timeline
+    fields:
+      - key: project_status
+        label: Construction Status
+        data_type: string
+        required: true
+        source_priority: [official, builder, news]
+        query_hints: ["construction status", "ready to move", "under construction"]
+        validation_rule: non_empty_string
+      - key: launch_date
+        label: Launch Date
+        data_type: string
+        required: false
+        source_priority: [official, builder, news]
+        query_hints: ["launch date"]
+        validation_rule: date_or_quarter
+      - key: possession_date
+        label: Possession / Completion Date
+        data_type: string
+        required: true
+        source_priority: [official, builder, news]
+        query_hints: ["possession", "completion date"]
+        validation_rule: date_or_quarter
+      - key: rera_valid_till
+        label: RERA Validity Date
+        data_type: string
+        required: false
+        source_priority: [official]
+        query_hints: ["RERA validity", "proposed date of completion"]
+        validation_rule: date_or_quarter
+      - key: delay_history
+        label: Delay / Extension History
+        data_type: string
+        required: false
+        source_priority: [official, news, community]
+        query_hints: ["RERA extension", "delay"]
+        validation_rule: non_empty_string
+
+  - id: land_density
+    label: Land & Density
+    fields:
+      - key: total_land_area_acres
+        label: Total Land Area
+        data_type: number
+        unit: acres
+        required: true
+        source_priority: [official, builder, news]
+        query_hints: ["acres", "total land area"]
+        validation_rule: positive_number
+      - key: open_space_pct
+        label: Open / Green Space
+        data_type: number
+        unit: "%"
+        required: false
+        source_priority: [builder, official, news]
+        query_hints: ["open space"]
+        validation_rule: percentage_0_100
+      - key: total_towers
+        label: Number of Towers
+        data_type: integer
+        required: true
+        source_priority: [official, builder]
+        query_hints: ["towers", "blocks"]
+        validation_rule: positive_number
+      - key: floors_per_tower
+        label: Floors per Tower
+        data_type: string
+        required: true
+        source_priority: [official, builder]
+        query_hints: ["floors", "G+"]
+        validation_rule: non_empty_string
+      - key: total_units
+        label: Total Units / Apartments
+        data_type: integer
+        required: true
+        source_priority: [official, builder, news]
+        query_hints: ["total units", "apartments"]
+        validation_rule: positive_number
+      - key: units_per_acre
+        label: Density (Units per Acre)
+        data_type: number
+        unit: units/acre
+        required: false
+        source_priority: [official, builder]
+        query_hints: ["density", "units per acre"]
+        validation_rule: positive_number
+      - key: fsi_far
+        label: FSI / FAR
+        data_type: number
+        required: false
+        source_priority: [official, builder]
+        query_hints: ["FSI", "FAR"]
+        validation_rule: positive_number
+
+  - id: configurations_pricing
+    label: Configurations & Pricing
+    fields:
+      - key: bhk_types
+        label: BHK Configurations
+        data_type: list
+        required: true
+        source_priority: [builder, official, news]
+        query_hints: ["2 BHK", "3 BHK", "configurations"]
+        validation_rule: list_non_empty
+      - key: carpet_area_sqft_range
+        label: Carpet Area Range
+        data_type: string
+        unit: sq ft
+        required: true
+        source_priority: [official, builder]
+        query_hints: ["carpet area", "sq ft"]
+        validation_rule: non_empty_string
+      - key: super_builtup_area_sqft_range
+        label: Super Built-up Area Range
+        data_type: string
+        unit: sq ft
+        required: false
+        source_priority: [builder, official]
+        query_hints: ["super built-up", "saleable area"]
+        validation_rule: non_empty_string
+      - key: price_per_sqft
+        label: Base Price per Sq Ft
+        data_type: number
+        unit: INR/sq ft
+        required: true
+        source_priority: [builder, news]
+        query_hints: ["price per sq ft", "rate"]
+        validation_rule: positive_number
+      - key: total_price_range_inr
+        label: Total Price Range
+        data_type: string
+        unit: INR
+        required: true
+        source_priority: [builder, news]
+        query_hints: ["price", "starting price", "crore", "lakhs"]
+        validation_rule: non_empty_string
+      - key: floor_rise
+        label: Floor Rise Charges
+        data_type: string
+        required: false
+        source_priority: [builder]
+        query_hints: ["floor rise"]
+        validation_rule: non_empty_string
+      - key: plc_charges
+        label: PLC Charges
+        data_type: string
+        required: false
+        source_priority: [builder]
+        query_hints: ["PLC", "preferential location"]
+        validation_rule: non_empty_string
+      - key: club_charges
+        label: Clubhouse & Corpus Charges
+        data_type: string
+        required: false
+        source_priority: [builder]
+        query_hints: ["clubhouse charges", "corpus fund"]
+        validation_rule: non_empty_string
+      - key: parking_cost
+        label: Car Parking Cost
+        data_type: string
+        required: false
+        source_priority: [builder]
+        query_hints: ["parking charges"]
+        validation_rule: non_empty_string
+
+  - id: payment_offers
+    label: Payment & Offers
+    fields:
+      - key: payment_plan_type
+        label: Payment Plan Type
+        data_type: string
+        required: false
+        source_priority: [builder, news]
+        query_hints: ["payment plan", "CLP"]
+        validation_rule: non_empty_string
+      - key: booking_amount
+        label: Booking Amount
+        data_type: string
+        required: false
+        source_priority: [builder]
+        query_hints: ["booking amount"]
+        validation_rule: non_empty_string
+      - key: active_offers
+        label: Active Builder Offers
+        data_type: string
+        required: false
+        source_priority: [builder, news]
+        query_hints: ["offer", "discount", "waiver"]
+        validation_rule: non_empty_string
+
+  - id: unit_quality
+    label: Unit Quality & Specifications
+    fields:
+      - key: ceiling_height_ft
+        label: Ceiling Height
+        data_type: number
+        unit: ft
+        required: false
+        source_priority: [builder]
+        query_hints: ["ceiling height"]
+        validation_rule: positive_number
+      - key: lifts_per_tower
+        label: Lifts per Tower
+        data_type: integer
+        required: false
+        source_priority: [builder, official]
+        query_hints: ["lifts", "elevators"]
+        validation_rule: positive_number
+      - key: units_per_floor
+        label: Units per Floor
+        data_type: integer
+        required: false
+        source_priority: [builder, official]
+        query_hints: ["units per floor"]
+        validation_rule: positive_number
+      - key: construction_tech
+        label: Construction Technology
+        data_type: string
+        required: false
+        source_priority: [builder, news]
+        query_hints: ["Mivan", "RCC", "construction technology"]
+        validation_rule: non_empty_string
+
+  - id: parking_ev
+    label: Parking & EV Readiness
+    fields:
+      - key: parking_type
+        label: Parking Type
+        data_type: string
+        required: false
+        source_priority: [builder, official]
+        query_hints: ["basement parking", "stilt parking"]
+        validation_rule: non_empty_string
+      - key: slots_per_unit
+        label: Parking Slots per Unit
+        data_type: number
+        required: false
+        source_priority: [builder, official]
+        query_hints: ["car parking slots"]
+        validation_rule: positive_number
+      - key: ev_charging
+        label: EV Charging Points
+        data_type: string
+        required: false
+        source_priority: [builder]
+        query_hints: ["EV charging"]
+        validation_rule: non_empty_string
+
+  - id: water_power_waste
+    label: Water, Power & Waste
+    fields:
+      - key: water_source
+        label: Water Source
+        data_type: string
+        required: false
+        source_priority: [builder, official]
+        query_hints: ["water supply", "municipal water", "borewell"]
+        validation_rule: non_empty_string
+      - key: stp_present
+        label: Sewage Treatment Plant (STP)
+        data_type: boolean
+        required: false
+        source_priority: [builder, official]
+        query_hints: ["STP", "sewage treatment"]
+        validation_rule: boolean
+      - key: rainwater_harvesting
+        label: Rainwater Harvesting
+        data_type: boolean
+        required: false
+        source_priority: [builder, official]
+        query_hints: ["rainwater harvesting"]
+        validation_rule: boolean
+      - key: power_backup_kva
+        label: Power Backup
+        data_type: string
+        required: false
+        source_priority: [builder]
+        query_hints: ["power backup", "DG"]
+        validation_rule: non_empty_string
+
+  - id: amenities_safety
+    label: Amenities & Safety
+    fields:
+      - key: clubhouse_sqft
+        label: Clubhouse Area
+        data_type: number
+        unit: sq ft
+        required: false
+        source_priority: [builder, news]
+        query_hints: ["clubhouse sq ft"]
+        validation_rule: positive_number
+      - key: amenities_list
+        label: Key Amenities
+        data_type: list
+        required: false
+        source_priority: [builder, news]
+        query_hints: ["amenities", "swimming pool", "gym"]
+        validation_rule: list_non_empty
+      - key: fire_noc
+        label: Fire NOC Status
+        data_type: string
+        required: false
+        source_priority: [official, builder]
+        query_hints: ["fire NOC"]
+        validation_rule: non_empty_string
+      - key: green_certification
+        label: Green Building Certification
+        data_type: string
+        required: false
+        source_priority: [official, builder]
+        query_hints: ["IGBC", "GRIHA", "LEED"]
+        validation_rule: non_empty_string
+
+  - id: legal_approvals
+    label: Legal & Approvals
+    fields:
+      - key: rera_certificate_verified
+        label: RERA Certificate Verified
+        data_type: boolean
+        required: true
+        source_priority: [official]
+        query_hints: ["RERA certificate"]
+        validation_rule: boolean
+      - key: land_title_type
+        label: Land Title Type
+        data_type: string
+        required: false
+        source_priority: [official, builder]
+        query_hints: ["freehold", "leasehold", "land title"]
+        validation_rule: non_empty_string
+      - key: commencement_certificate
+        label: Commencement Certificate (CC)
+        data_type: string
+        required: false
+        source_priority: [official, builder]
+        query_hints: ["commencement certificate"]
+        validation_rule: non_empty_string
+      - key: occupancy_certificate
+        label: Occupancy Certificate (OC)
+        data_type: string
+        required: false
+        source_priority: [official, builder]
+        query_hints: ["occupancy certificate", "OC"]
+        validation_rule: non_empty_string
+      - key: bank_approvals
+        label: Approved Banks
+        data_type: list
+        required: false
+        source_priority: [builder, news]
+        query_hints: ["bank approval", "SBI", "HDFC"]
+        validation_rule: list_non_empty
+
+  - id: builder_track_record
+    label: Builder Track Record
+    fields:
+      - key: years_in_business
+        label: Builder Years in Business
+        data_type: integer
+        required: false
+        source_priority: [builder, rating_agency, news]
+        query_hints: ["years experience", "established"]
+        validation_rule: positive_number
+      - key: completed_projects_count
+        label: Completed Projects Count
+        data_type: integer
+        required: false
+        source_priority: [builder, rating_agency, news]
+        query_hints: ["completed projects"]
+        validation_rule: positive_number
+      - key: past_delivery_delays
+        label: Past Delivery Track Record
+        data_type: string
+        required: false
+        source_priority: [official, news, community]
+        query_hints: ["delivery record", "RERA complaint"]
+        validation_rule: non_empty_string
+
+  - id: location_commute
+    label: Location & Commute
+    fields:
+      - key: nearest_metro_station
+        label: Nearest Metro / Transit Station
+        data_type: string
+        required: false
+        source_priority: [builder, news, reference]
+        query_hints: ["metro", "bus"]
+        validation_rule: non_empty_string
+      - key: airport_distance_km
+        label: Airport Distance
+        data_type: number
+        unit: km
+        required: false
+        source_priority: [builder, reference]
+        query_hints: ["airport km"]
+        validation_rule: positive_number
+      - key: major_roads
+        label: Connecting Major Roads / Highways
+        data_type: string
+        required: false
+        source_priority: [builder, news, reference]
+        query_hints: ["NH", "highway", "main road"]
+        validation_rule: non_empty_string
+      - key: flood_or_waterlogging_history
+        label: Flood / Waterlogging History
+        data_type: string
+        required: false
+        source_priority: [news, community]
+        query_hints: ["flood", "waterlogging"]
+        validation_rule: non_empty_string
+
+  - id: neighbourhood
+    label: Neighbourhood & Social Infra
+    fields:
+      - key: schools_nearby
+        label: Nearby Schools
+        data_type: list
+        required: false
+        source_priority: [builder, news]
+        query_hints: ["schools nearby"]
+        validation_rule: list_non_empty
+      - key: hospitals_nearby
+        label: Nearby Hospitals
+        data_type: list
+        required: false
+        source_priority: [builder, news]
+        query_hints: ["hospitals nearby"]
+        validation_rule: list_non_empty
+      - key: supermarkets_malls
+        label: Supermarkets & Malls
+        data_type: list
+        required: false
+        source_priority: [builder, news]
+        query_hints: ["mall", "supermarket"]
+        validation_rule: list_non_empty
+
+  - id: market_rental
+    label: Market & Rental Benchmarks
+    fields:
+      - key: locality_price_per_sqft_avg
+        label: Locality Average Price per Sq Ft
+        data_type: number
+        unit: INR/sq ft
+        required: false
+        source_priority: [news, rating_agency]
+        query_hints: ["locality average price per sq ft"]
+        validation_rule: positive_number
+      - key: rental_yield_estimate
+        label: Estimated Rental Yield
+        data_type: string
+        required: false
+        source_priority: [news, rating_agency]
+        query_hints: ["rental yield", "rent"]
+        validation_rule: non_empty_string
+
+  - id: buyer_reviews_issues
+    label: Buyer Reviews & Issues
+    fields:
+      - key: owner_reviews_summary
+        label: Owner / Buyer Reviews Summary
+        data_type: string
+        required: false
+        source_priority: [community, news]
+        query_hints: ["reviews", "feedback"]
+        validation_rule: non_empty_string
+      - key: rera_complaints_count
+        label: RERA Complaints Count
+        data_type: integer
+        required: false
+        source_priority: [official, news]
+        query_hints: ["RERA complaints"]
+        validation_rule: non_negative_number
+
+  - id: media_documents
+    label: Media & Official Documents
+    fields:
+      - key: brochure_url
+        label: Official Brochure URL
+        data_type: string
+        required: false
+        source_priority: [builder, official]
+        query_hints: ["brochure pdf"]
+        validation_rule: url
+      - key: floor_plan_urls
+        label: Floor Plan URLs
+        data_type: list
+        required: false
+        source_priority: [builder]
+        query_hints: ["floor plan"]
+        validation_rule: list_non_empty

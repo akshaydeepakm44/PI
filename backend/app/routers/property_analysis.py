@@ -20,6 +20,8 @@ from app.services.web_extractor import (
     detect_prompt_injection,
     extract_listing_fields,
     extract_visible_text_and_structured,
+    is_page_relevant,
+    is_result_relevant,
     parse_url_slug_parts,
     propose_project_name_from_url,
 )
@@ -128,19 +130,17 @@ def get_property_analysis_config():
     mode = (settings.PROPERTY_ANALYSIS_MODE or "live").lower()
     if mode not in ("live", "demo", "off"):
         mode = "off"
-    web_available = bool(settings.SEARXNG_URL and settings.LLM_TEXT_BASE_URL and settings.LLM_TEXT_MODEL)
-    vision_available = bool(settings.LLM_VISION_BASE_URL and settings.LLM_VISION_MODEL)
+    web_available = bool(settings.DEEPSEEK_API_KEY)
     return {
         "mode": mode,
         "web_available": web_available,
-        "vision_available": vision_available,
+        "vision_available": False,
         "render_js_pages": settings.RENDER_JS_PAGES,
         "configured_models": {
-            "text_model": settings.LLM_TEXT_MODEL or None,
-            "vision_model": settings.LLM_VISION_MODEL or None,
-            "embedding_model": settings.EMBEDDING_MODEL or None,
-            "reranker_model": settings.RERANKER_MODEL or None,
+            "fast_model": settings.DEEPSEEK_MODEL_FAST,
+            "deep_model": settings.DEEPSEEK_MODEL_DEEP,
         },
+        "unavailable_message": None if web_available else "Web analysis is not available yet",
     }
 
 
@@ -163,10 +163,16 @@ def _slug_search_query(url: str) -> str:
 async def _run_searxng_allowed_crawl(
     queries: List[str],
     selected_project: Optional[str] = None,
+    project_name: Optional[str] = None,
+    locality: Optional[str] = None,
+    city: Optional[str] = None,
+    builder: Optional[str] = None,
+    db: Optional[Session] = None,
 ) -> Dict[str, Any]:
     """
-    Run SearXNG on planned queries, filter strictly to domains with policy == 'allow',
-    fetch and read each allowed page (never using search snippets as facts), verify quotes,
+    Run SearXNG on planned queries, apply result-level relevance gate before fetching,
+    enqueue non-allowed relevant domains into DomainReviewQueue, fetch only allowed
+    non-reference/non-other pages, apply page-level relevance gate, verify quotes,
     and merge fields with source labels, alternatives, and reconciliation.
     """
     if not (settings.SEARXNG_URL or "").strip():
@@ -176,10 +182,15 @@ async def _run_searxng_allowed_crawl(
             "has_any": False,
             "merged": {},
             "sources_checked": [],
+            "ignored_count": 0,
+            "relevant_count": 0,
+            "read_count": 0,
+            "waiting_review_domains": [],
             "reconciliation": {"rows": [], "impossible_flags": []},
             "injections": [],
         }
 
+    t_search_start = datetime.datetime.utcnow()
     searx = SearXNGSearchProvider()
     res_lists = await asyncio.gather(
         *[searx.search(q, language="en", max_results=12) for q in queries],
@@ -192,6 +203,7 @@ async def _run_searxng_allowed_crawl(
             hits.extend(rl)
         elif isinstance(rl, Exception):
             search_errors += 1
+    search_ms = int((datetime.datetime.utcnow() - t_search_start).total_seconds() * 1000)
 
     if not hits and search_errors == len(queries):
         return {
@@ -200,6 +212,10 @@ async def _run_searxng_allowed_crawl(
             "has_any": False,
             "merged": {},
             "sources_checked": [],
+            "ignored_count": 0,
+            "relevant_count": 0,
+            "read_count": 0,
+            "waiting_review_domains": [],
             "reconciliation": {"rows": [], "impossible_flags": []},
             "injections": [],
         }
@@ -208,37 +224,98 @@ async def _run_searxng_allowed_crawl(
     seen_canon = set()
     allowed_hits = []
     skipped_sources: List[Dict[str, Any]] = []
+    waiting_review_domains: List[str] = []
+    ignored_count = 0
+    target_proj_for_gate = (project_name or selected_project or "").strip()
+
     for h in hits:
         if h.canonical_url in seen_canon:
             continue
         seen_canon.add(h.canonical_url)
+
+        if target_proj_for_gate and not is_result_relevant(
+            h.title, h.snippet, h.url, target_proj_for_gate, locality=locality, city=city, builder=builder
+        ):
+            ignored_count += 1
+            continue
+
         pol = get_domain_policy(h.url)
         pol_status = pol.get("policy")
+        dom = pol.get("domain") or h.domain
+
+        if pol_status == "error" or not dom:
+            skipped_sources.append({
+                "domain": dom or "",
+                "host": pol.get("host") or getattr(h, "host", ""),
+                "url": h.url,
+                "title": h.title or h.url,
+                "date": h.published_date or today_str,
+                "tier": h.tier,
+                "status": "skipped",
+                "reason": "domain error",
+            })
+            continue
+
         if pol_status == "allow":
+            if h.tier in ("reference", "other"):
+                skipped_sources.append({
+                    "domain": dom,
+                    "host": pol.get("host") or getattr(h, "host", ""),
+                    "url": h.url,
+                    "title": h.title or dom,
+                    "date": h.published_date or today_str,
+                    "tier": h.tier,
+                    "status": "skipped",
+                    "reason": "reference/other tier not used for project fields",
+                })
+                continue
             allowed_hits.append(h)
         else:
+            if dom not in waiting_review_domains:
+                waiting_review_domains.append(dom)
+            if db is not None:
+                try:
+                    q_row = db.query(models.DomainReviewQueue).filter(models.DomainReviewQueue.domain == dom).first()
+                    if q_row:
+                        q_row.relevant_hits = (q_row.relevant_hits or 0) + 1
+                        q_row.last_query = queries[0][:300] if queries else q_row.last_query
+                    else:
+                        db.add(models.DomainReviewQueue(
+                            domain=dom,
+                            relevant_hits=1,
+                            last_query=queries[0][:300] if queries else None,
+                            status="pending",
+                        ))
+                    db.flush()
+                except Exception:
+                    pass
             skipped_sources.append({
-                "domain": h.domain,
+                "domain": dom,
+                "host": pol.get("host") or getattr(h, "host", ""),
                 "url": h.url,
-                "title": h.title or h.domain,
+                "title": h.title or dom,
                 "date": h.published_date or today_str,
                 "tier": h.tier,
                 "status": "skipped",
                 "reason": "blocked" if pol_status == "blocked" else "domain not allowed",
             })
 
+    t_fetch_start = datetime.datetime.utcnow()
     candidate_hits = allowed_hits[: min(4, settings.FETCH_MAX_PAGES)]
     fetch_results = await asyncio.gather(
         *[fetch_safe_url(h.url) for h in candidate_hits],
         return_exceptions=True,
     )
+    fetch_ms = int((datetime.datetime.utcnow() - t_fetch_start).total_seconds() * 1000)
 
+    t_extract_start = datetime.datetime.utcnow()
     per_source_extractions: List[Dict[str, Any]] = []
     for h, fetched in zip(candidate_hits, fetch_results):
         if isinstance(fetched, Exception) or not getattr(fetched, "ok", False) or not fetched.text:
             blk_reason = getattr(fetched, "blocked_reason", None) if not isinstance(fetched, Exception) else None
             skipped_sources.append({
                 "domain": h.domain,
+                "host": getattr(h, "host", ""),
                 "url": h.url,
                 "title": h.title or h.domain,
                 "date": h.published_date or today_str,
@@ -252,12 +329,26 @@ async def _run_searxng_allowed_crawl(
         if len(vis_text.strip()) < 200:
             skipped_sources.append({
                 "domain": h.domain,
+                "host": getattr(h, "host", ""),
                 "url": h.url,
                 "title": h.title or h.domain,
                 "date": h.published_date or today_str,
                 "tier": h.tier,
                 "status": "skipped",
                 "reason": "no readable text",
+            })
+            continue
+
+        if target_proj_for_gate and not is_page_relevant(vis_text, target_proj_for_gate, locality=locality, city=city):
+            skipped_sources.append({
+                "domain": h.domain,
+                "host": getattr(h, "host", ""),
+                "url": h.url,
+                "title": h.title or h.domain,
+                "date": h.published_date or today_str,
+                "tier": h.tier,
+                "status": "skipped",
+                "reason": "not about this project",
             })
             continue
 
@@ -268,6 +359,7 @@ async def _run_searxng_allowed_crawl(
             "injections": inj,
             "date": h.published_date or today_str,
         })
+    extract_ms = int((datetime.datetime.utcnow() - t_extract_start).total_seconds() * 1000)
 
     distinct_projects: List[str] = []
     seen_norm = set()
@@ -367,14 +459,20 @@ async def _run_searxng_allowed_crawl(
 
     reconciliation = build_reconciliation_block(selected_extractions)
     has_any = any((v or {}).get("value") is not None for v in merged.values())
+    all_sources = read_sources + skipped_sources
     return {
         "search_unavailable": False,
         "multiple_projects": False,
         "has_any": has_any,
         "merged": merged,
-        "sources_checked": read_sources + skipped_sources,
+        "sources_checked": all_sources,
+        "ignored_count": ignored_count,
+        "relevant_count": len(all_sources),
+        "read_count": len(read_sources),
+        "waiting_review_domains": waiting_review_domains,
         "reconciliation": reconciliation,
         "injections": all_injections,
+        "step_timings_ms": {"search": search_ms, "fetch": fetch_ms, "extract": extract_ms},
     }
 
 
@@ -682,6 +780,10 @@ async def extract_from_pasted_text(
         source="user",
         source_label="from content you provided (unverified)",
     )
+    for meta in fields.values():
+        if isinstance(meta, dict) and meta.get("value") is not None:
+            meta.setdefault("confidence", "medium")
+            meta["extraction_method"] = "tesseract_ocr"
     lat, lon, pin_src, pin_label = _geocode_from_fields(fields)
     job = models.PropertyAnalysisJob(
         user_id=current_user.id if current_user else None,
@@ -749,6 +851,10 @@ async def extract_from_pdf_upload(
         source="user",
         source_label="from content you provided (unverified)",
     )
+    for meta in fields.values():
+        if isinstance(meta, dict) and meta.get("value") is not None:
+            meta.setdefault("confidence", "medium")
+            meta["extraction_method"] = "tesseract_ocr"
     lat, lon, pin_src, pin_label = _geocode_from_fields(fields)
     job = models.PropertyAnalysisJob(
         user_id=current_user.id if current_user else None,
@@ -779,6 +885,15 @@ async def extract_from_pdf_upload(
     }
 
 
+@router.post("/describe-picture")
+async def describe_picture():
+    """No vision LLM is configured; picture description is unavailable while Tesseract OCR remains active."""
+    return {
+        "available": False,
+        "message": "Picture analysis is not available yet",
+    }
+
+
 @router.post("/extract-screenshot")
 async def extract_from_screenshot_upload(
     file: UploadFile = File(...),
@@ -805,6 +920,10 @@ async def extract_from_screenshot_upload(
         source="user",
         source_label="from content you provided (unverified)",
     )
+    for meta in fields.values():
+        if isinstance(meta, dict) and meta.get("value") is not None:
+            meta.setdefault("confidence", "medium")
+            meta["extraction_method"] = "tesseract_ocr"
     lat, lon, pin_src, pin_label = _geocode_from_fields(fields)
     job = models.PropertyAnalysisJob(
         user_id=current_user.id if current_user else None,
@@ -846,38 +965,97 @@ async def search_other_sources(
     city = (payload.city or "").strip()
     builder = (payload.builder or "").strip()
 
-    raw_queries = [
-        f"{target_project} {loc} {city}".strip(),
-        f"{target_project} {builder} RERA price possession".strip(),
-        f"{target_project} {loc} sq ft units floors".strip(),
-    ]
-    queries = [q for q in raw_queries if q][: max(1, settings.SEARCH_MAX_QUERIES)]
+    if not target_project or (not loc and not city):
+        raise HTTPException(
+            status_code=422,
+            detail="Please enter Project name and at least Locality or City before searching.",
+        )
 
-    crawl = await _run_searxng_allowed_crawl(queries, selected_project=payload.selected_project)
-    if crawl.get("search_unavailable"):
+    from app.services.agent.runner import PropertyResearchAgent
+
+    agent = PropertyResearchAgent()
+    agent_res = await agent.run(
+        project_name=target_project,
+        locality=loc,
+        city=city,
+        builder=builder,
+        db=db,
+    )
+    queries = agent_res.get("queries_run") or [
+        f'"{target_project}" {loc} {city}'.strip(),
+    ]
+    if agent_res.get("status") == "search_unavailable":
         return {
             "status": "search_unavailable",
             "blocked": False,
             "message": "Web search is not available right now",
+            "queries_run": queries,
+            "provider_status": agent_res.get("provider_status", []),
             "sources_checked": [],
+            "ignored_count": 0,
+            "relevant_count": 0,
+            "read_count": 0,
+            "waiting_review_domains": [],
             "reconciliation": {"rows": [], "impossible_flags": []},
             "extracted_fields": {},
         }
 
-    if crawl.get("multiple_projects"):
-        return {
-            "status": "multiple_projects_found",
-            "blocked": False,
-            "message": "Multiple projects matched these search terms. Please choose which project to extract.",
-            "project_candidates": crawl.get("project_candidates", []),
-            "sources_checked": crawl.get("sources_checked", []),
+    raw_agent_fields = agent_res.get("extracted_fields") or {}
+    merged: Dict[str, Any] = {f: {"value": None, "quote": None, "confidence": 0.0} for f in EXTRACTION_FIELDS}
+    for k, v in raw_agent_fields.items():
+        if isinstance(v, dict):
+            merged[k] = {
+                **v,
+                "source": "other_source",
+                "source_label": "from other sources (unverified)",
+            }
+    # Pre-fill link-derived fields if missing from allowed sources, clearly labelled
+    if not merged.get("project_name", {}).get("value") and target_project:
+        merged["project_name"] = {
+            "value": target_project,
+            "quote": None,
+            "confidence": 0.0,
+            "source_label": "from the link (not read from the page)",
+        }
+    if not merged.get("locality", {}).get("value") and loc:
+        merged["locality"] = {
+            "value": loc,
+            "quote": None,
+            "confidence": 0.0,
+            "source_label": "from the link (not read from the page)",
+        }
+    if not merged.get("city", {}).get("value") and city:
+        merged["city"] = {
+            "value": city,
+            "quote": None,
+            "confidence": 0.0,
+            "source_label": "from the link (not read from the page)",
         }
 
-    merged = crawl.get("merged") or {f: {"value": None, "quote": None, "confidence": 0.0} for f in EXTRACTION_FIELDS}
-    sources_checked = crawl.get("sources_checked", [])
-    all_injections = crawl.get("injections", [])
-    reconciliation = crawl.get("reconciliation", {"rows": [], "impossible_flags": []})
-    lat, lon, pin_src, pin_label = _geocode_from_fields(merged)
+    sources_checked = agent_res.get("sources_checked", [])
+    all_injections: List[str] = []
+    conflicts_map = agent_res.get("conflicts") or {}
+    reconciliation = {
+        "rows": [
+            {
+                "field": k,
+                "chosen_value": (merged.get(k) or {}).get("value"),
+                "alternatives": alts,
+            }
+            for k, alts in conflicts_map.items()
+        ],
+        "impossible_flags": [],
+    }
+    center_lat, center_lon, _, center_label = _geocode_from_fields({
+        "locality": {"value": loc},
+        "city": {"value": city},
+    })
+    filled_count = sum(1 for f in EXTRACTION_FIELDS if (merged.get(f) or {}).get("value") is not None)
+    waiting_review_domains = sorted({
+        s.get("domain")
+        for s in sources_checked
+        if s.get("status") == "skipped" and str(s.get("reason", "")).startswith("domain_policy_") and s.get("domain")
+    })
 
     job = models.PropertyAnalysisJob(
         user_id=current_user.id if current_user else None,
@@ -887,30 +1065,69 @@ async def search_other_sources(
         current_step="Extracted fields from other allowed sources; awaiting user confirmation",
         extracted_fields=merged,
         confirmed_fields={},
-        latitude=lat,
-        longitude=lon,
+        latitude=None,
+        longitude=None,
         injection_flags=all_injections,
         queries_run=queries,
-        timings_ms={"reconciliation": reconciliation},
+        research_log=agent_res.get("trace") or [],
+        timings_ms={"reconciliation": reconciliation, "elapsed_seconds": agent_res.get("elapsed_seconds")},
     )
     db.add(job)
     db.commit()
     db.refresh(job)
+
+    coverage_report = agent_res.get("coverage")
 
     return {
         "job_id": job.id,
         "status": job.status,
         "blocked": False,
         "source_label": "from other sources (unverified)",
+        "queries_run": queries,
         "extracted_fields": merged,
+        "filled_count": filled_count,
+        "coverage": coverage_report,
+        "trace": agent_res.get("trace") or [],
+        "provider_status": agent_res.get("provider_status", []),
         "sources_checked": sources_checked,
+        "ignored_count": agent_res.get("ignored_irrelevant_count", 0),
+        "relevant_count": len(sources_checked),
+        "read_count": sum(1 for s in sources_checked if s.get("status") == "read"),
+        "waiting_review_domains": waiting_review_domains,
         "reconciliation": reconciliation,
-        "latitude": lat,
-        "longitude": lon,
-        "map_pin_source": pin_src,
-        "map_pin_label": pin_label,
+        "latitude": None,
+        "longitude": None,
+        "map_center_lat": center_lat,
+        "map_center_lon": center_lon,
+        "map_pin_source": None,
+        "map_pin_label": "Location not set" if center_lat is None else f"Centered on {center_label} — Location not set",
+        "step_timings_ms": {"total_ms": int((agent_res.get("elapsed_seconds") or 0) * 1000)},
         "injection_flags": all_injections,
     }
+
+
+@router.post("/agent-research")
+async def run_agent_research(
+    payload: SearchSourcesRequest,
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_current_user_optional),
+):
+    if not (settings.DEEPSEEK_API_KEY or "").strip():
+        return {
+            "status": "unavailable",
+            "message": "Web analysis is not available yet",
+        }
+    from app.services.agent.runner import PropertyResearchAgent
+
+    agent = PropertyResearchAgent()
+    result = await agent.run(
+        project_name=(payload.selected_project or payload.project_name).strip(),
+        locality=payload.locality,
+        city=payload.city,
+        builder=payload.builder,
+        db=db,
+    )
+    return result
 
 
 @router.post("/{job_id}/confirm")

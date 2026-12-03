@@ -87,8 +87,8 @@ def health_check():
     finally:
         db.close()
 
-    model_configured = bool(settings.AI_BASE_URL and settings.AI_API_KEY)
-    model_reachable = model_configured and not circuit_breaker.is_open("llm")
+    model_configured = bool(settings.DEEPSEEK_API_KEY)
+    model_reachable = model_configured and not circuit_breaker.is_open("deepseek")
 
     return {
         "status": "healthy" if db_ok else "degraded",
