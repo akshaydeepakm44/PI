@@ -40,7 +40,7 @@ services:
     volumes:
       - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:18080:8080"
     expose:
       - "8080"
     networks:
@@ -84,7 +84,7 @@ services:
       - AI_TIMEOUT_SECONDS=${AI_TIMEOUT_SECONDS:-30}
       - SIMILARITY_THRESHOLD=${SIMILARITY_THRESHOLD:-0.85}
       - PROPERTY_ANALYSIS_MODE=${PROPERTY_ANALYSIS_MODE:-live}
-      - SEARXNG_URL=${SEARXNG_URL:-http://searxng:8080}
+      - SEARXNG_URL=${DOCKER_SEARXNG_URL:-http://searxng:8080}
       - LLM_TEXT_BASE_URL=${LLM_TEXT_BASE_URL:-}
       - LLM_TEXT_MODEL=${LLM_TEXT_MODEL:-}
       - LLM_TEXT_API_KEY=${LLM_TEXT_API_KEY:-}
@@ -110,6 +110,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      searxng:
+        condition: service_started
 
   worker:
     build:
@@ -130,7 +132,7 @@ services:
       - AI_TIMEOUT_SECONDS=${AI_TIMEOUT_SECONDS:-30}
       - SIMILARITY_THRESHOLD=${SIMILARITY_THRESHOLD:-0.85}
       - PROPERTY_ANALYSIS_MODE=${PROPERTY_ANALYSIS_MODE:-live}
-      - SEARXNG_URL=${SEARXNG_URL:-http://searxng:8080}
+      - SEARXNG_URL=${DOCKER_SEARXNG_URL:-http://searxng:8080}
       - LLM_TEXT_BASE_URL=${LLM_TEXT_BASE_URL:-}
       - LLM_TEXT_MODEL=${LLM_TEXT_MODEL:-}
       - LLM_TEXT_API_KEY=${LLM_TEXT_API_KEY:-}
@@ -149,6 +151,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      searxng:
+        condition: service_started
 
   frontend:
     build:
