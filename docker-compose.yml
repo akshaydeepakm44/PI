@@ -32,7 +32,7 @@ services:
       retries: 10
 
   searxng:
-    image: searxng/searxng:2025.2.16-b6f2b3b09
+    image: searxng/searxng:2026.12.1-21ec6283b
     container_name: pi-searxng
     restart: unless-stopped
     environment:
@@ -53,7 +53,7 @@ services:
 
   crawl4ai:
     profiles: ["js-render"]
-    image: unclecode/crawl4ai:0.4.247
+    image: unclecode/crawl4ai:0.9.6
     container_name: pi-crawl4ai
     restart: unless-stopped
     environment:
