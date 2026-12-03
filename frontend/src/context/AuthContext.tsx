@@ -49,7 +49,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.setItem('hi_in_token', res.access_token);
       localStorage.setItem('hi_in_user', JSON.stringify(res.user));
     } catch (e) {
-      console.warn('Fallback login');
+      console.warn('Login failed');
+      throw e;
     }
   };
 

@@ -122,7 +122,11 @@ export const AppLayout: React.FC = () => {
                 <span className="text-[10px] uppercase font-mono tracking-wider text-slate-400 block">Workspace</span>
                 <span className="text-xs font-semibold text-white capitalize">{role || 'Guest'} Mode</span>
               </div>
-              <Badge variant="demo" className="text-[10px]">Demo mode</Badge>
+              {import.meta.env.VITE_PROPERTY_ANALYSIS_DEMO === 'true' ? (
+                <Badge variant="demo" className="text-[10px]">Demo mode</Badge>
+              ) : (
+                <Badge variant="verified" className="text-[10px]">Live</Badge>
+              )}
             </div>
           ) : (
             <div className="flex justify-center" title={`${role || 'Guest'} Workspace`}>
@@ -156,8 +160,8 @@ export const AppLayout: React.FC = () => {
           })}
         </nav>
 
-        {/* Quick Role Switcher Panel in Sidebar */}
-        {!isCollapsed && (
+        {/* Quick Role Switcher Panel in Sidebar (Demo mode only) */}
+        {!isCollapsed && import.meta.env.VITE_PROPERTY_ANALYSIS_DEMO === 'true' && (
           <div className="p-3 border-t border-slate-800 text-xs">
             <span className="text-[10px] uppercase tracking-wider text-slate-400 block mb-2 font-mono flex items-center gap-1.5">
               <ArrowRightLeft size={11} /> Switch Role:
