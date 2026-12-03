@@ -14,7 +14,7 @@ export const DataSourcesPage: React.FC = () => {
     queryFn: () => adminApi.getDataSources()
   });
 
-  const { data: domainPolicies } = useQuery({
+  const { data: domainPolicies, error: policiesErr } = useQuery({
     queryKey: ['admin-domain-policies'],
     queryFn: () => adminApi.getDomainPolicies()
   });
@@ -270,6 +270,14 @@ export const DataSourcesPage: React.FC = () => {
       </div>
 
       {/* Domain Review Shortcut */}
+      {policiesErr && (
+        <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 font-semibold flex items-center justify-between gap-2">
+          <span>Admin sign-in required to view domain policies and review queue.</span>
+          <a href="/login?role=admin" className="px-3 py-1.5 rounded-lg bg-amber-900 text-white">
+            Sign in as Admin
+          </a>
+        </div>
+      )}
       {reviewShortcut && reviewShortcut.domains && reviewShortcut.domains.length > 0 && (
         <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3" data-testid="domain-review-shortcut">
           <div>

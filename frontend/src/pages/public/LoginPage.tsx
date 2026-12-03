@@ -23,7 +23,7 @@ export const LoginPage: React.FC = () => {
     : 'buyer';
 
   const [selectedRole, setSelectedRole] = useState<'buyer' | 'seller' | 'admin'>(validInitialRole);
-  const [showCustomForm, setShowCustomForm] = useState(false);
+  const [showCustomForm, setShowCustomForm] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +67,12 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
     try {
       await login(email, password);
-      navigate('/');
+      const savedUser = JSON.parse(localStorage.getItem('hi_in_user') || '{}');
+      if (savedUser?.role === 'admin') {
+        navigate('/admin/sources');
+      } else {
+        navigate('/');
+      }
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Invalid email or password. Please try again.');
     } finally {
