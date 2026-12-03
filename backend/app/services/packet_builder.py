@@ -67,6 +67,7 @@ ALLOWED_PROPERTY_FIELDS = {
 
 ALLOWED_MODULES_DATA_KEYS = {
     "configurations",
+    "unit_configurations",
     "pricing_breakdown",
     "towers",
     "master_plan",
@@ -75,7 +76,12 @@ ALLOWED_MODULES_DATA_KEYS = {
     "clubhouse_coords",
     "tower_footprints",
     "green_space",
-    "neighbourhood_places"
+    "neighbourhood_places",
+    "neighborhood_points",
+    "indoor_amenities",
+    "outdoor_amenities",
+    "sustainability",
+    "safety"
 }
 
 def filter_by_allow_list(data: Dict[str, Any]) -> Dict[str, Any]:
@@ -389,50 +395,46 @@ def build_calculation_packet(
     # MODULE: AMENITIES
     # =========================================================================
     elif module == "amenities":
-        u_count = clean_prop.get("unit_count") or clean_prop.get("total_units", 1406)
-        ch_sqft = 40000.0
-        sqft_per_home = round(ch_sqft / u_count, 2) if u_count > 0 else 0.0
+        u_count = clean_prop.get("unit_count") or clean_prop.get("total_units") or 0
+        amenities_list = clean_prop.get("amenities") or []
+        md = clean_prop.get("modules_data") or {}
+        indoor = clean_prop.get("indoor_amenities") or md.get("indoor_amenities") or {}
+        outdoor = clean_prop.get("outdoor_amenities") or md.get("outdoor_amenities") or {}
 
-        amenities_list = clean_prop.get("amenities", [])
-        clubhouse_amenities = [
-            "Gym", "Indoor games room", "Party hall", "Co-working space",
-            "Library", "Crèche", "Table tennis"
-        ]
-        podium_outdoor_amenities = [
-            "Swimming pool", "Kids' play area", "Jogging track", "Yoga deck",
-            "Tennis court", "Basketball court", "Amphitheatre", "Seating plaza", "Cricket practice nets"
-        ]
+        indoor_items = [
+            k for k, v in indoor.items()
+            if isinstance(v, dict) and v.get("available")
+        ] if isinstance(indoor, dict) else []
+        outdoor_items = [
+            k for k, v in outdoor.items()
+            if k not in ("notes", "clubhouseSqFt") and bool(v)
+        ] if isinstance(outdoor, dict) else []
+        ch_sqft = float(outdoor.get("clubhouseSqFt") or 0) if isinstance(outdoor, dict) and outdoor.get("clubhouseSqFt") else 0.0
 
-        results.append(CalcResult(
-            id="clubhouse_allocation",
-            value={
-                "clubhouse_total_sqft": ch_sqft,
-                "total_units": u_count,
-                "sqft_per_home": sqft_per_home,
-                "clubhouse_amenities_count": len(clubhouse_amenities),
-                "clubhouse_amenities": clubhouse_amenities,
-                "podium_outdoor_amenities_count": len(podium_outdoor_amenities),
-                "podium_outdoor_amenities": podium_outdoor_amenities,
-                "swimming_pool_location": "podium_outdoor (not inside the clubhouse)"
-            },
-            unit="sq ft / home",
-            formula_text="sqft_per_home = clubhouse_total_sqft / total_units",
-            inputs={"clubhouse_total_sqft": ch_sqft, "total_units": u_count}
-        ))
-
-        # Missing capacity metrics in amenities
-        data_gaps.append({
-            "field": "swimming_pool_dimensions_sqm",
-            "module": "amenities",
-            "needed_for": "pool_capacity_scaling",
-            "description": "Podium declares swimming pool, but surface dimensions and lap capacity are not stated in builder records"
-        })
-        data_gaps.append({
-            "field": "guest_suites_count",
-            "module": "amenities",
-            "needed_for": "visitor_accommodation_ratio",
-            "description": "Clubhouse guest accommodation suites count is unstated in builder records"
-        })
+        has_any_amenities = bool(amenities_list) or bool(indoor_items) or bool(outdoor_items) or ch_sqft > 0
+        if has_any_amenities:
+            sqft_per_home = round(ch_sqft / u_count, 2) if (u_count and ch_sqft > 0) else 0.0
+            results.append(CalcResult(
+                id="clubhouse_allocation",
+                value={
+                    "clubhouse_total_sqft": ch_sqft,
+                    "total_units": u_count,
+                    "sqft_per_home": sqft_per_home,
+                    "clubhouse_amenities_count": len(indoor_items),
+                    "podium_outdoor_amenities_count": len(outdoor_items),
+                    "total_amenities_count": len(amenities_list) + len(indoor_items) + len(outdoor_items),
+                },
+                unit="sq ft / home",
+                formula_text="Direct read from builder-entered indoor, outdoor, and clubhouse fields",
+                inputs={"clubhouse_total_sqft": ch_sqft, "total_units": u_count}
+            ))
+        else:
+            data_gaps.append({
+                "field": "amenities",
+                "module": "amenities",
+                "needed_for": "amenities_audit",
+                "description": "No indoor, outdoor, or clubhouse amenities have been provided by the builder yet."
+            })
 
     # =========================================================================
     # MODULE: SUSTAINABILITY
@@ -442,46 +444,46 @@ def build_calculation_packet(
         green_stage = clean_prop.get("green_certification_stage")
         fire_noc_type = clean_prop.get("fire_noc_type")
         fire_noc_date = clean_prop.get("fire_noc_date")
+        md = clean_prop.get("modules_data") or {}
+        sust_data = clean_prop.get("sustainability") or md.get("sustainability") or {}
+        safety_data = clean_prop.get("safety") or md.get("safety") or {}
 
-        if green_stage or fire_noc_type:
+        sust_items = {
+            k: v for k, v in sust_data.items()
+            if isinstance(v, str) and v.strip()
+        } if isinstance(sust_data, dict) else {}
+        safety_items = {
+            k: v for k, v in safety_data.items()
+            if (isinstance(v, bool) and v) or (isinstance(v, str) and v.strip())
+        } if isinstance(safety_data, dict) else {}
+
+        if green_stage or fire_noc_type or sust_items or safety_items:
             results.append(CalcResult(
                 id="certification_audit",
                 value={
                     "green_certification_stage": green_stage or "Not provided",
-                    "fire_safety_noc_type": fire_noc_type or "Not provided",
+                    "fire_safety_noc_type": fire_noc_type or (safety_items.get("fireNocStatus") if isinstance(safety_items, dict) else None) or "Not provided",
                     "fire_safety_noc_date": fire_noc_date or "Not provided",
                     "construction_status": clean_prop.get("construction_status") or "Not provided",
                     "target_possession_date": clean_prop.get("possession_date") or "Not provided",
                     "unit_count": u_count,
+                    "sustainability_features_count": len(sust_items),
+                    "safety_features_count": len(safety_items),
+                    "sustainability_features": sust_items,
+                    "safety_features": safety_items,
                 },
                 unit="status",
-                formula_text="Direct read from builder-entered certification and Fire NOC fields",
+                formula_text="Direct read from builder-entered certification, sustainability, and safety fields",
                 inputs={"green_certification_stage": green_stage, "fire_noc_type": fire_noc_type}
             ))
         else:
             data_gaps.append({
-                "field": "certification_and_fire_noc",
+                "field": "certification_and_sustainability",
                 "module": "sustainability",
                 "needed_for": "certification_audit",
-                "missing_fields": ["green_certification_stage", "fire_noc_type", "fire_noc_date"],
-                "description": "Green building certification stage and Fire Safety NOC details are not provided in builder records."
+                "missing_fields": ["green_certification_stage", "fire_noc_type", "sustainability", "safety"],
+                "description": "Green certification, sustainability, and safety details have not been provided by the builder yet."
             })
-
-        # 2. Consolidated utility sizing data gap (merged solar, STP, and EV charging points)
-        data_gaps.append({
-            "field": "utility_capacity_specifications",
-            "module": "sustainability",
-            "needed_for": "utility_sizing_verification",
-            "missing_fields": ["solar_kwp_capacity", "stp_processing_kld", "installed_ev_charging_points"],
-            "description": "Rooftop solar, STP, and EV bays are declared, but installed solar kWp capacity, STP processing KLD, and the number of active EV charging points are missing from builder records."
-        })
-        # 3. Rainwater harvesting capacity data gap
-        data_gaps.append({
-            "field": "rainwater_harvesting_pit_dimensions_or_storage_capacity",
-            "module": "sustainability",
-            "needed_for": "rainwater_harvesting_capacity",
-            "description": "Recharge pit dimensions and catchment filtration capacity are missing from builder records; recharge pits replenish groundwater and do not represent dedicated household potable storage."
-        })
 
     # =========================================================================
     # MODULE: NEIGHBOURHOOD (Spatial POIs & Terrain around confirmed pin)

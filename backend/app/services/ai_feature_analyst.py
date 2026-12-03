@@ -274,33 +274,36 @@ def build_fallback_intelligence(
     elif module == "amenities":
         ch_val = res_map.get("clubhouse_allocation")
         if isinstance(ch_val, dict):
-            sqft = round(ch_val.get("sqft_per_home", 35.6), 1)
-            u_count = ch_val.get("total_units", 1406)
-            key_numbers.append({
-                "value": f"{sqft} sq ft",
-                "label": "clubhouse space per home",
-                "sublabel": f"50,000 sq ft across {u_count:,} units",
-                "assumption": None
-            })
-            key_numbers.append({
-                "value": f"{u_count:,}",
-                "label": "homes sharing amenities",
-                "sublabel": None,
-                "assumption": None
-            })
-            key_numbers.append({
-                "value": "68%",
-                "label": "central green open cover",
-                "sublabel": "16.5-acre site",
-                "assumption": None
-            })
+            ch_total = ch_val.get("clubhouse_total_sqft") or 0
+            sqft = round(ch_val.get("sqft_per_home", 0), 1)
+            u_count = ch_val.get("total_units") or 0
+            total_am = ch_val.get("total_amenities_count") or 0
+            if ch_total and u_count and sqft:
+                key_numbers.append({
+                    "value": f"{sqft} sq ft",
+                    "label": "clubhouse space per home",
+                    "sublabel": f"{int(ch_total):,} sq ft across {int(u_count):,} units",
+                    "assumption": None
+                })
+            if total_am:
+                key_numbers.append({
+                    "value": f"{total_am}",
+                    "label": "declared amenities",
+                    "sublabel": f"{ch_val.get('clubhouse_amenities_count', 0)} indoor · {ch_val.get('podium_outdoor_amenities_count', 0)} outdoor",
+                    "assumption": None
+                })
 
     elif module == "sustainability":
-        key_numbers = [
-            {"value": "65°–115°", "label": "sunrise azimuth range", "sublabel": "winter to summer solstice", "assumption": None},
-            {"value": "270 m", "label": "winter shadow throw", "sublabel": "at 18° solar altitude", "assumption": "winter morning shadow"},
-            {"value": "5.5–6.5 h", "label": "direct morning sun", "sublabel": "east-facing towers", "assumption": None}
-        ]
+        cert_val = res_map.get("certification_audit")
+        if isinstance(cert_val, dict):
+            sust_cnt = cert_val.get("sustainability_features_count") or 0
+            saf_cnt = cert_val.get("safety_features_count") or 0
+            if sust_cnt:
+                key_numbers.append({"value": f"{sust_cnt}", "label": "sustainability features", "sublabel": "builder entered", "assumption": None})
+            if saf_cnt:
+                key_numbers.append({"value": f"{saf_cnt}", "label": "safety & security features", "sublabel": "builder entered", "assumption": None})
+            if cert_val.get("green_certification_stage") and cert_val.get("green_certification_stage") != "Not provided":
+                key_numbers.append({"value": str(cert_val["green_certification_stage"]), "label": "green certification", "sublabel": "builder declared", "assumption": None})
 
     elif module in ["neighbourhood", "liveability"]:
         aq_val = res_map.get("air_quality_metrics")
