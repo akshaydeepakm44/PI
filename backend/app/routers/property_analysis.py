@@ -16,9 +16,11 @@ from app.services.document_pipeline import _ocr_image_bytes, validate_magic_byte
 from app.services.geocoding import forward_geocode
 from app.services.web_extractor import (
     EXTRACTION_FIELDS,
+    build_reconciliation_block,
     detect_prompt_injection,
     extract_listing_fields,
     extract_visible_text_and_structured,
+    parse_url_slug_parts,
     propose_project_name_from_url,
 )
 from app.services.web_fetcher import (
@@ -29,7 +31,6 @@ from app.services.web_fetcher import (
     validate_and_resolve_url,
 )
 from app.services.web_search import (
-    DuckDuckGoSearchProvider,
     SearXNGSearchProvider,
     get_domain_policy,
 )
@@ -162,44 +163,70 @@ def _slug_search_query(url: str) -> str:
 async def _run_searxng_allowed_crawl(
     queries: List[str],
     selected_project: Optional[str] = None,
-    use_ddg_if_no_searxng: bool = True,
 ) -> Dict[str, Any]:
     """
-    Run SearXNG (or DuckDuckGo if enabled) on planned queries, filter to domains with policy == 'allow',
-    fetch pages in parallel (falling back to search snippets for JS-only allowed hits), and merge
-    quote-verified fields with source labels and conflict alternatives.
+    Run SearXNG on planned queries, filter strictly to domains with policy == 'allow',
+    fetch and read each allowed page (never using search snippets as facts), verify quotes,
+    and merge fields with source labels, alternatives, and reconciliation.
     """
-    hits = []
-    if settings.SEARXNG_URL:
-        searx = SearXNGSearchProvider()
-        res_lists = await asyncio.gather(
-            *[searx.search(q, language="en", max_results=12) for q in queries],
-            return_exceptions=True,
-        )
-        for rl in res_lists:
-            if isinstance(rl, list):
-                hits.extend(rl)
-    elif use_ddg_if_no_searxng:
-        ddg = DuckDuckGoSearchProvider()
-        res_lists = await asyncio.gather(
-            *[ddg.search(q, language="en", max_results=12) for q in queries],
-            return_exceptions=True,
-        )
-        for rl in res_lists:
-            if isinstance(rl, list):
-                hits.extend(rl)
+    if not (settings.SEARXNG_URL or "").strip():
+        return {
+            "search_unavailable": True,
+            "multiple_projects": False,
+            "has_any": False,
+            "merged": {},
+            "sources_checked": [],
+            "reconciliation": {"rows": [], "impossible_flags": []},
+            "injections": [],
+        }
 
+    searx = SearXNGSearchProvider()
+    res_lists = await asyncio.gather(
+        *[searx.search(q, language="en", max_results=12) for q in queries],
+        return_exceptions=True,
+    )
+    hits = []
+    search_errors = 0
+    for rl in res_lists:
+        if isinstance(rl, list):
+            hits.extend(rl)
+        elif isinstance(rl, Exception):
+            search_errors += 1
+
+    if not hits and search_errors == len(queries):
+        return {
+            "search_unavailable": True,
+            "multiple_projects": False,
+            "has_any": False,
+            "merged": {},
+            "sources_checked": [],
+            "reconciliation": {"rows": [], "impossible_flags": []},
+            "injections": [],
+        }
+
+    today_str = datetime.date.today().isoformat()
     seen_canon = set()
     allowed_hits = []
+    skipped_sources: List[Dict[str, Any]] = []
     for h in hits:
         if h.canonical_url in seen_canon:
             continue
         seen_canon.add(h.canonical_url)
         pol = get_domain_policy(h.url)
-        if pol.get("policy") == "allow":
+        pol_status = pol.get("policy")
+        if pol_status == "allow":
             allowed_hits.append(h)
+        else:
+            skipped_sources.append({
+                "domain": h.domain,
+                "url": h.url,
+                "title": h.title or h.domain,
+                "date": h.published_date or today_str,
+                "tier": h.tier,
+                "status": "skipped",
+                "reason": "blocked" if pol_status == "blocked" else "domain not allowed",
+            })
 
-    today_str = datetime.date.today().isoformat()
     candidate_hits = allowed_hits[: min(4, settings.FETCH_MAX_PAGES)]
     fetch_results = await asyncio.gather(
         *[fetch_safe_url(h.url) for h in candidate_hits],
@@ -208,19 +235,31 @@ async def _run_searxng_allowed_crawl(
 
     per_source_extractions: List[Dict[str, Any]] = []
     for h, fetched in zip(candidate_hits, fetch_results):
-        vis_text = ""
-        st: Dict[str, Any] = {}
-        inj: List[str] = []
-        if not isinstance(fetched, Exception) and getattr(fetched, "ok", False) and fetched.text:
-            vis_text, st, inj = extract_visible_text_and_structured(fetched.text, url=fetched.final_url)
+        if isinstance(fetched, Exception) or not getattr(fetched, "ok", False) or not fetched.text:
+            blk_reason = getattr(fetched, "blocked_reason", None) if not isinstance(fetched, Exception) else None
+            skipped_sources.append({
+                "domain": h.domain,
+                "url": h.url,
+                "title": h.title or h.domain,
+                "date": h.published_date or today_str,
+                "tier": h.tier,
+                "status": "skipped",
+                "reason": "blocked" if blk_reason else "no readable text",
+            })
+            continue
 
+        vis_text, st, inj = extract_visible_text_and_structured(fetched.text, url=fetched.final_url)
         if len(vis_text.strip()) < 200:
-            snippet_text = f"{h.title or ''}. {h.snippet or ''}".strip(" .")
-            if len(snippet_text) < 40:
-                continue
-            vis_text = snippet_text
-            st = {}
-            inj = detect_prompt_injection(vis_text)
+            skipped_sources.append({
+                "domain": h.domain,
+                "url": h.url,
+                "title": h.title or h.domain,
+                "date": h.published_date or today_str,
+                "tier": h.tier,
+                "status": "skipped",
+                "reason": "no readable text",
+            })
+            continue
 
         flds = await extract_listing_fields(vis_text, structured_data=st)
         per_source_extractions.append({
@@ -242,18 +281,28 @@ async def _run_searxng_allowed_crawl(
 
     if len(distinct_projects) > 1 and not selected_project:
         return {
+            "search_unavailable": False,
             "multiple_projects": True,
             "project_candidates": distinct_projects,
             "sources_checked": [
-                {"domain": s["hit"].domain, "url": s["hit"].url, "tier": s["hit"].tier, "date": s["date"]}
+                {
+                    "domain": s["hit"].domain,
+                    "url": s["hit"].url,
+                    "title": s["hit"].title or s["hit"].domain,
+                    "tier": s["hit"].tier,
+                    "date": s["date"],
+                    "status": "read",
+                    "reason": None,
+                }
                 for s in per_source_extractions
-            ],
+            ] + skipped_sources,
         }
 
     merged: Dict[str, Dict[str, Any]] = {
         f: {"value": None, "quote": None, "confidence": 0.0} for f in EXTRACTION_FIELDS
     }
-    sources_checked = []
+    read_sources = []
+    selected_extractions = []
     all_injections: List[str] = []
 
     for src in per_source_extractions:
@@ -262,10 +311,29 @@ async def _run_searxng_allowed_crawl(
         pname = (flds.get("project_name") or {}).get("value")
         if selected_project and pname:
             if selected_project.strip().lower() not in str(pname).lower() and str(pname).lower() not in selected_project.strip().lower():
+                skipped_sources.append({
+                    "domain": h.domain,
+                    "url": h.url,
+                    "title": h.title or h.domain,
+                    "date": src["date"],
+                    "tier": h.tier,
+                    "status": "skipped",
+                    "reason": "different project",
+                })
                 continue
 
-        sources_checked.append({"domain": h.domain, "url": h.url, "tier": h.tier, "date": src["date"]})
+        selected_extractions.append(src)
+        read_sources.append({
+            "domain": h.domain,
+            "url": h.url,
+            "title": h.title or h.domain,
+            "tier": h.tier,
+            "date": src["date"],
+            "status": "read",
+            "reason": None,
+        })
         all_injections.extend(src["injections"])
+        src_label = "from the builder, unverified" if h.tier == "builder" else "from other sources (unverified)"
 
         for f in EXTRACTION_FIELDS:
             cand = flds.get(f) or {}
@@ -276,8 +344,8 @@ async def _run_searxng_allowed_crawl(
             cur = merged[f]
             if cur.get("value") is None:
                 entry = dict(cand)
-                entry["source"] = "other_source"
-                entry["source_label"] = "from other sources (unverified)"
+                entry["source"] = "builder_doc" if h.tier == "builder" else "other_source"
+                entry["source_label"] = src_label
                 entry["source_domain"] = h.domain
                 entry["source_date"] = src["date"]
                 entry["source_tier"] = h.tier
@@ -294,14 +362,18 @@ async def _run_searxng_allowed_crawl(
                         "domain": h.domain,
                         "date": src["date"],
                         "tier": h.tier,
+                        "source_label": src_label,
                     })
 
+    reconciliation = build_reconciliation_block(selected_extractions)
     has_any = any((v or {}).get("value") is not None for v in merged.values())
     return {
+        "search_unavailable": False,
         "multiple_projects": False,
         "has_any": has_any,
         "merged": merged,
-        "sources_checked": sources_checked,
+        "sources_checked": read_sources + skipped_sources,
+        "reconciliation": reconciliation,
         "injections": all_injections,
     }
 
@@ -311,17 +383,22 @@ def _build_blocked_response(
     reason: str,
     pol: Dict[str, Any],
     diag: Dict[str, Any],
-    proposed_name: Optional[str],
+    proposed_parts: Optional[Dict[str, Any]],
 ) -> Dict[str, Any]:
+    parts = proposed_parts or {}
+    proposed_name = parts.get("project_name")
     return {
         "job_id": job.id,
         "status": "page_not_readable",
         "blocked": True,
         "reason": reason,
-        "message": "This site doesn't allow us to read its pages automatically.",
+        "message": "This site doesn't allow us to read its pages automatically. We can still look for this project on other public sources, or you can paste or upload the listing.",
         "source_url": job.source_url,
         "proposed_project_name": proposed_name,
-        "proposed_project_label": "From the link (not read from the page)" if proposed_name else None,
+        "proposed_locality": parts.get("locality"),
+        "proposed_city": parts.get("city"),
+        "proposed_split_uncertain": bool(parts.get("uncertain", False)),
+        "proposed_project_label": "From the link (not read from the page)" if (proposed_name or parts.get("locality") or parts.get("city")) else None,
         "domain_policy": pol,
         "fetch_diagnostics": diag,
         "extracted_fields": {},
@@ -340,7 +417,8 @@ async def extract_from_link(
         raise HTTPException(status_code=400, detail=f"Invalid or blocked URL: {exc}")
 
     pol = get_domain_policy(payload.url)
-    proposed_name = propose_project_name_from_url(payload.url)
+    proposed_parts = parse_url_slug_parts(payload.url)
+    proposed_name = proposed_parts.get("project_name")
 
     # Enforce domain policy: blocked or user_content_only domains are never auto-fetched.
     # If SearXNG is configured, automatically crawl allowed public sources (never bypassing the blocked site).
@@ -370,7 +448,7 @@ async def extract_from_link(
                 f"{slug_q} RERA price possession",
                 f"{slug_q} sq ft units floors amenities",
             ][: max(1, settings.SEARCH_MAX_QUERIES)]
-            crawl = await _run_searxng_allowed_crawl(queries, selected_project=proposed_name, use_ddg_if_no_searxng=False)
+            crawl = await _run_searxng_allowed_crawl(queries, selected_project=proposed_name)
             if not crawl.get("multiple_projects") and crawl.get("has_any"):
                 merged = crawl["merged"]
                 lat, lon, pin_src, pin_label = _geocode_from_fields(merged)
@@ -386,7 +464,7 @@ async def extract_from_link(
                     longitude=lon,
                     injection_flags=crawl["injections"],
                     queries_run=queries,
-                    timings_ms={"fetch": 0, "fetch_diagnostics": diag},
+                    timings_ms={"fetch": 0, "fetch_diagnostics": diag, "reconciliation": crawl.get("reconciliation")},
                 )
                 db.add(job)
                 db.commit()
@@ -399,6 +477,7 @@ async def extract_from_link(
                     "source_label": "from other sources (unverified)",
                     "extracted_fields": merged,
                     "sources_checked": crawl["sources_checked"],
+                    "reconciliation": crawl.get("reconciliation"),
                     "latitude": lat,
                     "longitude": lon,
                     "map_pin_source": pin_src,
@@ -422,7 +501,7 @@ async def extract_from_link(
         db.add(job)
         db.commit()
         db.refresh(job)
-        return _build_blocked_response(job, reason, pol, diag, proposed_name)
+        return _build_blocked_response(job, reason, pol, diag, proposed_parts)
 
     fetched = await fetch_safe_url(payload.url)
     visible_text = ""
@@ -484,7 +563,7 @@ async def extract_from_link(
                 f"{slug_q} RERA price possession",
                 f"{slug_q} sq ft units floors amenities",
             ][: max(1, settings.SEARCH_MAX_QUERIES)]
-            crawl = await _run_searxng_allowed_crawl(queries, selected_project=proposed_name, use_ddg_if_no_searxng=False)
+            crawl = await _run_searxng_allowed_crawl(queries, selected_project=proposed_name)
             if not crawl.get("multiple_projects") and crawl.get("has_any"):
                 merged = crawl["merged"]
                 lat, lon, pin_src, pin_label = _geocode_from_fields(merged)
@@ -500,7 +579,7 @@ async def extract_from_link(
                     longitude=lon,
                     injection_flags=injections + crawl["injections"],
                     queries_run=queries,
-                    timings_ms={"fetch": fetched.timing_ms, "fetch_diagnostics": diag},
+                    timings_ms={"fetch": fetched.timing_ms, "fetch_diagnostics": diag, "reconciliation": crawl.get("reconciliation")},
                 )
                 db.add(job)
                 db.commit()
@@ -513,6 +592,7 @@ async def extract_from_link(
                     "source_label": "from other sources (unverified)",
                     "extracted_fields": merged,
                     "sources_checked": crawl["sources_checked"],
+                    "reconciliation": crawl.get("reconciliation"),
                     "latitude": lat,
                     "longitude": lon,
                     "map_pin_source": pin_src,
@@ -537,7 +617,7 @@ async def extract_from_link(
         db.add(job)
         db.commit()
         db.refresh(job)
-        return _build_blocked_response(job, reason, pol, diag, proposed_name)
+        return _build_blocked_response(job, reason, pol, diag, proposed_parts)
 
     fields = await extract_listing_fields(visible_text, structured_data=structured)
     final_host = (urlparse(final_url).hostname or "").lower()
@@ -773,139 +853,30 @@ async def search_other_sources(
     ]
     queries = [q for q in raw_queries if q][: max(1, settings.SEARCH_MAX_QUERIES)]
 
-    hits = []
-    if settings.SEARXNG_URL:
-        searx = SearXNGSearchProvider()
-        res_lists = await asyncio.gather(
-            *[searx.search(q, language="en", max_results=12) for q in queries],
-            return_exceptions=True,
-        )
-        for rl in res_lists:
-            if isinstance(rl, list):
-                hits.extend(rl)
-    else:
-        ddg = DuckDuckGoSearchProvider()
-        res_lists = await asyncio.gather(
-            *[ddg.search(q, language="en", max_results=12) for q in queries],
-            return_exceptions=True,
-        )
-        for rl in res_lists:
-            if isinstance(rl, list):
-                hits.extend(rl)
+    crawl = await _run_searxng_allowed_crawl(queries, selected_project=payload.selected_project)
+    if crawl.get("search_unavailable"):
+        return {
+            "status": "search_unavailable",
+            "blocked": False,
+            "message": "Web search is not available right now",
+            "sources_checked": [],
+            "reconciliation": {"rows": [], "impossible_flags": []},
+            "extracted_fields": {},
+        }
 
-    # Keep only unique URLs on domains whose policy == "allow"
-    seen_canon = set()
-    allowed_hits = []
-    for h in hits:
-        if h.canonical_url in seen_canon:
-            continue
-        seen_canon.add(h.canonical_url)
-        pol = get_domain_policy(h.url)
-        if pol.get("policy") == "allow":
-            allowed_hits.append(h)
-
-    today_str = datetime.date.today().isoformat()
-    candidate_hits = allowed_hits[: min(4, settings.FETCH_MAX_PAGES)]
-    fetch_results = await asyncio.gather(
-        *[fetch_safe_url(h.url) for h in candidate_hits],
-        return_exceptions=True,
-    )
-
-    per_source_extractions: List[Dict[str, Any]] = []
-    for h, fetched in zip(candidate_hits, fetch_results):
-        vis_text = ""
-        st: Dict[str, Any] = {}
-        inj: List[str] = []
-        if not isinstance(fetched, Exception) and getattr(fetched, "ok", False) and fetched.text:
-            vis_text, st, inj = extract_visible_text_and_structured(fetched.text, url=fetched.final_url)
-
-        if len(vis_text.strip()) < 200:
-            snippet_text = f"{h.title or ''}. {h.snippet or ''}".strip(" .")
-            if len(snippet_text) < 40:
-                continue
-            vis_text = snippet_text
-            st = {}
-            inj = detect_prompt_injection(vis_text)
-
-        flds = await extract_listing_fields(vis_text, structured_data=st)
-        per_source_extractions.append({
-            "hit": h,
-            "fields": flds,
-            "injections": inj,
-            "date": h.published_date or today_str,
-        })
-
-    # Detect if multiple distinct projects were found across sources
-    distinct_projects: List[str] = []
-    seen_norm = set()
-    for src in per_source_extractions:
-        pname = (src["fields"].get("project_name") or {}).get("value")
-        if pname and isinstance(pname, str):
-            norm = re.sub(r"\s+", " ", pname).strip().lower()
-            if norm not in seen_norm:
-                seen_norm.add(norm)
-                distinct_projects.append(pname.strip())
-
-    if len(distinct_projects) > 1 and not payload.selected_project:
+    if crawl.get("multiple_projects"):
         return {
             "status": "multiple_projects_found",
             "blocked": False,
             "message": "Multiple projects matched these search terms. Please choose which project to extract.",
-            "project_candidates": distinct_projects,
-            "sources_checked": [
-                {"domain": s["hit"].domain, "url": s["hit"].url, "tier": s["hit"].tier, "date": s["date"]}
-                for s in per_source_extractions
-            ],
+            "project_candidates": crawl.get("project_candidates", []),
+            "sources_checked": crawl.get("sources_checked", []),
         }
 
-    # Filter to selected project if specified, and merge with conflict/alternatives tracking
-    merged: Dict[str, Dict[str, Any]] = {
-        f: {"value": None, "quote": None, "confidence": 0.0} for f in EXTRACTION_FIELDS
-    }
-    sources_checked = []
-    all_injections: List[str] = []
-
-    for src in per_source_extractions:
-        h = src["hit"]
-        flds = src["fields"]
-        pname = (flds.get("project_name") or {}).get("value")
-        if payload.selected_project and pname:
-            if payload.selected_project.strip().lower() not in str(pname).lower() and str(pname).lower() not in payload.selected_project.strip().lower():
-                continue
-
-        sources_checked.append({"domain": h.domain, "url": h.url, "tier": h.tier, "date": src["date"]})
-        all_injections.extend(src["injections"])
-
-        for f in EXTRACTION_FIELDS:
-            cand = flds.get(f) or {}
-            c_val = cand.get("value")
-            c_quote = cand.get("quote")
-            if c_val is None or not c_quote:
-                continue
-            cur = merged[f]
-            if cur.get("value") is None:
-                entry = dict(cand)
-                entry["source"] = "other_source"
-                entry["source_label"] = "from other sources (unverified)"
-                entry["source_domain"] = h.domain
-                entry["source_date"] = src["date"]
-                entry["source_tier"] = h.tier
-                entry["alternatives"] = []
-                merged[f] = entry
-            else:
-                # Record disagreement in alternatives
-                cur_norm = re.sub(r"\s+", " ", str(cur["value"])).strip().lower()
-                cand_norm = re.sub(r"\s+", " ", str(c_val)).strip().lower()
-                if cur_norm != cand_norm:
-                    alts = cur.setdefault("alternatives", [])
-                    alts.append({
-                        "value": c_val,
-                        "quote": c_quote,
-                        "domain": h.domain,
-                        "date": src["date"],
-                        "tier": h.tier,
-                    })
-
+    merged = crawl.get("merged") or {f: {"value": None, "quote": None, "confidence": 0.0} for f in EXTRACTION_FIELDS}
+    sources_checked = crawl.get("sources_checked", [])
+    all_injections = crawl.get("injections", [])
+    reconciliation = crawl.get("reconciliation", {"rows": [], "impossible_flags": []})
     lat, lon, pin_src, pin_label = _geocode_from_fields(merged)
 
     job = models.PropertyAnalysisJob(
@@ -920,6 +891,7 @@ async def search_other_sources(
         longitude=lon,
         injection_flags=all_injections,
         queries_run=queries,
+        timings_ms={"reconciliation": reconciliation},
     )
     db.add(job)
     db.commit()
@@ -932,6 +904,7 @@ async def search_other_sources(
         "source_label": "from other sources (unverified)",
         "extracted_fields": merged,
         "sources_checked": sources_checked,
+        "reconciliation": reconciliation,
         "latitude": lat,
         "longitude": lon,
         "map_pin_source": pin_src,

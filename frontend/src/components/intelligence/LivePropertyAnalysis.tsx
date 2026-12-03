@@ -52,6 +52,9 @@ export const LivePropertyAnalysis: React.FC = () => {
   const [searchBuilder, setSearchBuilder] = useState('');
   const [projectCandidates, setProjectCandidates] = useState<string[]>([]);
   const [sourcesChecked, setSourcesChecked] = useState<any[]>([]);
+  const [reconciliation, setReconciliation] = useState<any>(null);
+  const [searchProgress, setSearchProgress] = useState<string[]>([]);
+  const [searchUnavailable, setSearchUnavailable] = useState(false);
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
 
@@ -100,6 +103,7 @@ export const LivePropertyAnalysis: React.FC = () => {
     setMapPinLabel(res.map_pin_label || (res.map_pin_source ? `Source: ${res.map_pin_source}` : null));
     setMapPinConfirmed(false);
     setSourcesChecked(res.sources_checked || []);
+    setReconciliation(res.reconciliation || null);
     setProjectCandidates([]);
     setConfirmed(false);
   };
@@ -109,6 +113,10 @@ export const LivePropertyAnalysis: React.FC = () => {
     setErrorMsg(null);
     setShowPasteFallback(false);
     setBlockedInfo(null);
+    setSearchUnavailable(false);
+    setSearchProgress([]);
+    setSourcesChecked([]);
+    setReconciliation(null);
     setProjectCandidates([]);
     setJobId(null);
     if (!/^https?:\/\//i.test(urlInput.trim())) {
@@ -122,7 +130,9 @@ export const LivePropertyAnalysis: React.FC = () => {
         setShowPasteFallback(true);
         setBlockedInfo(res);
         setSearchProject(res.proposed_project_name || '');
-        setErrorMsg(res.message || "This site doesn't allow us to read its pages automatically.");
+        setSearchLocality(res.proposed_locality || '');
+        setSearchCity(res.proposed_city || '');
+        setErrorMsg(res.message || "This site doesn't allow us to read its pages automatically. We can still look for this project on other public sources, or you can paste or upload the listing.");
       } else {
         populateExtracted(res);
       }
@@ -200,6 +210,11 @@ export const LivePropertyAnalysis: React.FC = () => {
       return;
     }
     setErrorMsg(null);
+    setSearchUnavailable(false);
+    setSearchProgress([
+      'Searching allowed public sources…',
+      'Reading allowed pages and verifying quotes…',
+    ]);
     setLoading(true);
     try {
       const res = await propertyAnalysisApi.searchSources({
@@ -211,10 +226,21 @@ export const LivePropertyAnalysis: React.FC = () => {
         source_url: urlInput.trim() || undefined,
         job_id: blockedInfo?.job_id ?? jobId,
       });
-      if (res.status === 'multiple_projects_found') {
+      if (res.status === 'search_unavailable') {
+        setSearchUnavailable(true);
+        setSearchProgress(['Web search unavailable']);
+        setErrorMsg(res.message || 'Web search is not available right now');
+      } else if (res.status === 'multiple_projects_found') {
         setProjectCandidates(res.project_candidates || []);
+        setSourcesChecked(res.sources_checked || []);
+        setSearchProgress((prev) => [...prev, 'Multiple matching projects found — choose one below']);
         setErrorMsg(res.message || 'Multiple projects matched. Please choose one below.');
       } else {
+        setSearchProgress([
+          'Searched allowed public sources',
+          'Read allowed sources & verified quotes',
+          'Merged fields & built reconciliation',
+        ]);
         setShowPasteFallback(false);
         populateExtracted(res);
       }
@@ -335,14 +361,8 @@ export const LivePropertyAnalysis: React.FC = () => {
                   This site doesn't allow us to read its pages automatically.
                 </h2>
                 <p className="text-xs text-slate-600">
-                  Search other public sources that allow reading, or provide content directly below (labelled <strong>from content you provided (unverified)</strong>).
+                  We can still look for this project on other public sources, or you can paste or upload the listing below (labelled <strong>from content you provided (unverified)</strong>).
                 </p>
-                {blockedInfo?.reason && (
-                  <div className="text-[11px] text-slate-500">
-                    Reason: <code>{blockedInfo.reason}</code>
-                    {blockedInfo?.domain_policy?.policy && ` · Policy: ${blockedInfo.domain_policy.policy}`}
-                  </div>
-                )}
               </div>
 
               {/* Search-first fallback at the top so it is immediately visible */}
@@ -351,46 +371,66 @@ export const LivePropertyAnalysis: React.FC = () => {
                   <div className="text-xs font-semibold text-slate-800">
                     Find details from other sources
                   </div>
-                  {blockedInfo?.proposed_project_name && (
+                  {(blockedInfo?.proposed_project_name || blockedInfo?.proposed_locality || blockedInfo?.proposed_city) && (
                     <div className="text-[11px] text-amber-800 mt-0.5">
-                      Proposed project name: <strong>{blockedInfo.proposed_project_name}</strong> —{' '}
-                      <span className="italic">{blockedInfo.proposed_project_label || 'From the link (not read from the page)'}</span>
+                      Prefilled <span className="italic">{blockedInfo?.proposed_project_label || 'From the link (not read from the page)'}</span>
+                      {blockedInfo?.proposed_split_uncertain ? ' — Please confirm or edit the split below.' : ''}
                     </div>
                   )}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <input
-                    aria-label="Project name for search"
-                    type="text"
-                    value={searchProject}
-                    onChange={(e) => setSearchProject(e.target.value)}
-                    placeholder="Project name (e.g. MVV GV The Grand)"
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
-                  />
-                  <input
-                    aria-label="Locality for search"
-                    type="text"
-                    value={searchLocality}
-                    onChange={(e) => setSearchLocality(e.target.value)}
-                    placeholder="Locality (e.g. Madhurawada)"
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
-                  />
-                  <input
-                    aria-label="City for search"
-                    type="text"
-                    value={searchCity}
-                    onChange={(e) => setSearchCity(e.target.value)}
-                    placeholder="City (e.g. Visakhapatnam)"
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
-                  />
-                  <input
-                    aria-label="Builder for search"
-                    type="text"
-                    value={searchBuilder}
-                    onChange={(e) => setSearchBuilder(e.target.value)}
-                    placeholder="Builder (optional)"
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
-                  />
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                      Project name {blockedInfo?.proposed_project_name ? <span className="italic font-normal text-amber-800">· Prefilled from URL slug</span> : null}
+                    </label>
+                    <input
+                      aria-label="Project name for search"
+                      type="text"
+                      value={searchProject}
+                      onChange={(e) => setSearchProject(e.target.value)}
+                      placeholder="Project name (e.g. MVV and GV The Grand)"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                      Locality {blockedInfo?.proposed_locality ? <span className="italic font-normal text-amber-800">· Prefilled from URL slug</span> : null}
+                    </label>
+                    <input
+                      aria-label="Locality for search"
+                      type="text"
+                      value={searchLocality}
+                      onChange={(e) => setSearchLocality(e.target.value)}
+                      placeholder="Locality (e.g. Madhurawada)"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                      City {blockedInfo?.proposed_city ? <span className="italic font-normal text-amber-800">· Prefilled from URL slug</span> : null}
+                    </label>
+                    <input
+                      aria-label="City for search"
+                      type="text"
+                      value={searchCity}
+                      onChange={(e) => setSearchCity(e.target.value)}
+                      placeholder="City (e.g. Visakhapatnam)"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                      Builder (optional)
+                    </label>
+                    <input
+                      aria-label="Builder for search"
+                      type="text"
+                      value={searchBuilder}
+                      onChange={(e) => setSearchBuilder(e.target.value)}
+                      placeholder="Builder (optional)"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                    />
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -400,6 +440,21 @@ export const LivePropertyAnalysis: React.FC = () => {
                 >
                   {loading ? 'Searching…' : 'Find details from other sources'}
                 </button>
+
+                {searchProgress.length > 0 && (
+                  <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-700 space-y-1" data-testid="search-progress-steps">
+                    <div className="font-semibold text-slate-800">Progress</div>
+                    {searchProgress.map((step, i) => (
+                      <div key={i}>• {step}</div>
+                    ))}
+                  </div>
+                )}
+
+                {searchUnavailable && (
+                  <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                    Web search is not available right now. Use Paste listing text, PDF upload, or Screenshot upload below.
+                  </div>
+                )}
 
                 {projectCandidates.length > 0 && (
                   <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 space-y-2">
@@ -561,19 +616,92 @@ export const LivePropertyAnalysis: React.FC = () => {
                         </div>
                       )}
                       {alternatives.length > 0 && (
-                        <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded p-1.5 space-y-0.5">
+                        <div className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded p-2 space-y-1.5">
                           <div className="font-semibold">Other sources disagree:</div>
-                          {alternatives.map((alt: any, idx: number) => (
-                            <div key={idx}>
-                              {String(alt.value)} ({alt.domain}, {alt.date}, {alt.tier}) — &ldquo;{alt.quote}&rdquo;
-                            </div>
-                          ))}
+                          <div className="grid grid-cols-1 gap-1.5">
+                            {alternatives.map((alt: any, idx: number) => (
+                              <div key={idx} className="flex items-center justify-between gap-2 bg-white p-1.5 rounded border border-amber-200">
+                                <div>
+                                  <span className="font-semibold">{String(alt.value)}</span>{' '}
+                                  <span className="text-slate-500">({alt.domain}, {alt.date}, {alt.tier})</span>
+                                  <div className="text-[10px] text-slate-600">&ldquo;{alt.quote}&rdquo;</div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditableValues((prev) => ({ ...prev, [key]: String(alt.value) }))}
+                                  className="px-2 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-950 font-semibold text-[10px] shrink-0 cursor-pointer"
+                                >
+                                  Use this
+                                </button>
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       )}
                     </div>
                   );
                 })}
               </div>
+
+              {sourcesChecked.length > 0 && (
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5" data-testid="sources-checked-panel">
+                  <div className="text-xs font-semibold text-slate-800">Sources checked</div>
+                  <div className="space-y-1 text-[11px]">
+                    {sourcesChecked.map((s: any, idx: number) => (
+                      <div key={idx} className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1 last:border-0 last:pb-0">
+                        <div className="text-slate-700">
+                          <span className="font-semibold">{s.domain}</span>
+                          {s.title ? ` · ${s.title}` : ''}
+                          {s.date ? ` · ${s.date}` : ''}
+                          {s.tier ? ` (${s.tier})` : ''}
+                        </div>
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${s.status === 'skipped' ? 'bg-slate-200 text-slate-700' : 'bg-emerald-100 text-emerald-800'}`}>
+                          {s.status === 'skipped' ? `skipped: ${s.reason || 'not allowed'}` : 'read'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {reconciliation && Array.isArray(reconciliation.rows) && reconciliation.rows.some((r: any) => r.sources?.length > 0) && (
+                <div className="p-3 rounded-lg bg-white border border-slate-200 space-y-2" data-testid="reconciliation-panel">
+                  <div className="text-xs font-bold text-slate-900">Source reconciliation</div>
+                  {Array.isArray(reconciliation.impossible_flags) && reconciliation.impossible_flags.length > 0 && (
+                    <div className="p-2 rounded bg-rose-50 border border-rose-200 text-[11px] text-rose-800 space-y-0.5">
+                      {reconciliation.impossible_flags.map((flag: string, i: number) => (
+                        <div key={i}>Flag: {flag}</div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-[11px] text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-slate-500">
+                          <th className="py-1 pr-2">Metric</th>
+                          <th className="py-1 pr-2">Per-source values</th>
+                          <th className="py-1">Spread</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {reconciliation.rows.filter((r: any) => r.sources?.length > 0).map((r: any) => (
+                          <tr key={r.key} className="border-b border-slate-100 last:border-0">
+                            <td className="py-1.5 pr-2 font-semibold text-slate-800">{r.label}</td>
+                            <td className="py-1.5 pr-2 text-slate-700">
+                              {r.sources.map((s: any, idx: number) => (
+                                <span key={idx} className="inline-block mr-2">
+                                  <strong>{String(s.value)}</strong> ({s.domain}, {s.date})
+                                </span>
+                              ))}
+                            </td>
+                            <td className="py-1.5 text-slate-600">{r.spread || '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
 
               <div className="pt-3 border-t border-slate-100 space-y-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
@@ -712,6 +840,45 @@ export const LivePropertyAnalysis: React.FC = () => {
                         <div className="font-semibold text-slate-900 mt-0.5">{String(reportData.extracted_values[k])}</div>
                       </div>
                     ))}
+                  </div>
+                </div>
+              )}
+
+              {reconciliation && Array.isArray(reconciliation.rows) && reconciliation.rows.some((r: any) => r.sources?.length > 0) && (
+                <div className="p-5 bg-white rounded-xl border border-slate-200 space-y-2.5" data-testid="report-reconciliation-panel">
+                  <div className="text-xs font-bold uppercase tracking-wider text-slate-700">Reconciliation across sources</div>
+                  {Array.isArray(reconciliation.impossible_flags) && reconciliation.impossible_flags.length > 0 && (
+                    <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-0.5">
+                      {reconciliation.impossible_flags.map((flag: string, i: number) => (
+                        <div key={i}>Flag: {flag}</div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-slate-500">
+                          <th className="py-1.5 pr-3">Metric</th>
+                          <th className="py-1.5 pr-3">Per-source values &amp; dates</th>
+                          <th className="py-1.5">Spread</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {reconciliation.rows.filter((r: any) => r.sources?.length > 0).map((r: any) => (
+                          <tr key={r.key} className="border-b border-slate-100 last:border-0">
+                            <td className="py-1.5 pr-3 font-semibold text-slate-800">{r.label}</td>
+                            <td className="py-1.5 pr-3 text-slate-700">
+                              {r.sources.map((s: any, idx: number) => (
+                                <span key={idx} className="inline-block mr-3">
+                                  <strong>{String(s.value)}</strong> ({s.domain}, {s.date})
+                                </span>
+                              ))}
+                            </td>
+                            <td className="py-1.5 text-slate-600">{r.spread || '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
               )}

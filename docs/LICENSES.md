@@ -6,7 +6,7 @@
 - **extruct** (`0.17.0`): BSD-3-Clause
 - **tldextract** (`5.1.3`): BSD-3-Clause
 - **PyMuPDF / pdfplumber / pytesseract / Pillow**: AGPL-3.0 / MIT / Apache-2.0
-- **SearXNG** (self-hosted container): AGPL-3.0 (internal search service only; forwards queries to configured external search engines whose terms apply; production deployments may swap in a licensed commercial search API via the `SearchProvider` interface).
+- **SearXNG** (self-hosted container, pinned tag): AGPL-3.0 (internal search service only; SearXNG forwards queries to third-party search engines whose terms apply, and production use may need a licensed search API via the `SearchProvider` interface).
 - **Crawl4AI** (`RENDER_JS_PAGES=false` by default, isolated container): **Apache-2.0**
   - Attribution: Includes [Crawl4AI](https://github.com/unclecode/crawl4ai) (Apache License 2.0) for optional isolated JavaScript page rendering. Firecrawl (AGPL-3.0) is not used.
 

@@ -53,77 +53,107 @@
     "99acres.com": {
       "policy": "blocked",
       "terms_checked_date": "2026-12-02",
-      "notes": "Blocks automated fetching (HTTP 403 / anti-bot challenge) and ToS restricts automated scraping. Use user-provided content (paste/PDF/screenshot) or seek licensed data access."
+      "notes": "Blocks automated fetching (HTTP 403 / anti-bot challenge) and ToS restricts automated scraping. Use user-provided content (paste/PDF/screenshot) or seek licensed data access.",
+      "reviewed_by": "",
+      "reviewed_at": null
     },
     "magicbricks.com": {
       "policy": "user_content_only",
       "terms_checked_date": "2026-12-02",
-      "notes": "Portal ToS restricts automated scraping; require user-provided content until human confirms permission or licensed data access is obtained."
+      "notes": "Portal ToS restricts automated scraping; require user-provided content until human confirms permission or licensed data access is obtained.",
+      "reviewed_by": "",
+      "reviewed_at": null
     },
     "housing.com": {
       "policy": "user_content_only",
       "terms_checked_date": "2026-12-02",
-      "notes": "Portal ToS restricts automated scraping; require user-provided content until human confirms permission or licensed data access is obtained."
+      "notes": "Portal ToS restricts automated scraping; require user-provided content until human confirms permission or licensed data access is obtained.",
+      "reviewed_by": "",
+      "reviewed_at": null
     },
     "squareyards.com": {
       "policy": "user_content_only",
       "terms_checked_date": "2026-12-02",
-      "notes": "Portal ToS restricts automated scraping; require user-provided content until human confirms permission or licensed data access is obtained."
+      "notes": "Portal ToS restricts automated scraping; require user-provided content until human confirms permission or licensed data access is obtained.",
+      "reviewed_by": "",
+      "reviewed_at": null
     },
     "commonfloor.com": {
       "policy": "user_content_only",
       "terms_checked_date": "2026-12-02",
-      "notes": "Portal ToS restricts automated scraping; require user-provided content until human confirms permission or licensed data access is obtained."
+      "notes": "Portal ToS restricts automated scraping; require user-provided content until human confirms permission or licensed data access is obtained.",
+      "reviewed_by": "",
+      "reviewed_at": null
     },
     "nobroker.in": {
       "policy": "user_content_only",
       "terms_checked_date": "2026-12-02",
-      "notes": "Portal ToS restricts automated scraping; require user-provided content until human confirms permission or licensed data access is obtained."
+      "notes": "Portal ToS restricts automated scraping; require user-provided content until human confirms permission or licensed data access is obtained.",
+      "reviewed_by": "",
+      "reviewed_at": null
     },
     "rera.telangana.gov.in": {
       "policy": "allow",
       "terms_checked_date": "2026-12-02",
-      "notes": "Official public RERA registry; automated reading allowed subject to robots.txt and rate limits."
+      "notes": "Official public RERA registry; automated reading allowed subject to robots.txt and rate limits.",
+      "reviewed_by": "",
+      "reviewed_at": null
     },
     "maharerait.maharashtra.gov.in": {
       "policy": "allow",
       "terms_checked_date": "2026-12-02",
-      "notes": "Official public RERA registry; automated reading allowed subject to robots.txt and rate limits."
+      "notes": "Official public RERA registry; automated reading allowed subject to robots.txt and rate limits.",
+      "reviewed_by": "",
+      "reviewed_at": null
     },
     "rera.karnataka.gov.in": {
       "policy": "allow",
       "terms_checked_date": "2026-12-02",
-      "notes": "Official public RERA registry; automated reading allowed subject to robots.txt and rate limits."
+      "notes": "Official public RERA registry; automated reading allowed subject to robots.txt and rate limits.",
+      "reviewed_by": "",
+      "reviewed_at": null
     },
     "en.wikipedia.org": {
       "policy": "allow",
       "terms_checked_date": "2026-12-02",
-      "notes": "Open encyclopedia; automated reading allowed subject to robots.txt and rate limits."
+      "notes": "Open encyclopedia; automated reading allowed subject to robots.txt and rate limits.",
+      "reviewed_by": "",
+      "reviewed_at": null
     },
     "thehindu.com": {
       "policy": "allow",
       "terms_checked_date": "2026-12-02",
-      "notes": "News source; automated reading allowed subject to robots.txt and rate limits."
+      "notes": "News source; automated reading allowed subject to robots.txt and rate limits.",
+      "reviewed_by": "",
+      "reviewed_at": null
     },
     "indianexpress.com": {
       "policy": "allow",
       "terms_checked_date": "2026-12-02",
-      "notes": "News source; automated reading allowed subject to robots.txt and rate limits."
+      "notes": "News source; automated reading allowed subject to robots.txt and rate limits.",
+      "reviewed_by": "",
+      "reviewed_at": null
     },
     "livemint.com": {
       "policy": "allow",
       "terms_checked_date": "2026-12-02",
-      "notes": "News source; automated reading allowed subject to robots.txt and rate limits."
+      "notes": "News source; automated reading allowed subject to robots.txt and rate limits.",
+      "reviewed_by": "",
+      "reviewed_at": null
     },
     "moneycontrol.com": {
       "policy": "allow",
       "terms_checked_date": "2026-12-02",
-      "notes": "News source; automated reading allowed subject to robots.txt and rate limits."
+      "notes": "News source; automated reading allowed subject to robots.txt and rate limits.",
+      "reviewed_by": "",
+      "reviewed_at": null
     },
     "economictimes.indiatimes.com": {
       "policy": "allow",
       "terms_checked_date": "2026-12-02",
-      "notes": "News source; automated reading allowed subject to robots.txt and rate limits."
+      "notes": "News source; automated reading allowed subject to robots.txt and rate limits.",
+      "reviewed_by": "",
+      "reviewed_at": null
     }
   }
 }

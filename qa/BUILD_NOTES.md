@@ -36,3 +36,4 @@
   - `backend/app/config/source_policy.json` records per-domain `policy` (`allow` | `user_content_only` | `blocked`), `terms_checked_date`, and `notes`.
   - Major property portals (`99acres.com` as `blocked`; `magicbricks.com`, `housing.com`, `squareyards.com`, `commonfloor.com`, `nobroker.in` as `user_content_only`) remain restricted until a human confirms permission.
   - **Recommendation:** Seek licensed data access / official API partnerships with property portals rather than automated scraping.
+- **User-initiated capture (`ALLOW_USER_PAGE_SUBMIT=false`):** Optional browser action that sends the text of a page the user is viewing; gated off by default until legal sign-off.

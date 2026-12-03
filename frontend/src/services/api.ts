@@ -174,6 +174,17 @@ export const adminApi = {
     const res = await api.post<DataSource[]>('/admin/sources/live-check');
     return res.data;
   },
+  getDomainPolicies: async (): Promise<{ default_unknown_policy: string; domains: Array<any>; deny_domains: string[]; portal_domains: string[] }> => {
+    const res = await api.get('/admin/domain-policies');
+    return res.data;
+  },
+  updateDomainPolicy: async (
+    domain: string,
+    payload: { policy: 'allow' | 'user_content_only' | 'blocked'; reviewer_name: string; terms_url: string; notes?: string }
+  ) => {
+    const res = await api.put(`/admin/domain-policies/${encodeURIComponent(domain)}`, payload);
+    return res.data;
+  },
   getQualityIssues: async (): Promise<DataQualityIssue[]> => {
     const res = await api.get<DataQualityIssue[]>('/admin/issues');
     return res.data;

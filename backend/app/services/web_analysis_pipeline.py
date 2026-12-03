@@ -28,7 +28,7 @@ from app.services.overpass import fetch_nearby_pois
 from app.services.web_analysis_validator import validate_web_analysis_report
 from app.services.web_extractor import extract_visible_text_and_structured, verify_quote_verbatim
 from app.services.web_fetcher import fetch_safe_url
-from app.services.web_search import DuckDuckGoSearchProvider, SearchProvider, SearXNGSearchProvider, classify_domain_tier
+from app.services.web_search import SearchProvider, SearXNGSearchProvider, classify_domain_tier
 
 
 def build_search_queries(confirmed_fields: Dict[str, Any], extra_queries: Optional[List[str]] = None) -> List[Dict[str, Any]]:
@@ -452,10 +452,8 @@ async def run_web_analysis_job(
     live_mode = transport_override is None
     if search_provider is not None:
         provider = search_provider
-    elif settings.SEARXNG_URL:
-        provider = SearXNGSearchProvider()
     else:
-        provider = DuckDuckGoSearchProvider()
+        provider = SearXNGSearchProvider()
 
     # 1. Query planning
     queries = build_search_queries(confirmed)

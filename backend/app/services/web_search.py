@@ -67,53 +67,6 @@ def classify_domain_tier(url: str, builder_domain: Optional[str] = None, policy:
     for pt in pol.get("portal_domains", []):
         if host == pt or host.endswith("." + pt) or domain == pt:
             return "portal"
-
-
-def get_domain_policy(url: str, policy: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """
-    Return domain policy dict:
-    {"domain": str, "policy": "allow"|"user_content_only"|"blocked", "terms_checked_date": str|None, "notes": str}
-    """
-    pol = policy or load_source_policy()
-    ext = tldextract.extract(url or "")
-    domain = f"{ext.domain}.{ext.suffix}".lower() if ext.suffix else ext.domain.lower()
-    host = (urlparse(url or "").hostname or "").lower()
-
-    for deny in pol.get("deny_domains", []):
-        if host == deny or host.endswith("." + deny) or domain == deny:
-            return {
-                "domain": domain or host,
-                "policy": "blocked",
-                "terms_checked_date": None,
-                "notes": "Domain is in deny_domains.",
-            }
-
-    domain_policies = pol.get("domain_policies", {})
-    for candidate in (host, domain):
-        if candidate and candidate in domain_policies:
-            entry = domain_policies[candidate]
-            return {
-                "domain": candidate,
-                "policy": entry.get("policy", "user_content_only"),
-                "terms_checked_date": entry.get("terms_checked_date"),
-                "notes": entry.get("notes", ""),
-            }
-
-    for pt in pol.get("portal_domains", []):
-        if host == pt or host.endswith("." + pt) or domain == pt:
-            return {
-                "domain": domain or host,
-                "policy": "user_content_only",
-                "terms_checked_date": None,
-                "notes": "Portal domain defaults to user_content_only until human confirms permission or licensed data access.",
-            }
-
-    return {
-        "domain": domain or host,
-        "policy": "allow",
-        "terms_checked_date": None,
-        "notes": "Default allow subject to robots.txt, noindex, and rate limits.",
-    }
     for cm in pol.get("community_domains", []):
         if host == cm or host.endswith("." + cm) or domain == cm:
             return "community"
@@ -123,7 +76,7 @@ def get_domain_policy(url: str, policy: Optional[Dict[str, Any]] = None) -> Dict
 def get_domain_policy(url: str, policy: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """
     Return domain policy dict:
-    {"domain": str, "policy": "allow"|"user_content_only"|"blocked", "terms_checked_date": str|None, "notes": str}
+    {"domain": str, "policy": "allow"|"user_content_only"|"blocked", "terms_checked_date": str|None, "reviewed_by": str|None, "notes": str}
     """
     pol = policy or load_source_policy()
     ext = tldextract.extract(url or "")
@@ -136,6 +89,7 @@ def get_domain_policy(url: str, policy: Optional[Dict[str, Any]] = None) -> Dict
                 "domain": domain or host,
                 "policy": "blocked",
                 "terms_checked_date": None,
+                "reviewed_by": "policy_default",
                 "notes": "Domain is in deny_domains.",
             }
 
@@ -147,6 +101,7 @@ def get_domain_policy(url: str, policy: Optional[Dict[str, Any]] = None) -> Dict
                 "domain": candidate,
                 "policy": entry.get("policy", "user_content_only"),
                 "terms_checked_date": entry.get("terms_checked_date"),
+                "reviewed_by": entry.get("reviewed_by"),
                 "notes": entry.get("notes", ""),
             }
 
@@ -156,14 +111,16 @@ def get_domain_policy(url: str, policy: Optional[Dict[str, Any]] = None) -> Dict
                 "domain": domain or host,
                 "policy": "user_content_only",
                 "terms_checked_date": None,
+                "reviewed_by": None,
                 "notes": "Portal domain defaults to user_content_only until human confirms permission or licensed data access.",
             }
 
     return {
         "domain": domain or host,
-        "policy": "allow",
+        "policy": "user_content_only",
         "terms_checked_date": None,
-        "notes": "Default allow subject to robots.txt, noindex, and rate limits.",
+        "reviewed_by": None,
+        "notes": "Unknown domain defaults to user_content_only until a human reviews its terms and robots rules.",
     }
 
 
@@ -299,68 +256,5 @@ class SearXNGSearchProvider(SearchProvider):
             raise RuntimeError(f"SearXNG search failed: {exc}") from exc
 
         results = self.parse_results(data.get("results", []), max_results=max_results, builder_domain=builder_domain)
-        _SEARCH_CACHE[cache_key] = (now, results)
-        return results
-
-
-class DuckDuckGoSearchProvider(SearchProvider):
-    """Fallback public web search via DuckDuckGo HTML when SearXNG is not running."""
-
-    def __init__(self, timeout_seconds: float = 10.0):
-        self.timeout_seconds = timeout_seconds
-        self._parser = SearXNGSearchProvider(base_url="")
-
-    @staticmethod
-    def _unwrap_ddg_url(raw_href: str) -> str:
-        href = (raw_href or "").strip()
-        if href.startswith("//"):
-            href = "https:" + href
-        parsed = urlparse(href)
-        if "duckduckgo.com" in parsed.netloc and parsed.path.startswith("/l/"):
-            qs = dict(parse_qsl(parsed.query))
-            if qs.get("uddg"):
-                return unquote(qs["uddg"])
-        return href
-
-    async def search(
-        self,
-        query: str,
-        categories: Optional[List[str]] = None,
-        time_range: Optional[str] = None,
-        language: str = "en",
-        max_results: int = 10,
-        builder_domain: Optional[str] = None,
-    ) -> List[SearchResult]:
-        cache_key = hashlib.sha256(f"ddg|{query.strip().lower()}|{time_range or ''}".encode("utf-8")).hexdigest()
-        now = time.time()
-        cached = _SEARCH_CACHE.get(cache_key)
-        if cached and (now - cached[0]) < SEARCH_CACHE_TTL_SECONDS:
-            return cached[1][:max_results]
-
-        headers = {
-            "User-Agent": settings.FETCH_USER_AGENT,
-            "Accept-Language": "en-IN,en;q=0.9",
-        }
-        async with httpx.AsyncClient(timeout=self.timeout_seconds, follow_redirects=True) as client:
-            resp = await client.post("https://html.duckduckgo.com/html/", data={"q": query.strip()[:250]}, headers=headers)
-            resp.raise_for_status()
-
-        soup = BeautifulSoup(resp.text, "html.parser")
-        raw_hits: List[Dict[str, Any]] = []
-        for res_div in soup.select(".result"):
-            a = res_div.select_one("a.result__a")
-            if not a or not a.get("href"):
-                continue
-            target_url = self._unwrap_ddg_url(a["href"])
-            if not target_url.startswith("http"):
-                continue
-            snip_el = res_div.select_one(".result__snippet")
-            raw_hits.append({
-                "url": target_url,
-                "title": a.get_text(" ", strip=True),
-                "content": snip_el.get_text(" ", strip=True) if snip_el else "",
-            })
-
-        results = self._parser.parse_results(raw_hits, max_results=max_results, builder_domain=builder_domain)
         _SEARCH_CACHE[cache_key] = (now, results)
         return results

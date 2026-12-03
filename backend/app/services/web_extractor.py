@@ -320,21 +320,172 @@ def _is_date_confirmed_in_quote(quote: Optional[str], label_in_quote: Any) -> bo
     return bool(re.search(r"possession|handover|completion|ready\s*(?:by|to|in)|oc\s*date", q))
 
 
+_KNOWN_CITIES = [
+    "visakhapatnam", "vizag", "hyderabad", "secunderabad", "bengaluru", "bangalore",
+    "mumbai", "navi mumbai", "thane", "pune", "chennai", "kolkata", "delhi",
+    "new delhi", "gurugram", "gurgaon", "noida", "greater noida", "faridabad",
+    "ghaziabad", "ahmedabad", "surat", "vadodara", "jaipur", "lucknow",
+    "chandigarh", "mohali", "kochi", "coimbatore", "indore", "bhopal",
+    "nagpur", "nashik", "vijayawada", "guntur", "tirupati", "bhubaneswar",
+    "mysuru", "mysore", "mangaluru", "mangalore",
+]
+
+_KNOWN_LOCALITIES = [
+    "madhurawada", "mvp colony", "rushikonda", "seethammadhara", "gajuwaka",
+    "gopanpally", "gachibowli", "financial district", "nanakramguda", "kokapet",
+    "kondapur", "madhapur", "hitec city", "hitech city", "jubilee hills",
+    "banjara hills", "tellapur", "narsingi", "miyapur", "bachupally",
+    "kompally", "attapur", "manikonda", "puppalaguda", "shamshabad",
+    "whitefield", "electronic city", "sarjapur road", "sarjapur", "hebbal",
+    "yelahanka", "indiranagar", "koramangala", "marathahalli", "bellandur",
+    "devanahalli", "kanakapura road", "bannerghatta road", "hinjewadi",
+    "baner", "wakad", "kharadi", "viman nagar", "hadapsar", "balewadi",
+    "powai", "andheri west", "andheri east", "bandra west", "lower parel",
+    "goregaon", "malad", "kandivali", "borivali", "mulund", "worli",
+    "omr", "sholinganallur", "porur", "velachery", "anna nagar", "adyar",
+    "golf course road", "sohna road", "dwarka expressway",
+]
+
+_ACRONYMS = {"mvv", "gv", "dlf", "l&t", "lt", "sv", "sr", "sk", "kkr", "smr", "ap", "ts", "hr"}
+_LOWER_WORDS = {"and", "of", "at", "in", "by", "for", "on", "to"}
+
+
+def _format_slug_phrase(tokens: List[str]) -> str:
+    out: List[str] = []
+    for idx, tok in enumerate(tokens):
+        low = tok.lower()
+        if low in _ACRONYMS:
+            out.append(low.upper())
+        elif idx > 0 and low in _LOWER_WORDS:
+            out.append(low)
+        else:
+            out.append(low.capitalize())
+    return " ".join(out)
+
+
+def parse_url_slug_parts(url: str) -> Dict[str, Any]:
+    """
+    Parse a listing URL slug (NEVER fetching the URL) into proposed project_name,
+    locality, and city, dropping ID suffixes like npxid-r402731 or trailing listing codes.
+    """
+    from urllib.parse import urlparse
+
+    parsed = urlparse((url or "").strip())
+    raw_path = (parsed.path or "").strip("/")
+    if not raw_path:
+        return {
+            "project_name": None,
+            "locality": None,
+            "city": None,
+            "uncertain": True,
+            "label": "From the link (not read from the page)",
+        }
+
+    # Pick the most descriptive path segment (typically the longest slug segment)
+    segments = [s for s in raw_path.split("/") if s and s.lower() not in ("property", "properties", "project", "projects", "buy", "sale")]
+    segment = max(segments, key=len) if segments else raw_path
+
+    # Strip file extensions and ID suffixes (npxid-..., -pdp-..., -id-..., trailing alphanumeric codes)
+    segment = re.sub(r"\.(html?|php|aspx?)$", "", segment, flags=re.I)
+    segment = re.sub(r"[-_]?npxid[-_a-z0-9]*$", "", segment, flags=re.I)
+    segment = re.sub(r"[-_]?(?:pdp|pid|id)[-_][a-z0-9]+$", "", segment, flags=re.I)
+    segment = re.sub(r"[-_](?:[a-z]{1,3}\d{3,}|\d{5,})$", "", segment, flags=re.I)
+
+    slug = re.sub(r"[-_]+", " ", segment).strip()
+    slug = re.sub(r"\b(propertyDetails|for sale|apartments?|flats?|villas?|in)\b", " ", slug, flags=re.I)
+    slug = re.sub(r"\s+", " ", slug).strip()
+
+    if not slug or len(slug) < 3:
+        return {
+            "project_name": None,
+            "locality": None,
+            "city": None,
+            "uncertain": True,
+            "label": "From the link (not read from the page)",
+        }
+
+    tokens = slug.split()
+    lower_joined = " ".join(t.lower() for t in tokens)
+
+    matched_city: Optional[str] = None
+    matched_locality: Optional[str] = None
+    remaining = list(tokens)
+
+    # 1. Match known city (prefer longest match at the end or anywhere in slug)
+    for city_name in sorted(_KNOWN_CITIES, key=len, reverse=True):
+        c_tokens = city_name.split()
+        n = len(c_tokens)
+        if len(remaining) >= n and [t.lower() for t in remaining[-n:]] == c_tokens:
+            matched_city = _format_slug_phrase(c_tokens)
+            remaining = remaining[:-n]
+            break
+    if not matched_city:
+        for city_name in sorted(_KNOWN_CITIES, key=len, reverse=True):
+            c_tokens = city_name.split()
+            n = len(c_tokens)
+            for i in range(len(remaining) - n + 1):
+                if [t.lower() for t in remaining[i:i + n]] == c_tokens:
+                    matched_city = _format_slug_phrase(c_tokens)
+                    remaining = remaining[:i] + remaining[i + n:]
+                    break
+            if matched_city:
+                break
+
+    # 2. Match known locality (prefer multi-word match at the end of remaining)
+    for loc_name in sorted(_KNOWN_LOCALITIES, key=len, reverse=True):
+        l_tokens = loc_name.split()
+        n = len(l_tokens)
+        if len(remaining) >= n and [t.lower() for t in remaining[-n:]] == l_tokens:
+            matched_locality = _format_slug_phrase(l_tokens)
+            remaining = remaining[:-n]
+            break
+    if not matched_locality:
+        for loc_name in sorted(_KNOWN_LOCALITIES, key=len, reverse=True):
+            l_tokens = loc_name.split()
+            n = len(l_tokens)
+            for i in range(len(remaining) - n + 1):
+                if [t.lower() for t in remaining[i:i + n]] == l_tokens:
+                    matched_locality = _format_slug_phrase(l_tokens)
+                    remaining = remaining[:i] + remaining[i + n:]
+                    break
+            if matched_locality:
+                break
+
+    # 3. Optional geocoder fallback when city/locality wasn't matched from the static list
+    if not matched_city and len(remaining) >= 3:
+        try:
+            from app.services.geocoding import forward_geocode
+            tail_1 = remaining[-1]
+            geos = forward_geocode(tail_1, limit=1)
+            if geos and geos[0].get("city"):
+                matched_city = _format_slug_phrase([tail_1])
+                remaining = remaining[:-1]
+        except Exception:
+            pass
+
+    project_name = _format_slug_phrase(remaining) if remaining else None
+    uncertain = not bool(project_name and (matched_city or matched_locality))
+    if matched_city == "Bangalore":
+        matched_city = "Bengaluru"
+    if matched_city == "Gurgaon":
+        matched_city = "Gurugram"
+
+    return {
+        "project_name": project_name,
+        "locality": matched_locality,
+        "city": matched_city,
+        "uncertain": uncertain,
+        "label": "From the link (not read from the page)",
+    }
+
+
 def propose_project_name_from_url(url: str) -> Optional[str]:
     """
     Propose a candidate project name purely from the URL slug for the blocked-state search helper.
     NEVER fed to the extractor and NEVER given a quote.
     """
-    from urllib.parse import urlparse
-    parsed = urlparse((url or "").strip())
-    slug = re.sub(r"[-_/]+", " ", parsed.path or "").strip()
-    slug = re.sub(r"\bnpxid\b.*$", "", slug, flags=re.I)
-    slug = re.sub(r"\b(propertyDetails|for sale|id [a-z0-9]+|html?)\b", " ", slug, flags=re.I)
-    slug = re.sub(r"\s+", " ", slug).strip()
-    if not slug or len(slug) < 3:
-        return None
-    words = [w for w in slug.split() if len(w) > 1][:6]
-    return " ".join(w.capitalize() for w in words) if words else None
+    parts = parse_url_slug_parts(url)
+    return parts.get("project_name")
 
 
 def _fact_to_legacy(fact: Any, visible_text: str) -> Optional[Dict[str, Any]]:
@@ -514,3 +665,183 @@ async def extract_listing_fields(
             verified[f] = {"value": None, "quote": None, "confidence": 0.0}
 
     return verified
+
+
+def _extract_numbers_from_str(val: Any) -> List[float]:
+    if val is None:
+        return []
+    if isinstance(val, (int, float)):
+        return [float(val)]
+    s = str(val).replace(",", "")
+    return [float(m) for m in re.findall(r"\d+(?:\.\d+)?", s)]
+
+
+def _parse_price_inr(val: Any) -> Optional[float]:
+    if val is None:
+        return None
+    s = str(val).replace(",", "").strip()
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(cr|crore|l|lac|lakh)?", s, re.I)
+    if not m:
+        return None
+    num = float(m.group(1))
+    unit = (m.group(2) or "").lower()
+    if unit.startswith("cr"):
+        return num * 10_000_000.0
+    if unit.startswith("l"):
+        return num * 100_000.0
+    return num if num > 10000 else None
+
+
+def build_reconciliation_block(per_source_extractions: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    Build a deterministic side-by-side reconciliation block across sources.
+    Code computes spreads, per-sq-ft values, and impossible-combination flags;
+    no LLM arithmetic is used.
+    """
+    tracked = [
+        ("units", "Units", ("units", "unit_count")),
+        ("acreage", "Acreage", ("acreage", "site_acres")),
+        ("blocks", "Blocks / Floors", ("towers_or_blocks", "floors")),
+        ("configurations", "Configurations", ("bhk", "configurations")),
+        ("size_range", "Size range", ("super_builtup_area", "size_range")),
+        ("possession_date", "Possession date", ("possession_date",)),
+        ("price_per_sqft", "Price per sq ft", ("price_per_sqft", "price_range")),
+        ("locality", "Locality", ("locality",)),
+    ]
+
+    rows: List[Dict[str, Any]] = []
+    impossible_flags: List[str] = []
+
+    # Collect overall stated size range bounds (from any source with 2-number range)
+    range_mins: List[float] = []
+    range_maxs: List[float] = []
+    single_unit_sizes: List[Tuple[str, str, float]] = []
+    for src in per_source_extractions:
+        hit = src.get("hit")
+        domain = getattr(hit, "domain", None) or src.get("domain") or "unknown"
+        date_str = src.get("date") or ""
+        flds = src.get("fields") or {}
+        sr_val = (flds.get("size_range") or flds.get("super_builtup_area") or {}).get("value")
+        sr_nums = _extract_numbers_from_str(sr_val)
+        if len(sr_nums) >= 2:
+            range_mins.append(min(sr_nums[0], sr_nums[1]))
+            range_maxs.append(max(sr_nums[0], sr_nums[1]))
+        us_val = (flds.get("unit_size") or {}).get("value")
+        if us_val is not None:
+            for n in _extract_numbers_from_str(us_val):
+                single_unit_sizes.append((domain, date_str, n))
+        elif len(sr_nums) == 1:
+            single_unit_sizes.append((domain, date_str, sr_nums[0]))
+
+    if range_mins and range_maxs:
+        stated_min, stated_max = min(range_mins), max(range_maxs)
+        for dom, dt, sz in single_unit_sizes:
+            if sz < stated_min or sz > stated_max:
+                impossible_flags.append(
+                    f"Unit size outside stated range ({stated_min:g}–{stated_max:g} sq ft): {sz:g} sq ft ({dom}, {dt})."
+                )
+
+    for row_key, label, field_keys in tracked:
+        source_entries: List[Dict[str, Any]] = []
+        numeric_vals: List[float] = []
+
+        for src in per_source_extractions:
+            hit = src.get("hit")
+            domain = getattr(hit, "domain", None) or src.get("domain") or "unknown"
+            date_str = src.get("date") or ""
+            tier = getattr(hit, "tier", None) or src.get("tier") or "portal"
+            flds = src.get("fields") or {}
+
+            chosen_val = None
+            chosen_quote = None
+            for fk in field_keys:
+                cand = flds.get(fk)
+                if isinstance(cand, dict) and cand.get("value") is not None:
+                    chosen_val = cand.get("value")
+                    chosen_quote = cand.get("quote")
+                    break
+
+            # Compute price_per_sqft in code if price_range + super_builtup_area are both present
+            if row_key == "price_per_sqft":
+                explicit_ppsf = (flds.get("price_per_sqft") or {}).get("value")
+                if explicit_ppsf is not None:
+                    nums = _extract_numbers_from_str(explicit_ppsf)
+                    if nums:
+                        numeric_vals.extend(nums)
+                else:
+                    price_inr = _parse_price_inr((flds.get("price_range") or {}).get("value"))
+                    area_nums = _extract_numbers_from_str((flds.get("super_builtup_area") or {}).get("value"))
+                    if price_inr and area_nums and area_nums[0] > 0:
+                        computed_ppsf = round(price_inr / area_nums[0])
+                        chosen_val = f"₹{computed_ppsf:,}/sq ft (computed from {chosen_val} & {int(area_nums[0])} sq ft)"
+                        numeric_vals.append(float(computed_ppsf))
+            elif chosen_val is not None and row_key in ("units", "acreage", "size_range"):
+                numeric_vals.extend(_extract_numbers_from_str(chosen_val))
+
+            if chosen_val is not None:
+                source_entries.append({
+                    "domain": domain,
+                    "date": date_str,
+                    "tier": tier,
+                    "value": chosen_val,
+                    "quote": chosen_quote,
+                })
+
+            # Check impossible combinations per source
+            sbu_nums = _extract_numbers_from_str((flds.get("super_builtup_area") or {}).get("value"))
+            car_nums = _extract_numbers_from_str((flds.get("carpet_area") or {}).get("value"))
+            if sbu_nums and car_nums and max(car_nums) > max(sbu_nums):
+                impossible_flags.append(
+                    f"{domain}: Carpet area ({max(car_nums):g} sq ft) exceeds super built-up area ({max(sbu_nums):g} sq ft)."
+                )
+            if len(sbu_nums) >= 2 and sbu_nums[0] > sbu_nums[1]:
+                impossible_flags.append(
+                    f"{domain}: Size range minimum ({sbu_nums[0]:g} sq ft) exceeds maximum ({sbu_nums[1]:g} sq ft)."
+                )
+
+        spread_str: Optional[str] = None
+        if len(numeric_vals) >= 2:
+            mn, mx = min(numeric_vals), max(numeric_vals)
+            if mx > mn:
+                pct = round(((mx - mn) / max(mn, 1e-9)) * 100, 1)
+                spread_str = f"{mn:g} – {mx:g} ({pct}% spread)"
+                if row_key == "price_per_sqft" and pct > 10.0:
+                    details = ", ".join(f"{s['value']} ({s['domain']}, {s['date']})" for s in source_entries)
+                    impossible_flags.append(f"Price per sq ft differs by more than 10% ({pct}%): {details}.")
+
+        if row_key == "units" and len(set(numeric_vals)) > 1:
+            details = ", ".join(f"{s['value']} ({s['domain']}, {s['date']})" for s in source_entries)
+            impossible_flags.append(f"Unit count mismatch across sources: {details}.")
+
+        if row_key == "acreage" and len(set(numeric_vals)) > 1:
+            details = ", ".join(f"{s['value']} ({s['domain']}, {s['date']})" for s in source_entries)
+            impossible_flags.append(f"Acreage mismatch across sources: {details}.")
+
+        if row_key == "configurations" and len(source_entries) >= 2:
+            bhk_sets = []
+            for s in source_entries:
+                bhks = frozenset(re.findall(r"\d+", str(s["value"])))
+                bhk_sets.append(bhks or frozenset([str(s["value"]).strip().lower()]))
+            if len(set(bhk_sets)) > 1:
+                details = ", ".join(f"{s['value']} ({s['domain']}, {s['date']})" for s in source_entries)
+                impossible_flags.append(f"Configuration mismatch across sources: {details}.")
+
+        if row_key == "locality" and len(source_entries) >= 2:
+            loc_norms = {re.sub(r"\s+", " ", str(s["value"])).strip().lower() for s in source_entries}
+            if len(loc_norms) > 1:
+                details = ", ".join(f"{s['value']} ({s['domain']}, {s['date']})" for s in source_entries)
+                impossible_flags.append(f"Locality mismatch across sources: {details}.")
+
+        rows.append({
+            "key": row_key,
+            "label": label,
+            "sources": source_entries,
+            "spread": spread_str,
+        })
+
+    # Deduplicate impossible flags
+    unique_flags = list(dict.fromkeys(impossible_flags))
+    return {
+        "rows": rows,
+        "impossible_flags": unique_flags,
+    }

@@ -1,6 +1,7 @@
 import datetime
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
 from app.database import get_db
@@ -347,3 +348,83 @@ def admin_operational_metrics(
         "last_successful_run": last_ok[0].isoformat() if last_ok and last_ok[0] else None,
         "uniqueness": compute_distinct_finding_ratio(db, last_n=20),
     }
+
+
+@router.get("/domain-policies")
+def get_domain_policies(
+    admin: models.User = Depends(require_role(["admin"])),
+):
+    """Return configured domain policies (allow, user_content_only, blocked) with review metadata."""
+    from app.services.web_search import load_source_policy
+    pol = load_source_policy()
+    entries = []
+    for domain, info in (pol.get("domain_policies") or {}).items():
+        entries.append({
+            "domain": domain,
+            "policy": info.get("policy", "user_content_only"),
+            "terms_checked_date": info.get("terms_checked_date"),
+            "reviewed_by": info.get("reviewed_by") or "",
+            "reviewed_at": info.get("reviewed_at"),
+            "terms_url": info.get("terms_url") or "",
+            "notes": info.get("notes", ""),
+        })
+    return {
+        "default_unknown_policy": "user_content_only",
+        "domains": entries,
+        "deny_domains": pol.get("deny_domains", []),
+        "portal_domains": pol.get("portal_domains", []),
+    }
+
+
+class DomainPolicyUpdateRequest(BaseModel):
+    policy: str = Field(..., pattern="^(allow|user_content_only|blocked)$")
+    reviewer_name: str = Field(..., min_length=2, max_length=120)
+    terms_url: str = Field(..., min_length=8, max_length=500)
+    notes: Optional[str] = ""
+
+
+@router.put("/domain-policies/{domain}")
+def update_domain_policy(
+    domain: str,
+    payload: DomainPolicyUpdateRequest,
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_role(["admin"])),
+):
+    """Admin-only update of a domain policy; requires human reviewer name and terms URL, and writes AuditLog."""
+    import json
+    from datetime import date
+    from app.services.web_search import POLICY_PATH, load_source_policy
+
+    if not payload.terms_url.strip().lower().startswith(("http://", "https://")):
+        raise HTTPException(status_code=422, detail="terms_url must be a valid http:// or https:// URL")
+    if not payload.reviewer_name.strip():
+        raise HTTPException(status_code=422, detail="reviewer_name is required")
+
+    pol = load_source_policy()
+    dp = pol.setdefault("domain_policies", {})
+    clean_domain = domain.strip().lower()
+    prev_policy = (dp.get(clean_domain) or {}).get("policy", "user_content_only")
+    today_iso = date.today().isoformat()
+
+    dp[clean_domain] = {
+        "policy": payload.policy,
+        "terms_checked_date": today_iso,
+        "reviewed_by": payload.reviewer_name.strip(),
+        "reviewed_at": today_iso,
+        "terms_url": payload.terms_url.strip(),
+        "notes": (payload.notes or "").strip() or (dp.get(clean_domain) or {}).get("notes", ""),
+    }
+    with open(POLICY_PATH, "w", encoding="utf-8") as f:
+        json.dump(pol, f, indent=2)
+        f.write("\n")
+
+    audit = models.AuditLog(
+        actor_id=admin.id,
+        action="update_domain_policy",
+        entity_type="domain_policy",
+        entity_id=0,
+        details=f"domain={clean_domain}; {prev_policy} -> {payload.policy}; reviewer={payload.reviewer_name.strip()}; terms_url={payload.terms_url.strip()}",
+    )
+    db.add(audit)
+    db.commit()
+    return {"domain": clean_domain, **dp[clean_domain]}

@@ -14,6 +14,32 @@ export const DataSourcesPage: React.FC = () => {
     queryFn: () => adminApi.getDataSources()
   });
 
+  const { data: domainPolicies } = useQuery({
+    queryKey: ['admin-domain-policies'],
+    queryFn: () => adminApi.getDomainPolicies()
+  });
+
+  const [editingDomain, setEditingDomain] = useState<string | null>(null);
+  const [editPolicy, setEditPolicy] = useState<'allow' | 'user_content_only' | 'blocked'>('user_content_only');
+  const [reviewerName, setReviewerName] = useState('');
+  const [termsUrl, setTermsUrl] = useState('');
+  const [policyError, setPolicyError] = useState<string | null>(null);
+
+  const policyMutation = useMutation({
+    mutationFn: ({ domain, payload }: { domain: string; payload: any }) =>
+      adminApi.updateDomainPolicy(domain, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-domain-policies'] });
+      setEditingDomain(null);
+      setReviewerName('');
+      setTermsUrl('');
+      setPolicyError(null);
+    },
+    onError: (err: any) => {
+      setPolicyError(err?.response?.data?.detail || 'Admin permission, reviewer name, and terms URL are required.');
+    }
+  });
+
   const pingMutation = useMutation({
     mutationFn: () => adminApi.pingLiveSources(),
     onMutate: () => setIsPinging(true),
@@ -175,6 +201,117 @@ export const DataSourcesPage: React.FC = () => {
             </div>
           );
         })}
+      </div>
+
+      {/* Domain Policies Table */}
+      <div className="bg-white p-6 rounded-lg border border-brand-border space-y-3">
+        <div>
+          <h2 className="text-base font-bold text-slate-900">Web Domain Policies</h2>
+          <p className="text-xs text-slate-500">
+            Default for unknown domains: <strong>{domainPolicies?.default_unknown_policy || 'user_content_only'}</strong>. A human sets <code>allow</code> only after reviewing site terms and robots rules.
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr className="border-b border-slate-200 text-slate-500">
+                <th className="py-2 pr-3">Domain</th>
+                <th className="py-2 pr-3">Policy</th>
+                <th className="py-2 pr-3">Terms Checked</th>
+                <th className="py-2 pr-3">Reviewed By</th>
+                <th className="py-2 pr-3">Notes</th>
+                <th className="py-2">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(domainPolicies?.domains || []).map((d: any) => (
+                <tr key={d.domain} className="border-b border-slate-100 last:border-0">
+                  <td className="py-2 pr-3 font-mono font-semibold text-slate-800">{d.domain}</td>
+                  <td className="py-2 pr-3">
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                      d.policy === 'allow' ? 'bg-emerald-100 text-emerald-800' :
+                      d.policy === 'blocked' ? 'bg-rose-100 text-rose-800' :
+                      'bg-amber-100 text-amber-800'
+                    }`}>
+                      {d.policy}
+                    </span>
+                  </td>
+                  <td className="py-2 pr-3 text-slate-600">{d.terms_checked_date || '—'}</td>
+                  <td className="py-2 pr-3 text-slate-600">{d.reviewed_by || '—'}</td>
+                  <td className="py-2 pr-3 text-slate-600">{d.notes}</td>
+                  <td className="py-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingDomain(d.domain);
+                        setEditPolicy(d.policy);
+                        setReviewerName(d.reviewed_by || '');
+                        setTermsUrl(d.terms_url || '');
+                        setPolicyError(null);
+                      }}
+                      className="text-blue-600 hover:underline font-semibold cursor-pointer"
+                    >
+                      Edit
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {editingDomain && (
+          <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+            <div className="font-bold text-slate-900">Update policy for {editingDomain}</div>
+            {policyError && <div className="text-rose-700 font-semibold">{policyError}</div>}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <select
+                value={editPolicy}
+                onChange={(e) => setEditPolicy(e.target.value as any)}
+                className="p-2 rounded border border-slate-300 bg-white"
+              >
+                <option value="user_content_only">user_content_only</option>
+                <option value="allow">allow</option>
+                <option value="blocked">blocked</option>
+              </select>
+              <input
+                type="text"
+                value={reviewerName}
+                onChange={(e) => setReviewerName(e.target.value)}
+                placeholder="Human reviewer name *"
+                className="p-2 rounded border border-slate-300 bg-white"
+              />
+              <input
+                type="url"
+                value={termsUrl}
+                onChange={(e) => setTermsUrl(e.target.value)}
+                placeholder="https://example.com/terms *"
+                className="p-2 rounded border border-slate-300 bg-white"
+              />
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  policyMutation.mutate({
+                    domain: editingDomain,
+                    payload: { policy: editPolicy, reviewer_name: reviewerName, terms_url: termsUrl },
+                  })
+                }
+                disabled={policyMutation.isPending}
+                className="px-3 py-1.5 rounded bg-slate-900 text-white font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Save Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingDomain(null)}
+                className="px-3 py-1.5 rounded border border-slate-300 text-slate-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     RERANKER_MODEL: str = os.getenv("RERANKER_MODEL", "")
     RENDER_JS_PAGES: bool = os.getenv("RENDER_JS_PAGES", "false").lower() in ("true", "1", "yes")
     CRAWL4AI_URL: str = os.getenv("CRAWL4AI_URL", "")
+    ALLOW_USER_PAGE_SUBMIT: bool = os.getenv("ALLOW_USER_PAGE_SUBMIT", "false").lower() in ("true", "1", "yes")
     AUTOCOMPLETE_GEOCODE_URL: str = os.getenv("AUTOCOMPLETE_GEOCODE_URL", "https://photon.komoot.io/api")
     SEARCH_MAX_QUERIES: int = int(os.getenv("SEARCH_MAX_QUERIES", "8"))
     FETCH_MAX_PAGES: int = int(os.getenv("FETCH_MAX_PAGES", "12"))
