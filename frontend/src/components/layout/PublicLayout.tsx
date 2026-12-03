@@ -9,7 +9,8 @@ import {
   LogOut,
   Moon,
   Sun,
-  Building2
+  Building2,
+  ShieldCheck
 } from 'lucide-react';
 
 export const PublicLayout: React.FC = () => {
@@ -148,6 +149,17 @@ export const PublicLayout: React.FC = () => {
               >
                 <Building2 size={16} className="text-[#5c5c5c]" />
                 <span>Builder Portal</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  navigate('/admin');
+                }}
+              >
+                <ShieldCheck size={16} className="text-[#5c5c5c]" />
+                <span>Admin</span>
               </button>
 
               <button
