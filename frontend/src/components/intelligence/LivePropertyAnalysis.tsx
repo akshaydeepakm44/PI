@@ -58,6 +58,7 @@ export const LivePropertyAnalysis: React.FC = () => {
   const [relevantCount, setRelevantCount] = useState(0);
   const [readCount, setReadCount] = useState(0);
   const [waitingReviewDomains, setWaitingReviewDomains] = useState<string[]>([]);
+  const [emptyReadState, setEmptyReadState] = useState(false);
   const [mapCenterLat, setMapCenterLat] = useState<number | null>(null);
   const [mapCenterLon, setMapCenterLon] = useState<number | null>(null);
   const [reconciliation, setReconciliation] = useState<any>(null);
@@ -115,6 +116,7 @@ export const LivePropertyAnalysis: React.FC = () => {
     setRelevantCount(res.relevant_count ?? (res.sources_checked || []).length);
     setReadCount(res.read_count ?? (res.sources_checked || []).filter((s: any) => s.status !== 'skipped').length);
     setWaitingReviewDomains(res.waiting_review_domains || []);
+    setEmptyReadState(Boolean(res.empty_read_state) || ((res.sources_checked || []).length > 0 && (res.read_count ?? (res.sources_checked || []).filter((s: any) => s.status === 'read').length) === 0));
     setMapCenterLat(res.map_center_lat ?? null);
     setMapCenterLon(res.map_center_lon ?? null);
     setReconciliation(res.reconciliation || null);
@@ -218,7 +220,7 @@ export const LivePropertyAnalysis: React.FC = () => {
     }
   };
 
-  const handleSearchOtherSources = async (selectedProject?: string) => {
+  const handleSearchOtherSources = async (selectedProject?: string, includeExtended: boolean = false) => {
     const proj = (selectedProject || searchProject).trim();
     const loc = searchLocality.trim();
     const cityVal = searchCity.trim();
@@ -228,6 +230,7 @@ export const LivePropertyAnalysis: React.FC = () => {
     }
     setErrorMsg(null);
     setSearchUnavailable(false);
+    setEmptyReadState(false);
     setSearchProgress([
       'Searching allowed public sources…',
       'Reading allowed pages and verifying quotes…',
@@ -242,6 +245,7 @@ export const LivePropertyAnalysis: React.FC = () => {
         selected_project: selectedProject,
         source_url: urlInput.trim() || undefined,
         job_id: blockedInfo?.job_id ?? jobId,
+        include_extended: includeExtended,
       });
       if (res.status === 'search_unavailable') {
         setSearchUnavailable(true);
@@ -583,6 +587,60 @@ export const LivePropertyAnalysis: React.FC = () => {
                   {FIELD_LABELS.filter(([k]) => Boolean((editableValues[k] || '').trim())).length} of 15 fields filled
                 </span>
               </div>
+              {emptyReadState && sourcesChecked.length > 0 && (
+                <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 space-y-3" data-testid="empty-read-panel">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-amber-950">
+                      We found {sourcesChecked.length} relevant pages, but we can&apos;t read them yet
+                    </h3>
+                    <p className="text-xs text-amber-900">
+                      Domains found:{' '}
+                      <span className="font-mono font-semibold">
+                        {Array.from(new Set(sourcesChecked.map((s) => s.domain).filter(Boolean))).join(', ')}
+                      </span>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href="/admin/sources"
+                      className="px-3 py-1.5 rounded-lg bg-amber-900 text-white text-xs font-semibold"
+                    >
+                      Ask an admin to review these sites
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowPasteFallback(true);
+                        document.getElementById('pasted-listing-text')?.focus();
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-amber-400 text-amber-950 text-xs font-semibold cursor-pointer"
+                    >
+                      Paste the listing text
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowPasteFallback(true);
+                        document.getElementById('upload-page-pdf')?.focus();
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-amber-400 text-amber-950 text-xs font-semibold cursor-pointer"
+                    >
+                      Upload the page as PDF or screenshots
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowPasteFallback(true);
+                        document.getElementById('upload-page-pdf')?.focus();
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-amber-400 text-amber-950 text-xs font-semibold cursor-pointer"
+                    >
+                      Upload the builder&apos;s brochure
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div>
                 {sourcesChecked.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
@@ -759,6 +817,7 @@ export const LivePropertyAnalysis: React.FC = () => {
               {coverageReport && (
                 <CoverageReportCard
                   coverage={coverageReport}
+                  onSearchMoreDetails={() => handleSearchOtherSources(undefined, true)}
                   onFillField={(key, val) => {
                     setEditableValues((prev) => ({ ...prev, [key]: val }));
                     setCoverageReport((prev) => {
@@ -951,6 +1010,7 @@ export const LivePropertyAnalysis: React.FC = () => {
               {coverageReport && (
                 <CoverageReportCard
                   coverage={coverageReport}
+                  onSearchMoreDetails={() => handleSearchOtherSources(undefined, true)}
                   onFillField={(key, val) => {
                     setEditableValues((prev) => ({ ...prev, [key]: val }));
                     setCoverageReport((prev) => {

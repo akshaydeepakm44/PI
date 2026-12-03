@@ -419,10 +419,10 @@ def update_domain_policy(
         f.write("\n")
 
     audit = models.AuditLog(
-        actor_id=admin.id,
+        user_id=admin.id,
         action="update_domain_policy",
-        entity_type="domain_policy",
-        entity_id=0,
+        target_type="domain_policy",
+        target_id=0,
         details=f"domain={clean_domain}; {prev_policy} -> {payload.policy}; reviewer={payload.reviewer_name.strip()}; terms_url={payload.terms_url.strip()}",
     )
     db.add(audit)
@@ -497,3 +497,97 @@ def admin_search_provider_status(
     from app.services.web_search import get_provider_logs
 
     return {"provider_calls": get_provider_logs(limit=50)}
+
+
+def _estimate_fields_for_tier(tier: str) -> List[str]:
+    if tier == "official":
+        return ["rera_id", "project_status", "possession_date", "total_units", "commencement_certificate"]
+    if tier == "builder":
+        return ["builder_name", "address", "total_price_range_inr", "bhk_types", "amenities_list", "carpet_area_sqft_range"]
+    if tier == "rating_agency":
+        return ["years_in_business", "completed_projects_count", "past_delivery_delays"]
+    if tier == "news":
+        return ["project_status", "launch_date", "delay_history"]
+    return ["total_price_range_inr", "bhk_types"]
+
+
+async def _check_robots_readonly(domain: str) -> str:
+    import httpx
+    from app.services.web_fetcher import validate_and_resolve_url
+
+    robots_url = f"https://{domain}/robots.txt"
+    try:
+        validate_and_resolve_url(robots_url)
+        async with httpx.AsyncClient(timeout=4.0, follow_redirects=False) as client:
+            resp = await client.get(robots_url, headers={"User-Agent": "HI-IN-PropertyAnalysis/1.0"})
+        if resp.status_code == 404:
+            return "not_found_404"
+        if resp.status_code >= 400:
+            return f"http_{resp.status_code}"
+        txt = resp.text.lower()
+        if "user-agent: *" in txt and "disallow: /" in txt:
+            # Check if exact "disallow: /\n" or "disallow: /\r"
+            for line in txt.splitlines():
+                if line.strip() == "disallow: /":
+                    return "disallow_all"
+        if "disallow:" in txt:
+            return "disallow_paths"
+        return "allowed"
+    except Exception:
+        return "unreachable"
+
+
+@router.get("/domain-review-shortcut")
+async def get_domain_review_shortcut(
+    domains: Optional[str] = None,
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_role(["admin"])),
+):
+    """
+    Domain review shortcut: lists domains with pages found, fields they could fill,
+    terms/robots links, read-only robots.txt check, login/paywall status, and sample link.
+    """
+    from app.services.web_search import classify_domain_tier, load_source_policy
+
+    pol = load_source_policy()
+    requested = [d.strip().lower() for d in (domains or "").split(",") if d.strip()]
+    rows = (
+        db.query(models.DomainReviewQueue)
+        .filter(models.DomainReviewQueue.status == "pending")
+        .order_by(desc(models.DomainReviewQueue.relevant_hits))
+        .all()
+    )
+    row_map = {r.domain.lower(): r for r in rows}
+
+    target_domains: List[str] = list(requested)
+    for r in rows:
+        if r.domain.lower() not in target_domains:
+            target_domains.append(r.domain.lower())
+    for seed in pol.get("pending_review_queue", []):
+        dom = (seed.get("domain") or "").lower()
+        if dom and dom not in target_domains:
+            target_domains.append(dom)
+
+    import asyncio
+    target_slice = target_domains[:15]
+    robots_results = await asyncio.gather(*[_check_robots_readonly(d) for d in target_slice])
+    items = []
+    for dom, robots_res in zip(target_slice, robots_results):
+        tier = classify_domain_tier(f"https://{dom}/", policy=pol)
+        r_obj = row_map.get(dom)
+        dp_entry = pol.get("domain_policies", {}).get(dom, {})
+        notes_low = (dp_entry.get("notes") or "").lower()
+        login_pw = "yes" if ("login" in notes_low or "paywall" in notes_low) else ("no" if robots_res in ("allowed", "not_found_404") else "unknown")
+        items.append({
+            "domain": dom,
+            "tier": tier,
+            "pages_found": r_obj.relevant_hits if r_obj else 1,
+            "fields_could_fill": _estimate_fields_for_tier(tier),
+            "terms_url": dp_entry.get("terms_url") or f"https://{dom}/terms",
+            "robots_url": f"https://{dom}/robots.txt",
+            "robots_check": robots_res,
+            "login_or_paywall": login_pw,
+            "sample_page_url": f"https://{dom}/",
+            "current_policy": dp_entry.get("policy") or "user_content_only",
+        })
+    return {"count": len(items), "domains": items}

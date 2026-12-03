@@ -12,7 +12,10 @@ from typing import Any, Callable, Dict, List, Optional
 from app.config import settings
 from app.services.fields_catalogue import (
     build_coverage_report,
+    get_core_fields,
+    get_extended_fields,
     get_field_map,
+    get_important_fields,
     get_required_fields,
     plan_queries_for_gaps,
 )
@@ -255,6 +258,7 @@ class PropertyResearchAgent:
         locality: Optional[str] = None,
         city: Optional[str] = None,
         builder: Optional[str] = None,
+        include_extended: bool = False,
         job: Optional[Any] = None,
         db: Optional[Any] = None,
     ) -> Dict[str, Any]:
@@ -265,8 +269,10 @@ class PropertyResearchAgent:
         fetched_pages: Dict[str, FetchResult] = {}
         seen_urls = set()
         blocked_domains: List[str] = []
+        waiting_review_domains: List[str] = []
         ignored_irrelevant_count = 0
         repair_counts: Dict[str, int] = {}
+        searched_tiers: List[str] = ["core"]
 
         def log_step(
             step_num: int,
@@ -319,8 +325,8 @@ class PropertyResearchAgent:
             }
 
         step = 1
-        # UNDERSTAND & PLAN
-        queries = plan_queries_for_gaps(project_name, locality, city, builder, missing_keys=None, max_queries=4)
+        # UNDERSTAND & PLAN (Core fields first)
+        queries = plan_queries_for_gaps(project_name, locality, city, builder, missing_keys=None, tier="core", max_queries=4)
         log_step(
             step,
             "PLAN",
@@ -393,7 +399,7 @@ class PropertyResearchAgent:
                 pol = get_domain_policy(sr.url)
                 dom = pol.get("domain") or sr.domain
                 if sr.tier == "reference":
-                    sources_checked.append({"url": sr.url, "domain": dom, "tier": sr.tier, "date": sr.published_date or "n/a", "status": "skipped", "reason": "reference/other tier not used for project fields"})
+                    sources_checked.append({"url": sr.url, "domain": dom, "tier": sr.tier, "date": sr.published_date or "not read", "status": "skipped", "reason": "reference/other tier not used for project fields"})
                     step += 1
                     log_step(
                         step,
@@ -406,9 +412,14 @@ class PropertyResearchAgent:
                     continue
 
                 if pol.get("policy") != "allow":
-                    if dom and dom not in blocked_domains:
-                        blocked_domains.append(dom)
-                    sources_checked.append({"url": sr.url, "domain": dom, "tier": sr.tier, "date": sr.published_date or "n/a", "status": "skipped", "reason": f"domain_policy_{pol.get('policy')}"})
+                    pol_state = pol.get("policy") or "user_content_only"
+                    if pol_state == "blocked":
+                        if dom and dom not in blocked_domains:
+                            blocked_domains.append(dom)
+                    else:
+                        if dom and dom not in waiting_review_domains:
+                            waiting_review_domains.append(dom)
+                    sources_checked.append({"url": sr.url, "domain": dom, "tier": sr.tier, "date": sr.published_date or "not read", "status": "skipped", "reason": f"domain_policy_{pol_state}"})
                     step += 1
                     log_step(
                         step,
@@ -432,7 +443,7 @@ class PropertyResearchAgent:
                 fetched = await self.page_fetcher.fetch(sr.url)
                 fetched_pages[sr.url] = fetched
                 if not fetched.ok:
-                    sources_checked.append({"url": sr.url, "domain": dom, "tier": sr.tier, "date": sr.published_date or "n/a", "status": "skipped", "reason": fetched.blocked_reason or "fetch_blocked"})
+                    sources_checked.append({"url": sr.url, "domain": dom, "tier": sr.tier, "date": sr.published_date or "not read", "status": "skipped", "reason": fetched.blocked_reason or "fetch_blocked"})
                     log_step(
                         step,
                         "OBSERVE",
@@ -498,6 +509,11 @@ class PropertyResearchAgent:
             if stop_reason.startswith("llm_stopped") or stop_reason in ("budget_exhausted", "step_cap"):
                 break
 
+            # Stop early without looping if relevant pages were found but NONE could be read
+            if candidate_urls and not any(p.ok for p in fetched_pages.values()) and (blocked_domains or waiting_review_domains):
+                stop_reason = "all_sources_blocked_or_unreviewed"
+                break
+
             # CHECK phase
             step += 1
             check = self._run_deterministic_check(
@@ -514,7 +530,21 @@ class PropertyResearchAgent:
             )
 
             if check["passed"]:
-                stop_reason = "all_required_verified"
+                # Spend remaining budget on Important fields, and Extended only if requested
+                missing_imp = [f["key"] for f in get_important_fields() if f["key"] not in extracted_fields]
+                if missing_imp and "important" not in searched_tiers and self.budget.can_search():
+                    searched_tiers.append("important")
+                    queries = plan_queries_for_gaps(project_name, locality, city, builder, missing_keys=missing_imp, tier="important", max_queries=3)
+                    if queries:
+                        continue
+                if include_extended:
+                    missing_ext = [f["key"] for f in get_extended_fields() if f["key"] not in extracted_fields]
+                    if missing_ext and "extended" not in searched_tiers and self.budget.can_search():
+                        searched_tiers.append("extended")
+                        queries = plan_queries_for_gaps(project_name, locality, city, builder, missing_keys=missing_ext, tier="extended", max_queries=3)
+                        if queries:
+                            continue
+                stop_reason = "all_core_verified"
                 break
 
             if round_new_facts == 0:
@@ -548,12 +578,15 @@ class PropertyResearchAgent:
             )
 
         # REPORT phase
+        any_read = any(p.ok for p in fetched_pages.values())
         coverage = build_coverage_report(
             extracted_fields=extracted_fields,
             conflicts=conflicts,
             budget_exhausted=(stop_reason == "budget_exhausted"),
             blocked_domains=blocked_domains,
-            searched_groups=None if not fetched_pages else list({fmap[k]["group_id"] for k in extracted_fields if k in fmap}),
+            waiting_review_domains=waiting_review_domains,
+            searched_tiers=searched_tiers,
+            any_source_read=any_read,
         )
         step += 1
         log_step(
@@ -566,11 +599,26 @@ class PropertyResearchAgent:
         )
 
         all_providers_failed = (search_errors > 0 and total_raw_results == 0)
-        final_status = "search_unavailable" if all_providers_failed else "completed"
+        empty_read_state = (stop_reason == "all_sources_blocked_or_unreviewed")
+        final_status = (
+            "search_unavailable"
+            if all_providers_failed
+            else ("empty_read" if empty_read_state else "completed")
+        )
         provider_status = getattr(self.search_provider, "provider_status", [])
 
         return {
             "status": final_status,
+            "empty_read_state": empty_read_state,
+            "what_you_can_do_now": (
+                [
+                    "Ask an admin to review these sites",
+                    "Paste the listing text",
+                    "Upload the page as PDF or screenshots",
+                ]
+                if empty_read_state
+                else []
+            ),
             "message": "Web search is not available right now" if all_providers_failed else None,
             "stop_reason": stop_reason,
             "elapsed_seconds": round(time.time() - t_start, 2),

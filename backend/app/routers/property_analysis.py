@@ -63,6 +63,7 @@ class SearchSourcesRequest(BaseModel):
     selected_project: Optional[str] = Field(None, max_length=200)
     source_url: Optional[str] = Field(None, max_length=1000)
     job_id: Optional[int] = None
+    include_extended: bool = False
 
 
 def _tag_fields_source(
@@ -979,6 +980,7 @@ async def search_other_sources(
         locality=loc,
         city=city,
         builder=builder,
+        include_extended=payload.include_extended,
         db=db,
     )
     queries = agent_res.get("queries_run") or [
@@ -1081,6 +1083,8 @@ async def search_other_sources(
     return {
         "job_id": job.id,
         "status": job.status,
+        "empty_read_state": bool(agent_res.get("empty_read_state")),
+        "what_you_can_do_now": agent_res.get("what_you_can_do_now") or [],
         "blocked": False,
         "source_label": "from other sources (unverified)",
         "queries_run": queries,

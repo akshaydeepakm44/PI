@@ -182,6 +182,12 @@ export const adminApi = {
     const res = await api.get('/admin/domain-review-queue');
     return res.data;
   },
+  getDomainReviewShortcut: async (domains?: string[]): Promise<{ count: number; domains: Array<any> }> => {
+    const res = await api.get('/admin/domain-review-shortcut', {
+      params: domains && domains.length ? { domains: domains.join(',') } : undefined,
+    });
+    return res.data;
+  },
   updateDomainPolicy: async (
     domain: string,
     payload: { policy: 'allow' | 'user_content_only' | 'blocked'; reviewer_name: string; terms_url: string; notes?: string }
@@ -445,6 +451,7 @@ export const propertyAnalysisApi = {
     selected_project?: string;
     source_url?: string;
     job_id?: number | null;
+    include_extended?: boolean;
   }) => {
     const res = await api.post('/v1/property-analysis/search-sources', payload, { timeout: 60000 });
     return res.data;

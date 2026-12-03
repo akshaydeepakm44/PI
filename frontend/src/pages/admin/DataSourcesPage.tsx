@@ -24,10 +24,16 @@ export const DataSourcesPage: React.FC = () => {
     queryFn: () => adminApi.getDomainReviewQueue()
   });
 
+  const { data: reviewShortcut } = useQuery({
+    queryKey: ['admin-domain-review-shortcut'],
+    queryFn: () => adminApi.getDomainReviewShortcut()
+  });
+
   const [editingDomain, setEditingDomain] = useState<string | null>(null);
   const [editPolicy, setEditPolicy] = useState<'allow' | 'user_content_only' | 'blocked'>('user_content_only');
   const [reviewerName, setReviewerName] = useState('');
   const [termsUrl, setTermsUrl] = useState('');
+  const [policyNote, setPolicyNote] = useState('');
   const [policyError, setPolicyError] = useState<string | null>(null);
 
   const policyMutation = useMutation({
@@ -35,9 +41,11 @@ export const DataSourcesPage: React.FC = () => {
       adminApi.updateDomainPolicy(domain, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-domain-policies'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-domain-review-shortcut'] });
       setEditingDomain(null);
       setReviewerName('');
       setTermsUrl('');
+      setPolicyNote('');
       setPolicyError(null);
     },
     onError: (err: any) => {
@@ -261,6 +269,71 @@ export const DataSourcesPage: React.FC = () => {
         )}
       </div>
 
+      {/* Domain Review Shortcut */}
+      {reviewShortcut && reviewShortcut.domains && reviewShortcut.domains.length > 0 && (
+        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3" data-testid="domain-review-shortcut">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              Review these {reviewShortcut.domains.length} domains
+            </h2>
+            <p className="text-xs text-slate-600">
+              Read-only robots.txt check and estimated fields. Reviewer name and Terms URL are required before saving.
+            </p>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {reviewShortcut.domains.map((item: any) => (
+              <div key={item.domain} className="py-3 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono font-bold text-slate-900">{item.domain}</span>
+                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">
+                      tier: {item.tier}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-800 text-[10px] font-semibold">
+                      {item.pages_found} pages found
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 text-[10px] font-semibold">
+                      robots.txt: {item.robots_check}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-900 text-[10px] font-semibold">
+                      login/paywall: {item.login_or_paywall}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-600">
+                    Could fill: <span className="font-medium">{(item.fields_could_fill || []).join(', ')}</span>
+                  </div>
+                  <div className="flex items-center gap-3 text-[11px]">
+                    <a href={item.terms_url} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">
+                      Terms URL
+                    </a>
+                    <a href={item.robots_url} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">
+                      robots.txt
+                    </a>
+                    <a href={item.sample_page_url} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">
+                      Sample page
+                    </a>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingDomain(item.domain);
+                    setEditPolicy(item.current_policy || 'user_content_only');
+                    setReviewerName('');
+                    setTermsUrl(item.terms_url || '');
+                    setPolicyNote('');
+                    setPolicyError(null);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer shrink-0"
+                >
+                  Review
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Domain Policies Table */}
       <div className="bg-white p-6 rounded-lg border border-brand-border space-y-3">
         <div>
@@ -346,15 +419,31 @@ export const DataSourcesPage: React.FC = () => {
                 className="p-2 rounded border border-slate-300 bg-white"
               />
             </div>
+            <input
+              type="text"
+              value={policyNote}
+              onChange={(e) => setPolicyNote(e.target.value)}
+              placeholder="Review note (optional)"
+              className="w-full p-2 rounded border border-slate-300 bg-white"
+            />
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  if (!reviewerName.trim() || !termsUrl.trim()) {
+                    setPolicyError('Reviewer name and Terms URL are required before saving.');
+                    return;
+                  }
                   policyMutation.mutate({
                     domain: editingDomain,
-                    payload: { policy: editPolicy, reviewer_name: reviewerName, terms_url: termsUrl },
-                  })
-                }
+                    payload: {
+                      policy: editPolicy,
+                      reviewer_name: reviewerName.trim(),
+                      terms_url: termsUrl.trim(),
+                      notes: policyNote.trim() || undefined,
+                    },
+                  });
+                }}
                 disabled={policyMutation.isPending}
                 className="px-3 py-1.5 rounded bg-slate-900 text-white font-semibold cursor-pointer disabled:opacity-50"
               >

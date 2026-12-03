@@ -124,6 +124,18 @@ def test_relevance_gate_drops_unrelated_results_and_page_gate(monkeypatch):
             ),
         ]
 
+    from app.services.web_search import load_source_policy as _orig_load_policy
+
+    def _test_policy():
+        pol = dict(_orig_load_policy())
+        dp = dict(pol.get("domain_policies") or {})
+        dp["thehindu.com"] = {"policy": "allow", "reviewed_by": "test_fixture", "terms_url": "https://thehindu.com/terms"}
+        dp["en.wikipedia.org"] = {"policy": "allow", "reviewed_by": "test_fixture", "terms_url": "https://en.wikipedia.org/terms"}
+        dp["wikipedia.org"] = {"policy": "allow", "reviewed_by": "test_fixture", "terms_url": "https://wikipedia.org/terms"}
+        pol["domain_policies"] = dp
+        return pol
+
+    monkeypatch.setattr("app.services.web_search.load_source_policy", _test_policy)
     monkeypatch.setattr(settings, "SEARXNG_URL", "http://searxng.internal:8080")
     monkeypatch.setattr(settings, "DEEPSEEK_API_KEY", "")
     monkeypatch.setattr("app.routers.property_analysis.fetch_safe_url", fake_fetch_safe_url)

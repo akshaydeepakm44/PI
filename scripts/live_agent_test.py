@@ -29,20 +29,36 @@ async def main() -> int:
     )
 
     cov = res.get("coverage") or {}
+    tiers = cov.get("tiers") or {}
     trace = res.get("trace") or []
     repairs = [t for t in trace if t.get("phase") == "REPAIR" or t.get("repair")]
     usage = res.get("usage") or {}
+    sources_checked = res.get("sources_checked") or []
+    kept_count = len(sources_checked)
+    ignored_count = res.get("ignored_irrelevant_count", 0)
 
     print("=== LIVE AGENT TEST RESULT ===")
     print("Status:", res.get("status"), "| Stop reason:", res.get("stop_reason"))
     print("Seconds:", res.get("elapsed_seconds"))
     print("Queries:", json.dumps(res.get("queries_run") or [], indent=2))
-    print("Ignored off-project results:", res.get("ignored_irrelevant_count", 0))
-    print("Sources checked:", json.dumps(res.get("sources_checked") or [], indent=2))
-    print("Fields filled:", cov.get("summary_label"))
-    for k, v in (res.get("extracted_fields") or {}).items():
-        if isinstance(v, dict) and v.get("value") is not None:
-            print(f"  - {k}: {v.get('value')} (source={v.get('source_domain')})")
+    print(f"Results kept: {kept_count} | Ignored off-project: {ignored_count}")
+    print("Sources checked:", json.dumps(sources_checked, indent=2))
+    print(
+        "Coverage:",
+        (tiers.get("core") or {}).get("label"),
+        "|",
+        (tiers.get("important") or {}).get("label"),
+        "|",
+        (tiers.get("extended") or {}).get("label"),
+    )
+    print("Core & Important fields filled (with sources and quotes):")
+    for grp in cov.get("groups") or []:
+        for fld in grp.get("fields") or []:
+            if fld.get("priority_tier") in ("core", "important") and fld.get("value") not in (None, "", []):
+                print(
+                    f"  - [{fld.get('priority_tier')}] {fld.get('key')}: {fld.get('value')} "
+                    f"(source={fld.get('source_domain')}, quote={fld.get('quote')!r})"
+                )
     print("Repairs taken:", json.dumps(repairs, indent=2))
     print("Step trace summary:")
     for t in trace:

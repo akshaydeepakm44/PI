@@ -223,11 +223,11 @@ def test_fields_catalogue_16_groups_and_coverage_states():
         blocked_domains=["99acres.com"],
         searched_groups=["identity", "status_timeline"],
     )
-    assert "of" in cov["summary_label"] and "fields filled" in cov["summary_label"]
+    assert cov["summary_label"] == "Core: 2 of 12"
     statuses = {f["status"] for g in cov["groups"] for f in g["fields"]}
     assert "found" in statuses
     assert "conflict" in statuses
-    assert "not_searched_budget" in statuses
+    assert "not_searched_yet" in statuses
 
 
 @pytest.mark.anyio
@@ -334,7 +334,7 @@ async def test_agent_loop_check_and_repair_cases(monkeypatch):
 
     assert res["status"] == "completed"
     assert res["ignored_irrelevant_count"] >= 1
-    assert "portal.com" in res["coverage"]["blocked_domains"]
+    assert "portal.com" in res["coverage"]["waiting_review_domains"]
     assert res["extracted_fields"]["rera_id"]["value"] == "P03280001234"
     # Official tier beats builder on possession_date, and conflict is preserved
     assert "possession_date" in res["conflicts"]

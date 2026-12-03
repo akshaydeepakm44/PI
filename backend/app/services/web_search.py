@@ -6,6 +6,7 @@ production deployments may replace SearXNGSearchProvider with a licensed search 
 import hashlib
 import json
 import os
+import re
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -66,7 +67,32 @@ def canonicalize_url(raw_url: str) -> str:
     return urlunparse((parsed.scheme.lower(), parsed.netloc.lower(), clean_path, parsed.params, urlencode(q), ""))
 
 
-def classify_domain_tier(url: str, builder_domain: Optional[str] = None, policy: Optional[Dict[str, Any]] = None) -> str:
+_BUILDER_GENERIC_WORDS = {
+    "builders", "builder", "developers", "developer", "constructions", "construction",
+    "homes", "housing", "infra", "infratech", "properties", "property", "realty",
+    "group", "projects", "estates", "ventures", "india", "limited", "ltd", "pvt",
+}
+
+
+def _domain_matches_builder(domain: str, host: str, builder_name: Optional[str]) -> bool:
+    if not builder_name:
+        return False
+    tokens = [
+        t for t in re.findall(r"[a-z0-9]+", builder_name.lower())
+        if len(t) >= 3 and t not in _BUILDER_GENERIC_WORDS
+    ]
+    if not tokens:
+        return False
+    target = f"{domain} {host}".lower()
+    return any(tok in target for tok in tokens)
+
+
+def classify_domain_tier(
+    url: str,
+    builder_domain: Optional[str] = None,
+    policy: Optional[Dict[str, Any]] = None,
+    builder_name: Optional[str] = None,
+) -> str:
     pol = policy or load_source_policy()
     domain, host = extract_domain_and_host(url)
     if not domain:
@@ -86,6 +112,8 @@ def classify_domain_tier(url: str, builder_domain: Optional[str] = None, policy:
         if host == nw or host.endswith("." + nw) or domain == nw:
             return "news"
     if builder_domain and (host == builder_domain or host.endswith("." + builder_domain) or domain == builder_domain):
+        return "builder"
+    if _domain_matches_builder(domain, host, builder_name):
         return "builder"
     for pt in pol.get("portal_domains", []):
         if host == pt or host.endswith("." + pt) or domain == pt:
@@ -207,6 +235,7 @@ class SearXNGSearchProvider(SearchProvider):
         raw_results: List[Dict[str, Any]],
         max_results: int = 10,
         builder_domain: Optional[str] = None,
+        builder_name: Optional[str] = None,
     ) -> List[SearchResult]:
         policy = load_source_policy()
         tiers_map = policy.get("tiers", {})
@@ -221,7 +250,7 @@ class SearXNGSearchProvider(SearchProvider):
             canon = canonicalize_url(raw_url)
             if canon in seen_urls:
                 continue
-            tier = classify_domain_tier(canon, builder_domain=builder_domain, policy=policy)
+            tier = classify_domain_tier(canon, builder_domain=builder_domain, policy=policy, builder_name=builder_name)
             if tier == "ignored":
                 continue
 
@@ -410,7 +439,12 @@ class DeepSeekSearchProvider(SearchProvider):
 
         raw_items = data.get("results") or data.get("data") or []
         helper = SearXNGSearchProvider()
-        results = helper.parse_results(raw_items, max_results=max_results, builder_domain=builder_domain)
+        results = helper.parse_results(
+            raw_items,
+            max_results=max_results,
+            builder_domain=builder_domain,
+            builder_name=kwargs.get("builder_name") if "kwargs" in locals() else None,
+        )
         _SEARCH_CACHE[cache_key] = (now, results)
         return results
 
