@@ -81,7 +81,7 @@ def test_shared_builder_schema_matches_backend_and_frontend():
         assert json.load(f1) == json.load(f2)
 
 
-def test_state_machine_save_publish_unpublish_snapshot_and_locking(seller_headers):
+def test_state_machine_save_publish_unpublish_snapshot_and_locking(seller_headers, admin_headers):
     client = TestClient(app)
 
     # 1. Create partial draft -> must NOT appear on public listing
@@ -123,11 +123,21 @@ def test_state_machine_save_publish_unpublish_snapshot_and_locking(seller_header
     assert r_conflict.status_code == 409
     assert r_conflict.json()["detail"]["latest"]["version"] == v2
 
-    # 4. Publish when complete -> 200 and appears on public listing
+    # 4. Seller publish when complete -> 200 with pending_review (not yet on public listing)
     r_pub = client.post(f"/api/properties/{prop_id}/publish", headers=seller_headers, json={"version": v2})
     assert r_pub.status_code == 200
-    assert r_pub.json()["status"] == "published"
-    v3 = r_pub.json()["version"]
+    assert r_pub.json()["status"] == "pending_review"
+    assert prop_id not in [p["id"] for p in client.get("/api/properties").json()]
+
+    # Admin approves -> published and appears on public listing
+    r_adm = client.patch(
+        f"/api/admin/properties/{prop_id}/status",
+        headers=admin_headers,
+        json={"status": "published", "reason": "Verified"},
+    )
+    assert r_adm.status_code == 200
+    assert r_adm.json()["status"] == "published"
+    v3 = r_adm.json()["version"]
     assert prop_id in [p["id"] for p in client.get("/api/properties").json()]
 
     # 5. Edit published property -> buyer still sees published snapshot, has_unpublished_changes == True

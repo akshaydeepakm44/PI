@@ -7,6 +7,8 @@ from sqlalchemy import desc
 from app.database import get_db
 from app import models, schemas
 from app.auth import require_role
+from app.routers.properties import _snapshot_property
+from app.routers.uploads import invalidate_published_photo_cache
 from app.services.pipeline import run_property_research
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -39,10 +41,14 @@ def get_admin_overview(
 
 @router.get("/properties", response_model=List[schemas.PropertyOut])
 def admin_list_properties(
+    status: Optional[str] = None,
     db: Session = Depends(get_db),
     admin: models.User = Depends(require_role(["admin"]))
 ):
-    return db.query(models.Property).order_by(desc(models.Property.created_at)).all()
+    q = db.query(models.Property)
+    if status:
+        q = q.filter(models.Property.status == status)
+    return q.order_by(desc(models.Property.created_at)).all()
 
 
 @router.patch("/properties/{property_id}/status", response_model=schemas.PropertyOut)
@@ -52,14 +58,22 @@ def admin_update_listing_status(
     db: Session = Depends(get_db),
     admin: models.User = Depends(require_role(["admin"]))
 ):
+    if payload.status not in ("draft", "pending_review", "published", "suspended"):
+        raise HTTPException(status_code=400, detail="Invalid status. Must be draft, pending_review, published, or suspended")
+
     prop = db.query(models.Property).filter(models.Property.id == property_id).first()
     if not prop:
         raise HTTPException(status_code=404, detail="Property not found")
 
     old_status = prop.status
     prop.status = payload.status
+    prop.version = (prop.version or 1) + 1
+    if payload.status == "published":
+        prop.has_unpublished_changes = False
+        prop.published_snapshot = _snapshot_property(prop)
     db.commit()
     db.refresh(prop)
+    invalidate_published_photo_cache()
 
     audit = models.AuditLog(
         user_id=admin.id,

@@ -683,9 +683,19 @@ def test_photo_variant_access_and_deletion(client_and_users):
     )
     assert upd_res.status_code == 200, upd_res.text
 
-    # Publish property
+    # Seller submits for review -> pending_review (photos still stay private!)
     pub_res = client.post(f"/api/properties/{prop_id}/publish", headers=hdr_a, json={"version": upd_res.json()["version"]})
     assert pub_res.status_code == 200, pub_res.text
+    assert pub_res.json()["status"] == "pending_review"
+    assert client.get(main_url).status_code == 401
+
+    # Admin approves -> published (now original, thumb, med, media_slot, site_plan -> 200 anonymous)
+    adm_pub = client.patch(
+        f"/api/admin/properties/{prop_id}/status",
+        headers=hdr_adm,
+        json={"status": "published", "reason": "Approved"},
+    )
+    assert adm_pub.status_code == 200, adm_pub.text
 
     # Published original, thumb, med, media_slot, and site_plan -> 200 anonymous
     for u in (main_url, main_thumb, main_med, slot_url, plan_url):
@@ -802,3 +812,125 @@ def test_migration_c3d4e5f6a7b8_three_states_and_downgrade(tmp_path):
 )
 def test_migration_c3d4e5f6a7b8_fk_postgres_only_skipped_on_sqlite():
     pass
+
+
+# 16. Task E (1A.4): Close seller self-publish bypass & verify admin approval state machine
+def test_seller_cannot_self_publish_and_admin_approval_flow(client_and_users):
+    from PIL import Image
+
+    client, users, tokens = client_and_users
+    hdr_a = {"Authorization": f"Bearer {tokens['seller_a']}"}
+    hdr_b = {"Authorization": f"Bearer {tokens['seller_b']}"}
+    hdr_buy = {"Authorization": f"Bearer {tokens['buyer']}"}
+    hdr_adm = {"Authorization": f"Bearer {tokens['admin']}"}
+
+    buf = io.BytesIO()
+    Image.new("RGB", (32, 32), color=(10, 80, 160)).save(buf, format="PNG")
+    up = client.post("/api/uploads/photo", headers=hdr_a, files={"file": ("ap.png", io.BytesIO(buf.getvalue()), "image/png")})
+    assert up.status_code == 200
+    photo_url = up.json()["url"]
+
+    # Seller POST with status="published" is forced to "draft"
+    r_create = client.post(
+        "/api/properties",
+        headers=hdr_a,
+        json={
+            "name": "Approval Flow Tower",
+            "property_type": "Apartments (APT)",
+            "city": "Hyderabad",
+            "locality": "Gachibowli",
+            "address": "Plot 7",
+            "latitude": 17.44,
+            "longitude": 78.34,
+            "description": "Approval test",
+            "seller_name": "Seller A",
+            "seller_contact": "9999999999",
+            "status": "published",
+        },
+    )
+    assert r_create.status_code == 201
+    assert r_create.json()["status"] == "draft"
+    prop_id = r_create.json()["id"]
+
+    # Seller PUT with status="published" ignores status -> stays "draft"
+    r_put = client.put(
+        f"/api/properties/{prop_id}",
+        headers=hdr_a,
+        json={
+            "status": "published",
+            "version": r_create.json()["version"],
+            "acreage": 3.0,
+            "unit_count": 60,
+            "construction_status": "Under Construction",
+            "possession_date": "Dec 2027",
+            "rera_number": "P02400001234",
+            "photos": [{"url": photo_url, "caption": "Main"}],
+            "modules_data": {
+                "pricing_basis": "Super Built-up Area",
+                "pricing_breakdown": {"pricing_basis": "Super Built-up Area", "base_rate": 8000},
+                "phases": [{"name": "Phase 1"}],
+                "towers": [{"name": "T1", "floors": 10, "unitsPerFloor": 4}],
+                "unit_configurations": [{"label": "2 BHK", "bhk": "2 BHK", "area": 1200, "area_type": "super_built_up", "price": 9000000}],
+                "contact": {"name": "Seller A", "phone": "9999999999", "email": "s@example.com"},
+            },
+        },
+    )
+    assert r_put.status_code == 200
+    assert r_put.json()["status"] == "draft"
+
+    # Seller POST /publish -> status becomes "pending_review", NOT public
+    r_sub = client.post(f"/api/properties/{prop_id}/publish", headers=hdr_a, json={"version": r_put.json()["version"]})
+    assert r_sub.status_code == 200
+    assert r_sub.json()["status"] == "pending_review"
+    assert prop_id not in [p["id"] for p in client.get("/api/properties").json()]
+    assert client.get(f"/api/properties/{prop_id}").status_code == 404
+    assert client.get(photo_url).status_code == 401
+    assert client.post(f"/api/wishlists/{prop_id}", headers=hdr_buy).status_code == 403
+    assert client.post("/api/enquiries", headers=hdr_buy, json={
+        "property_id": prop_id, "buyer_name": "B", "buyer_email": "b@example.com", "message": "hi"
+    }).status_code == 400
+
+    # Non-admins cannot approve via admin status endpoint
+    assert client.patch(f"/api/admin/properties/{prop_id}/status", headers=hdr_a, json={"status": "published"}).status_code == 403
+    assert client.patch(f"/api/admin/properties/{prop_id}/status", headers=hdr_b, json={"status": "published"}).status_code == 403
+    assert client.patch(f"/api/admin/properties/{prop_id}/status", headers=hdr_buy, json={"status": "published"}).status_code == 403
+
+    # Admin can filter pending_review listings
+    pending_ids = [p["id"] for p in client.get("/api/admin/properties?status=pending_review", headers=hdr_adm).json()]
+    assert prop_id in pending_ids
+
+    # Seller can unpublish from pending_review -> draft, then re-submit
+    r_unpub1 = client.post(f"/api/properties/{prop_id}/unpublish", headers=hdr_a)
+    assert r_unpub1.status_code == 200
+    assert r_unpub1.json()["status"] == "draft"
+    r_sub2 = client.post(f"/api/properties/{prop_id}/publish", headers=hdr_a, json={"version": r_unpub1.json()["version"]})
+    assert r_sub2.json()["status"] == "pending_review"
+
+    # Admin rejects back to draft with reason -> logged in AuditLog
+    r_rej = client.patch(
+        f"/api/admin/properties/{prop_id}/status",
+        headers=hdr_adm,
+        json={"status": "draft", "reason": "Missing RERA scan"},
+    )
+    assert r_rej.status_code == 200
+    assert r_rej.json()["status"] == "draft"
+    logs = client.get("/api/admin/audit-logs", headers=hdr_adm).json()
+    assert any(l["target_id"] == prop_id and "Missing RERA scan" in (l["details"] or "") for l in logs)
+
+    # Seller re-submits -> Admin approves -> public, photos 200, then seller unpublishes -> draft
+    r_sub3 = client.post(f"/api/properties/{prop_id}/publish", headers=hdr_a, json={"version": r_rej.json()["version"]})
+    assert r_sub3.json()["status"] == "pending_review"
+    r_app = client.patch(
+        f"/api/admin/properties/{prop_id}/status",
+        headers=hdr_adm,
+        json={"status": "published", "reason": "Approved"},
+    )
+    assert r_app.status_code == 200
+    assert r_app.json()["status"] == "published"
+    assert prop_id in [p["id"] for p in client.get("/api/properties").json()]
+    assert client.get(photo_url).status_code == 200
+
+    r_unpub2 = client.post(f"/api/properties/{prop_id}/unpublish", headers=hdr_a)
+    assert r_unpub2.status_code == 200
+    assert r_unpub2.json()["status"] == "draft"
+    assert prop_id not in [p["id"] for p in client.get("/api/properties").json()]

@@ -184,24 +184,72 @@ AFTER_SID="$(json_get "/tmp/get_after_${TS}.json" "seller_id")"
 AFTER_STATUS="$(json_get "/tmp/get_after_${TS}.json" "status")"
 PUB_VER="$(json_get "/tmp/get_after_${TS}.json" "version")"
 
-if [[ -n "$BEFORE_SID" && -n "$AFTER_SID" && "$BEFORE_SID" == "$AFTER_SID" && "$AFTER_SID" == "$S1_ID" ]]; then
-  record "2i. Mass-assign seller_id ignored (GET)" "PASS" "before=$BEFORE_SID after=$AFTER_SID (status $BEFORE_STATUS -> $AFTER_STATUS)"
+if [[ -n "$BEFORE_SID" && -n "$AFTER_SID" && "$BEFORE_SID" == "$AFTER_SID" && "$AFTER_SID" == "$S1_ID" && "$AFTER_STATUS" == "draft" ]]; then
+  record "2i. Mass-assign seller_id+status ignored" "PASS" "seller_id=$AFTER_SID status=$AFTER_STATUS"
 else
-  record "2i. Mass-assign seller_id ignored (GET)" "FAIL" "before=$BEFORE_SID after=$AFTER_SID expected=$S1_ID"
+  record "2i. Mass-assign seller_id+status ignored" "FAIL" "before=($BEFORE_SID,$BEFORE_STATUS) after=($AFTER_SID,$AFTER_STATUS)"
 fi
 
-# Publish explicitly
-PUB_CODE="$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BASE_URL/api/properties/$PROP_ID/publish" \
+# Seller publish -> pending_review (NOT public until admin approves)
+PUB_CODE="$(curl -s -o "/tmp/pub_${TS}.json" -w "%{http_code}" -X POST "$BASE_URL/api/properties/$PROP_ID/publish" \
   -H "Authorization: Bearer $S1_TOKEN" -H "Content-Type: application/json" -d "{\"version\":${PUB_VER:-2}}")"
-check_code "2j. Seller1 publish property" "200" "$PUB_CODE"
+check_code "2j. Seller1 publish -> 200" "200" "$PUB_CODE"
+PUB_STATUS="$(json_get "/tmp/pub_${TS}.json" "status")"
+if [[ "$PUB_STATUS" == "pending_review" ]]; then
+  record "2k. Status is pending_review (not public)" "PASS" "status=$PUB_STATUS"
+else
+  record "2k. Status is pending_review (not public)" "FAIL" "expected pending_review, got '$PUB_STATUS'"
+fi
 
-PUB_ORIG_CODE="$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL$PHOTO_URL")"
-PUB_THUMB_CODE="$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL$THUMB_URL")"
-check_code "2k. Anonymous fetch published photo" "200" "$PUB_ORIG_CODE"
-check_code "2l. Anonymous fetch published thumb" "200" "$PUB_THUMB_CODE"
+curl -s -o "/tmp/list_pend_${TS}.json" "$BASE_URL/api/properties"
+PEND_IN_LIST="$(python3 - "/tmp/list_pend_${TS}.json" "$PROP_ID" <<'PYEOF'
+import json, sys
+try:
+    items = json.load(open(sys.argv[1], "r", encoding="utf-8"))
+    pid = int(sys.argv[2])
+    print("yes" if any(isinstance(p, dict) and p.get("id") == pid for p in items) else "no")
+except Exception:
+    print("err")
+PYEOF
+)"
+if [[ "$PEND_IN_LIST" == "no" ]]; then
+  record "2l. pending_review hidden from public list" "PASS" "id=$PROP_ID absent"
+else
+  record "2l. pending_review hidden from public list" "FAIL" "result=$PEND_IN_LIST"
+fi
 
-curl -s -o "/tmp/list_${TS}.json" "$BASE_URL/api/properties"
-LIST_HAS_PROP="$(python3 - "/tmp/list_${TS}.json" "$PROP_ID" <<'PYEOF'
+# Optional Admin approval via ADMIN_EMAIL / ADMIN_PASSWORD (never echo credentials)
+# To seed an admin on the server before running:
+#   INSERT INTO users (email, hashed_password, full_name, role, is_active, created_at)
+#   VALUES ('admin@example.com', '<pbkdf2_hash>', 'Admin', 'admin', true, NOW());
+APPROVED_PUBLIC=0
+if [[ -n "${ADMIN_EMAIL:-}" && -n "${ADMIN_PASSWORD:-}" ]]; then
+  ADM_CODE="$(curl -s -o "/tmp/adm_${TS}.json" -w "%{http_code}" -X POST "$BASE_URL/api/auth/login" \
+    -H "Content-Type: application/json" -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}")"
+  check_code "2m. Admin login" "200" "$ADM_CODE"
+  ADM_TOKEN="$(json_get "/tmp/adm_${TS}.json" "access_token")"
+  if [[ -n "$ADM_TOKEN" ]]; then
+    APP_CODE="$(curl -s -o /dev/null -w "%{http_code}" -X PATCH "$BASE_URL/api/admin/properties/$PROP_ID/status" \
+      -H "Authorization: Bearer $ADM_TOKEN" -H "Content-Type: application/json" -d '{"status":"published","reason":"Smoke approval"}')"
+    check_code "2n. Admin approve -> published" "200" "$APP_CODE"
+    if [[ "$APP_CODE" == "200" ]]; then
+      APPROVED_PUBLIC=1
+    fi
+  else
+    record "2n. Admin approve -> published" "FAIL" "empty admin token"
+  fi
+else
+  RESULTS+=("$(printf "%-55s | %-4s | %s" "2m. Admin approval (set ADMIN_EMAIL/ADMIN_PASSWORD)" "SKIP" "admin credentials not provided")")
+fi
+
+if [[ "$APPROVED_PUBLIC" -eq 1 ]]; then
+  PUB_ORIG_CODE="$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL$PHOTO_URL")"
+  PUB_THUMB_CODE="$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL$THUMB_URL")"
+  check_code "2o. Anonymous fetch published photo" "200" "$PUB_ORIG_CODE"
+  check_code "2p. Anonymous fetch published thumb" "200" "$PUB_THUMB_CODE"
+
+  curl -s -o "/tmp/list_${TS}.json" "$BASE_URL/api/properties"
+  LIST_HAS_PROP="$(python3 - "/tmp/list_${TS}.json" "$PROP_ID" <<'PYEOF'
 import json, sys
 try:
     with open(sys.argv[1], "r", encoding="utf-8") as f:
@@ -212,10 +260,13 @@ except Exception:
     print("no")
 PYEOF
 )"
-if [[ "$LIST_HAS_PROP" == "yes" ]]; then
-  record "2m. Public listing contains property" "PASS" "id=$PROP_ID present"
+  if [[ "$LIST_HAS_PROP" == "yes" ]]; then
+    record "2q. Public listing contains approved property" "PASS" "id=$PROP_ID present"
+  else
+    record "2q. Public listing contains approved property" "FAIL" "id=$PROP_ID missing"
+  fi
 else
-  record "2m. Public listing contains property" "FAIL" "id=$PROP_ID missing"
+  RESULTS+=("$(printf "%-55s | %-4s | %s" "2o. Post-approval public photo & listing checks" "SKIP" "requires admin approval")")
 fi
 
 # 3. Buyer checks
@@ -223,13 +274,17 @@ B_PROP_CODE="$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BASE_URL/api/pro
 check_code "3a. Buyer POST /api/properties -> 403" "403" "$B_PROP_CODE"
 B_ADM_CODE="$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $B_TOKEN" "$BASE_URL/api/admin/overview")"
 check_code "3b. Buyer GET /api/admin/overview -> 403" "403" "$B_ADM_CODE"
-W_ADD_CODE="$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BASE_URL/api/wishlists/$PROP_ID" -H "Authorization: Bearer $B_TOKEN")"
-check_code "3c. Buyer wishlist add" "201" "$W_ADD_CODE"
-W_DEL_CODE="$(curl -s -o /dev/null -w "%{http_code}" -X DELETE "$BASE_URL/api/wishlists/$PROP_ID" -H "Authorization: Bearer $B_TOKEN")"
-check_code "3d. Buyer wishlist remove" "204" "$W_DEL_CODE"
-ENQ_CODE="$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BASE_URL/api/enquiries" -H "Authorization: Bearer $B_TOKEN" \
-  -H "Content-Type: application/json" -d "{\"property_id\":$PROP_ID,\"message\":\"Smoke enquiry\"}")"
-check_code "3e. Buyer submit enquiry" "201" "$ENQ_CODE"
+if [[ "$APPROVED_PUBLIC" -eq 1 ]]; then
+  W_ADD_CODE="$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BASE_URL/api/wishlists/$PROP_ID" -H "Authorization: Bearer $B_TOKEN")"
+  check_code "3c. Buyer wishlist add" "201" "$W_ADD_CODE"
+  W_DEL_CODE="$(curl -s -o /dev/null -w "%{http_code}" -X DELETE "$BASE_URL/api/wishlists/$PROP_ID" -H "Authorization: Bearer $B_TOKEN")"
+  check_code "3d. Buyer wishlist remove" "204" "$W_DEL_CODE"
+  ENQ_CODE="$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BASE_URL/api/enquiries" -H "Authorization: Bearer $B_TOKEN" \
+    -H "Content-Type: application/json" -d "{\"property_id\":$PROP_ID,\"buyer_name\":\"Smoke Buyer\",\"buyer_email\":\"$BUYER_EMAIL\",\"message\":\"Smoke enquiry\"}")"
+  check_code "3e. Buyer submit enquiry" "201" "$ENQ_CODE"
+else
+  RESULTS+=("$(printf "%-55s | %-4s | %s" "3c-3e. Buyer wishlist & enquiry (needs published)" "SKIP" "requires admin approval")")
+fi
 
 # 4. Second seller IDOR checks
 S2_REG_CODE="$(curl -s -o "/tmp/s2_reg_${TS}.json" -w "%{http_code}" -X POST "$BASE_URL/api/auth/register" -H "Content-Type: application/json" \
