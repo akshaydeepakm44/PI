@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# End-to-end auth, RBAC, IDOR, mass-assignment & photo-variant smoke test
+# End-to-end auth, RBAC, IDOR, mass-assignment, approval-flow & photo-variant smoke test
 # Usage: bash scripts/smoke_auth.sh http://127.0.0.1:8001
+#
+# Optional admin approval flow:
+#   ADMIN_EMAIL=smoke_admin@example.com ADMIN_PASSWORD='...' bash scripts/smoke_auth.sh http://127.0.0.1:8001
 #
 # Rate-limit / login-throttle note:
 #   /api/auth/register and /api/auth/login are protected by RATE_LIMIT_AUTH
@@ -14,10 +17,12 @@ BASE_URL="${BASE_URL%/}"
 TS="$(date +%s)_$$"
 PASS_COUNT=0
 FAIL_COUNT=0
+SKIP_COUNT=0
 RESULTS=()
 
 # Wait up to 60s for GET /api/health to return 200
 HEALTH_OK=0
+HCODE="000"
 for _ in $(seq 1 30); do
   HCODE="$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL/api/health" || echo "000")"
   if [[ "$HCODE" == "200" ]]; then
@@ -55,6 +60,8 @@ record() {
   local name="$1" ok="$2" detail="$3"
   if [[ "$ok" == "PASS" ]]; then
     PASS_COUNT=$((PASS_COUNT + 1))
+  elif [[ "$ok" == "SKIP" ]]; then
+    SKIP_COUNT=$((SKIP_COUNT + 1))
   else
     FAIL_COUNT=$((FAIL_COUNT + 1))
   fi
@@ -156,7 +163,7 @@ check_code "2f. GET property before PUT" "200" "$GET_BEFORE_CODE"
 BEFORE_SID="$(json_get "/tmp/get_before_${TS}.json" "seller_id")"
 BEFORE_STATUS="$(json_get "/tmp/get_before_${TS}.json" "status")"
 
-# Mass assignment test on PUT + populate full publishable fields: send seller_id=999999 and status=published
+# Mass assignment test on PUT + populate all fields required by validate_publish_completeness
 PUT_CODE="$(curl -s -o "/tmp/put_${TS}.json" -w "%{http_code}" -X PUT "$BASE_URL/api/properties/$PROP_ID" \
   -H "Authorization: Bearer $S1_TOKEN" -H "Content-Type: application/json" \
   -d "{
@@ -165,6 +172,8 @@ PUT_CODE="$(curl -s -o "/tmp/put_${TS}.json" -w "%{http_code}" -X PUT "$BASE_URL
     \"version\":${PROP_VER:-1},
     \"acreage\":4.5,
     \"unit_count\":80,
+    \"construction_status\":\"Under Construction\",
+    \"possession_date\":\"Dec 2027\",
     \"photos\":[{\"url\":\"$PHOTO_URL\",\"caption\":\"Main\"}],
     \"modules_data\":{
       \"pricing_basis\":\"Super Built-up Area\",
@@ -193,6 +202,17 @@ fi
 # Seller publish -> pending_review (NOT public until admin approves)
 PUB_CODE="$(curl -s -o "/tmp/pub_${TS}.json" -w "%{http_code}" -X POST "$BASE_URL/api/properties/$PROP_ID/publish" \
   -H "Authorization: Bearer $S1_TOKEN" -H "Content-Type: application/json" -d "{\"version\":${PUB_VER:-2}}")"
+if [[ "$PUB_CODE" != "200" ]]; then
+  PUB_ERR="$(python3 - "/tmp/pub_${TS}.json" <<'PYEOF'
+import json, sys
+try:
+    print(json.dumps(json.load(open(sys.argv[1], "r", encoding="utf-8")).get("detail", "")))
+except Exception:
+    print("unparseable error body")
+PYEOF
+)"
+  echo "Publish failed (HTTP $PUB_CODE) detail: $PUB_ERR"
+fi
 check_code "2j. Seller1 publish -> 200" "200" "$PUB_CODE"
 PUB_STATUS="$(json_get "/tmp/pub_${TS}.json" "status")"
 if [[ "$PUB_STATUS" == "pending_review" ]]; then
@@ -218,35 +238,35 @@ else
   record "2l. pending_review hidden from public list" "FAIL" "result=$PEND_IN_LIST"
 fi
 
+PEND_PHOTO_CODE="$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL$PHOTO_URL")"
+check_code "2m. pending_review photo 401 anonymous" "401" "$PEND_PHOTO_CODE"
+
 # Optional Admin approval via ADMIN_EMAIL / ADMIN_PASSWORD (never echo credentials)
-# To seed an admin on the server before running:
-#   INSERT INTO users (email, hashed_password, full_name, role, is_active, created_at)
-#   VALUES ('admin@example.com', '<pbkdf2_hash>', 'Admin', 'admin', true, NOW());
 APPROVED_PUBLIC=0
 if [[ -n "${ADMIN_EMAIL:-}" && -n "${ADMIN_PASSWORD:-}" ]]; then
   ADM_CODE="$(curl -s -o "/tmp/adm_${TS}.json" -w "%{http_code}" -X POST "$BASE_URL/api/auth/login" \
     -H "Content-Type: application/json" -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}")"
-  check_code "2m. Admin login" "200" "$ADM_CODE"
+  check_code "2n. Admin login" "200" "$ADM_CODE"
   ADM_TOKEN="$(json_get "/tmp/adm_${TS}.json" "access_token")"
   if [[ -n "$ADM_TOKEN" ]]; then
     APP_CODE="$(curl -s -o /dev/null -w "%{http_code}" -X PATCH "$BASE_URL/api/admin/properties/$PROP_ID/status" \
       -H "Authorization: Bearer $ADM_TOKEN" -H "Content-Type: application/json" -d '{"status":"published","reason":"Smoke approval"}')"
-    check_code "2n. Admin approve -> published" "200" "$APP_CODE"
+    check_code "2o. Admin approve -> published" "200" "$APP_CODE"
     if [[ "$APP_CODE" == "200" ]]; then
       APPROVED_PUBLIC=1
     fi
   else
-    record "2n. Admin approve -> published" "FAIL" "empty admin token"
+    record "2o. Admin approve -> published" "FAIL" "empty admin token"
   fi
 else
-  RESULTS+=("$(printf "%-55s | %-4s | %s" "2m. Admin approval (set ADMIN_EMAIL/ADMIN_PASSWORD)" "SKIP" "admin credentials not provided")")
+  record "2n. Admin approval (set ADMIN_EMAIL/ADMIN_PASSWORD)" "SKIP" "admin credentials not provided"
 fi
 
 if [[ "$APPROVED_PUBLIC" -eq 1 ]]; then
   PUB_ORIG_CODE="$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL$PHOTO_URL")"
   PUB_THUMB_CODE="$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL$THUMB_URL")"
-  check_code "2o. Anonymous fetch published photo" "200" "$PUB_ORIG_CODE"
-  check_code "2p. Anonymous fetch published thumb" "200" "$PUB_THUMB_CODE"
+  check_code "2p. Anonymous fetch published photo" "200" "$PUB_ORIG_CODE"
+  check_code "2q. Anonymous fetch published thumb" "200" "$PUB_THUMB_CODE"
 
   curl -s -o "/tmp/list_${TS}.json" "$BASE_URL/api/properties"
   LIST_HAS_PROP="$(python3 - "/tmp/list_${TS}.json" "$PROP_ID" <<'PYEOF'
@@ -261,12 +281,12 @@ except Exception:
 PYEOF
 )"
   if [[ "$LIST_HAS_PROP" == "yes" ]]; then
-    record "2q. Public listing contains approved property" "PASS" "id=$PROP_ID present"
+    record "2r. Public listing contains approved property" "PASS" "id=$PROP_ID present"
   else
-    record "2q. Public listing contains approved property" "FAIL" "id=$PROP_ID missing"
+    record "2r. Public listing contains approved property" "FAIL" "id=$PROP_ID missing"
   fi
 else
-  RESULTS+=("$(printf "%-55s | %-4s | %s" "2o. Post-approval public photo & listing checks" "SKIP" "requires admin approval")")
+  record "2p. Post-approval public photo & listing checks" "SKIP" "requires admin approval"
 fi
 
 # 3. Buyer checks
@@ -282,8 +302,19 @@ if [[ "$APPROVED_PUBLIC" -eq 1 ]]; then
   ENQ_CODE="$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BASE_URL/api/enquiries" -H "Authorization: Bearer $B_TOKEN" \
     -H "Content-Type: application/json" -d "{\"property_id\":$PROP_ID,\"buyer_name\":\"Smoke Buyer\",\"buyer_email\":\"$BUYER_EMAIL\",\"message\":\"Smoke enquiry\"}")"
   check_code "3e. Buyer submit enquiry" "201" "$ENQ_CODE"
+
+  # Seller unpublish returns listing to draft
+  UNPUB_CODE="$(curl -s -o "/tmp/unpub_${TS}.json" -w "%{http_code}" -X POST "$BASE_URL/api/properties/$PROP_ID/unpublish" \
+    -H "Authorization: Bearer $S1_TOKEN")"
+  check_code "3f. Seller1 unpublish -> 200" "200" "$UNPUB_CODE"
+  UNPUB_STATUS="$(json_get "/tmp/unpub_${TS}.json" "status")"
+  if [[ "$UNPUB_STATUS" == "draft" ]]; then
+    record "3g. Unpublished status is draft" "PASS" "status=$UNPUB_STATUS"
+  else
+    record "3g. Unpublished status is draft" "FAIL" "expected draft, got '$UNPUB_STATUS'"
+  fi
 else
-  RESULTS+=("$(printf "%-55s | %-4s | %s" "3c-3e. Buyer wishlist & enquiry (needs published)" "SKIP" "requires admin approval")")
+  record "3c-3g. Buyer wishlist, enquiry & unpublish" "SKIP" "requires admin approval"
 fi
 
 # 4. Second seller IDOR checks
@@ -310,7 +341,8 @@ check_code "5b. Cleanup property" "204" "$DEL_PROP_CODE"
 
 rm -f "$TMP_PNG" "/tmp/s1_login_${TS}.json" "/tmp/b_login_${TS}.json" "/tmp/up_${TS}.json" \
       "/tmp/prop_${TS}.json" "/tmp/get_before_${TS}.json" "/tmp/put_${TS}.json" \
-      "/tmp/get_after_${TS}.json" "/tmp/list_${TS}.json" "/tmp/s2_reg_${TS}.json"
+      "/tmp/get_after_${TS}.json" "/tmp/pub_${TS}.json" "/tmp/list_pend_${TS}.json" \
+      "/tmp/adm_${TS}.json" "/tmp/list_${TS}.json" "/tmp/unpub_${TS}.json" "/tmp/s2_reg_${TS}.json"
 
 echo ""
 echo "================ SMOKE TEST RESULTS ($BASE_URL) ================"
@@ -318,9 +350,12 @@ for line in "${RESULTS[@]}"; do
   echo "$line"
 done
 echo "================================================================"
-echo "PASS: $PASS_COUNT | FAIL: $FAIL_COUNT"
+echo "PASS: $PASS_COUNT | FAIL: $FAIL_COUNT | SKIP: $SKIP_COUNT"
 echo ""
 echo "Optional SQL cleanup for test users (run manually on server if desired):"
 echo "  DELETE FROM users WHERE email IN ('$SELLER1_EMAIL', '$SELLER2_EMAIL', '$BUYER_EMAIL');"
 
-[[ "$FAIL_COUNT" -eq 0 ]]
+if [[ "$FAIL_COUNT" -ne 0 ]]; then
+  exit 1
+fi
+exit 0
