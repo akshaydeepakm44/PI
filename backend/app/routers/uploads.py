@@ -1,9 +1,11 @@
 import io
 import json
 import os
+import re
+import threading
 import time
 import uuid
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set, Tuple
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
@@ -16,10 +18,15 @@ from app.auth import get_current_user, get_current_user_optional, require_role
 from app.config import settings
 from app.database import get_db
 from app.services.document_pipeline import validate_magic_bytes
-from app.services.rate_limiter import rate_limit_dep
+from app.services.rate_limiter import rate_limit_dep, rate_limiter
 
 router = APIRouter(prefix="/uploads", tags=["Uploads"])
 public_photos_router = APIRouter(prefix="/uploads", tags=["Uploads"])
+
+SAFE_PHOTO_FILENAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.(jpg|jpeg|png|webp)$", re.IGNORECASE)
+_PHOTO_CACHE_LOCK = threading.Lock()
+_PUBLISHED_PHOTO_CACHE: Optional[Tuple[float, Set[str]]] = None
+_PUBLISHED_PHOTO_CACHE_TTL_S = 30.0
 
 _BUILDER_SCHEMA_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -82,27 +89,104 @@ def _enforce_user_upload_quota(db: Session, user_id: int, new_bytes: int) -> Non
         )
 
 
+def _photo_base_stem(filename_or_url: str) -> str:
+    base = os.path.basename((filename_or_url or "").split("?")[0].split("#")[0])
+    stem, _ = os.path.splitext(base)
+    for suffix in ("_thumb", "_med"):
+        if stem.endswith(suffix):
+            stem = stem[: -len(suffix)]
+            break
+    return stem
+
+
+def _extract_photo_stems(obj, out: Set[str]) -> None:
+    if not obj:
+        return
+    if isinstance(obj, str):
+        if "/uploads/" in obj or "." in obj:
+            s = _photo_base_stem(obj)
+            if s:
+                out.add(s)
+    elif isinstance(obj, list):
+        for item in obj:
+            _extract_photo_stems(item, out)
+    elif isinstance(obj, dict):
+        for key in ("url", "thumb_url", "medium_url"):
+            if obj.get(key):
+                _extract_photo_stems(str(obj[key]), out)
+        for v in obj.values():
+            if isinstance(v, (list, dict)):
+                _extract_photo_stems(v, out)
+
+
+def invalidate_published_photo_cache() -> None:
+    global _PUBLISHED_PHOTO_CACHE
+    with _PHOTO_CACHE_LOCK:
+        _PUBLISHED_PHOTO_CACHE = None
+    r = rate_limiter._get_redis()
+    if r is not None:
+        try:
+            r.delete("published_photo_stems")
+        except Exception:
+            pass
+
+
+def _get_published_photo_stems(db: Session) -> Set[str]:
+    global _PUBLISHED_PHOTO_CACHE
+    now = time.time()
+    r = rate_limiter._get_redis()
+    if r is not None:
+        try:
+            cached_raw = r.get("published_photo_stems")
+            if cached_raw is not None:
+                return set(json.loads(cached_raw))
+        except Exception:
+            pass
+
+    with _PHOTO_CACHE_LOCK:
+        if _PUBLISHED_PHOTO_CACHE is not None and _PUBLISHED_PHOTO_CACHE[0] > now:
+            return _PUBLISHED_PHOTO_CACHE[1]
+
+    stems: Set[str] = set()
+    rows = (
+        db.query(
+            models.Property.photos,
+            models.Property.site_plan_url,
+            models.Property.modules_data,
+        )
+        .filter(models.Property.status == "published")
+        .all()
+    )
+    for photos, site_plan_url, modules_data in rows:
+        _extract_photo_stems(site_plan_url, stems)
+        _extract_photo_stems(photos, stems)
+        if isinstance(modules_data, dict):
+            _extract_photo_stems(modules_data.get("media_slots"), stems)
+
+    media_rows = (
+        db.query(models.Media.url)
+        .join(models.Property, models.Property.id == models.Media.property_id)
+        .filter(models.Property.status == "published", models.Media.is_public.is_(True))
+        .all()
+    )
+    for (m_url,) in media_rows:
+        _extract_photo_stems(m_url, stems)
+
+    if r is not None:
+        try:
+            r.set("published_photo_stems", json.dumps(sorted(stems)), ex=int(_PUBLISHED_PHOTO_CACHE_TTL_S))
+        except Exception:
+            pass
+    with _PHOTO_CACHE_LOCK:
+        _PUBLISHED_PHOTO_CACHE = (now + _PUBLISHED_PHOTO_CACHE_TTL_S, stems)
+    return stems
+
+
 def _is_photo_in_published_property(db: Session, filename: str) -> bool:
-    """Return True if filename is referenced by any published property's photos, site_plan_url, or media_slots."""
-    published = db.query(models.Property).filter(models.Property.status == "published").all()
-    for prop in published:
-        if prop.site_plan_url and filename in prop.site_plan_url:
-            return True
-        for ph in (prop.photos or []):
-            url = ph.get("url") if isinstance(ph, dict) else str(ph)
-            if filename in (url or ""):
-                return True
-        md = prop.modules_data or {}
-        if isinstance(md, dict):
-            slots = md.get("media_slots") or {}
-            if isinstance(slots, dict):
-                for arr in slots.values():
-                    if isinstance(arr, list):
-                        for item in arr:
-                            u = item.get("url") if isinstance(item, dict) else str(item)
-                            if filename in (u or ""):
-                                return True
-    return False
+    stem = _photo_base_stem(filename)
+    if not stem:
+        return False
+    return stem in _get_published_photo_stems(db)
 
 
 @router.post("/photo", dependencies=[Depends(rate_limit_dep("uploads"))])
@@ -276,28 +360,31 @@ def get_controlled_photo(
     db: Session = Depends(get_db),
     current_user: Optional[models.User] = Depends(get_current_user_optional),
 ):
-    safe_name = os.path.basename(filename)
-    if safe_name != filename or os.path.splitext(safe_name)[1].lower() not in ALLOWED_IMAGE_EXTS:
+    if not SAFE_PHOTO_FILENAME_RE.match(filename or ""):
         raise HTTPException(status_code=400, detail="Invalid photo identifier")
 
-    path = os.path.join(settings.UPLOAD_DIR, "photos", safe_name)
-    if not os.path.exists(path):
+    photos_dir = os.path.realpath(os.path.join(settings.UPLOAD_DIR, "photos"))
+    resolved = os.path.realpath(os.path.join(photos_dir, filename))
+    if not resolved.startswith(photos_dir + os.sep):
+        raise HTTPException(status_code=400, detail="Invalid photo path")
+    if not os.path.exists(resolved):
         raise HTTPException(status_code=404, detail="Photo not found")
 
-    if not _is_photo_in_published_property(db, safe_name):
+    if not _is_photo_in_published_property(db, filename):
         if current_user is None:
             raise HTTPException(status_code=401, detail="Authentication required for unpublished property photos")
         if current_user.role != "admin":
-            base_name = safe_name.replace("_thumb", "").replace("_med", "")
+            stem = _photo_base_stem(filename)
+            _, ext = os.path.splitext(filename)
             record = (
                 db.query(models.UploadedFile)
-                .filter(models.UploadedFile.file_id.in_([safe_name, base_name]))
+                .filter(models.UploadedFile.file_id.in_([filename, f"{stem}{ext}"]))
                 .first()
             )
             if not record or record.owner_id != current_user.id:
                 raise HTTPException(status_code=403, detail="Not authorized to access this photo")
 
-    return FileResponse(path)
+    return FileResponse(resolved)
 
 
 @router.delete("/file")
@@ -307,9 +394,14 @@ def delete_uploaded_file(
     current_user: models.User = Depends(get_current_user),
 ):
     safe_name = os.path.basename(url.split("?")[0])
+    stem = _photo_base_stem(safe_name)
+    _, ext = os.path.splitext(safe_name)
     record = (
         db.query(models.UploadedFile)
-        .filter((models.UploadedFile.file_id == safe_name) | (models.UploadedFile.url == url.split("?")[0]))
+        .filter(
+            (models.UploadedFile.file_id.in_([safe_name, f"{stem}{ext}"]))
+            | (models.UploadedFile.url == url.split("?")[0])
+        )
         .first()
     )
     if record is not None:
@@ -320,8 +412,7 @@ def delete_uploaded_file(
     deleted = []
     if "/uploads/photos/" in url:
         photos_dir = os.path.join(settings.UPLOAD_DIR, "photos")
-        stem, ext = os.path.splitext(safe_name)
-        for cand in (safe_name, f"{stem}_thumb{ext}", f"{stem}_med{ext}"):
+        for cand in (f"{stem}{ext}", f"{stem}_thumb{ext}", f"{stem}_med{ext}"):
             p = os.path.join(photos_dir, cand)
             if os.path.exists(p):
                 os.remove(p)
@@ -334,4 +425,8 @@ def delete_uploaded_file(
     else:
         raise HTTPException(status_code=400, detail="Invalid upload URL")
 
+    if record is not None:
+        db.delete(record)
+        db.commit()
+    invalidate_published_photo_cache()
     return {"deleted": deleted, "ok": True}

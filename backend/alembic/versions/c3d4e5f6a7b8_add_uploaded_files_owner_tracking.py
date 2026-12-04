@@ -17,6 +17,15 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+def _base_photo_file_id(url: str) -> str:
+    fid = os.path.basename(url.split("?")[0])
+    stem, ext = os.path.splitext(fid)
+    for suf in ("_thumb", "_med"):
+        if stem.endswith(suf):
+            return f"{stem[:-len(suf)]}{ext}"
+    return fid
+
+
 def _extract_urls(val) -> list[str]:
     if not val:
         return []
@@ -87,7 +96,7 @@ def upgrade() -> None:
     for _, seller_id, photos, documents, site_plan_url, modules_data in props:
         for u in _extract_urls(photos) + ([site_plan_url] if site_plan_url else []):
             if "/uploads/" in u:
-                fid = os.path.basename(u.split("?")[0])
+                fid = _base_photo_file_id(u)
                 _insert_if_missing(fid, u, "photo", seller_id)
         for u in _extract_urls(documents):
             if "/uploads/" in u:
@@ -102,7 +111,7 @@ def upgrade() -> None:
         if isinstance(md, dict) and isinstance(md.get("media_slots"), dict):
             for u in _extract_urls(md["media_slots"]):
                 if "/uploads/" in u:
-                    fid = os.path.basename(u.split("?")[0])
+                    fid = _base_photo_file_id(u)
                     _insert_if_missing(fid, u, "photo", seller_id)
 
     docs = conn.execute(

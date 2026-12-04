@@ -9,6 +9,7 @@ from app import models, schemas
 from app.auth import get_current_user, require_role, get_current_user_optional
 from app.services.pipeline import run_property_research
 from app.routers.feature_intelligence import async_precompute_property_intelligence, db_feature_cache
+from app.routers.uploads import invalidate_published_photo_cache
 
 router = APIRouter(tags=["Properties"])
 
@@ -389,6 +390,7 @@ def update_property(
     db.commit()
 
     if prop.status == "published":
+        invalidate_published_photo_cache()
         background_tasks.add_task(run_property_research, prop.id)
         db_feature_cache.invalidate_property(db, prop.id)
         background_tasks.add_task(async_precompute_property_intelligence, prop.id)
@@ -432,6 +434,7 @@ def publish_property(
     prop.published_snapshot = _snapshot_property(prop)
     db.commit()
     db.refresh(prop)
+    invalidate_published_photo_cache()
 
     audit = models.AuditLog(
         user_id=seller.id,
@@ -462,6 +465,7 @@ def unpublish_property(
     prop.version = (prop.version or 1) + 1
     db.commit()
     db.refresh(prop)
+    invalidate_published_photo_cache()
 
     audit = models.AuditLog(
         user_id=seller.id,
@@ -515,6 +519,7 @@ def delete_property(
     )
     db.add(audit)
     db.commit()
+    invalidate_published_photo_cache()
     return None
 
 

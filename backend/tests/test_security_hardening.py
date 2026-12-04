@@ -583,3 +583,130 @@ def test_login_account_wide_throttle_across_ips(monkeypatch, client_and_users):
     )
     assert blocked.status_code == 429
     assert "retry-after" in {k.lower() for k in blocked.headers.keys()}
+
+
+# 14. Task A & B (1A.2): Photo variant access, cache invalidation, path traversal, and variant deletion
+def test_photo_variant_access_and_deletion(client_and_users):
+    from PIL import Image
+
+    client, users, tokens = client_and_users
+    hdr_a = {"Authorization": f"Bearer {tokens['seller_a']}"}
+    hdr_b = {"Authorization": f"Bearer {tokens['seller_b']}"}
+    hdr_adm = {"Authorization": f"Bearer {tokens['admin']}"}
+
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), color=(20, 120, 200)).save(buf, format="PNG")
+    png_bytes = buf.getvalue()
+
+    # Upload 3 photos: main gallery photo, media_slot photo, site_plan photo, plus 1 unreferenced photo
+    up_main = client.post("/api/uploads/photo", headers=hdr_a, files={"file": ("main.png", io.BytesIO(png_bytes), "image/png")})
+    up_slot = client.post("/api/uploads/photo", headers=hdr_a, files={"file": ("slot.png", io.BytesIO(png_bytes), "image/png")})
+    up_plan = client.post("/api/uploads/photo", headers=hdr_a, files={"file": ("plan.png", io.BytesIO(png_bytes), "image/png")})
+    up_orphan = client.post("/api/uploads/photo", headers=hdr_a, files={"file": ("orphan.png", io.BytesIO(png_bytes), "image/png")})
+    assert up_main.status_code == 200
+
+    main_url = up_main.json()["url"]
+    main_thumb = up_main.json()["thumb_url"]
+    main_med = up_main.json()["medium_url"]
+    slot_url = up_slot.json()["url"]
+    plan_url = up_plan.json()["url"]
+    orphan_url = up_orphan.json()["url"]
+
+    # Create a DRAFT property referencing main, slot, and site_plan
+    p_res = client.post(
+        "/api/properties",
+        headers=hdr_a,
+        json={
+            "name": "Photo Variant Tower",
+            "property_type": "Apartments (APT)",
+            "city": "Hyderabad",
+            "locality": "Gachibowli",
+            "address": "Plot 1",
+            "latitude": 17.44,
+            "longitude": 78.34,
+            "description": "Test",
+            "seller_name": "Seller A",
+            "seller_contact": "9999999999",
+            "acreage": 5.0,
+            "unit_count": 100,
+            "rera_number": "P02400001234",
+            "possession_date": "Dec 2027",
+            "construction_status": "Under Construction",
+            "asking_price": "8500",
+            "photos": [{"url": main_url, "caption": "Hero"}],
+            "site_plan_url": plan_url,
+            "modules_data": {
+                "master_plan": {"acreage": 5.0},
+                "phases": [{"name": "Phase 1"}],
+                "towers": [{"name": "T1", "floors": 10, "units_per_floor": 4, "units_count": 40, "lifts": 2}],
+                "unit_configurations": [{"bhk": "2 BHK", "label": "2BHK", "area": 1200, "area_type": "sbu", "price": 9000000}],
+                "pricing_basis": "Super Built-up Area",
+                "pricing_breakdown": {"base_rate": 8500},
+                "media_slots": {"amenity_images": [{"url": slot_url}]},
+                "status_ownership": {"constructionStatus": "Under Construction", "possessionDate": "Dec 2027"},
+            },
+        },
+    )
+    assert p_res.status_code == 201
+    prop_id = p_res.json()["id"]
+
+    # Draft photo & variants: 401 anonymous, 403 other seller, 200 owner & admin
+    for u in (main_url, main_thumb, main_med):
+        assert client.get(u).status_code == 401
+        assert client.get(u, headers=hdr_b).status_code == 403
+        assert client.get(u, headers=hdr_a).status_code == 200
+        assert client.get(u, headers=hdr_adm).status_code == 200
+
+    # Unreferenced photo: 401 anonymous
+    assert client.get(orphan_url).status_code == 401
+
+    # Update with full publishable modules_data (PropertyCreate ignores modules_data/acreage)
+    upd_res = client.put(
+        f"/api/properties/{prop_id}",
+        headers=hdr_a,
+        json={
+            "acreage": 5.0,
+            "unit_count": 100,
+            "photos": [{"url": main_url, "caption": "Hero"}],
+            "site_plan_url": plan_url,
+            "version": p_res.json()["version"],
+            "modules_data": {
+                "pricing_basis": "Super Built-up Area",
+                "pricing_breakdown": {"pricing_basis": "Super Built-up Area", "base_rate": 8500},
+                "phases": [{"name": "Phase 1", "reraNo": "P02400001234"}],
+                "towers": [{"name": "T1", "floors": 10, "unitsPerFloor": 4, "lifts": 2}],
+                "unit_configurations": [{"label": "2 BHK", "bhk": "2 BHK", "area": 1200, "area_type": "super_built_up", "price": 9000000}],
+                "contact": {"name": "Seller A", "phone": "9999999999", "email": "s@example.com"},
+                "media_slots": {"amenity_images": [{"url": slot_url}]},
+            },
+        },
+    )
+    assert upd_res.status_code == 200, upd_res.text
+
+    # Publish property
+    pub_res = client.post(f"/api/properties/{prop_id}/publish", headers=hdr_a, json={"version": upd_res.json()["version"]})
+    assert pub_res.status_code == 200, pub_res.text
+
+    # Published original, thumb, med, media_slot, and site_plan -> 200 anonymous
+    for u in (main_url, main_thumb, main_med, slot_url, plan_url):
+        assert client.get(u).status_code == 200, f"Expected 200 for published photo {u}"
+
+    # Unreferenced photo still 401 anonymous
+    assert client.get(orphan_url).status_code == 401
+
+    # Unpublish makes the photo & variants private again (cache invalidation)
+    unpub_res = client.post(f"/api/properties/{prop_id}/unpublish", headers=hdr_a)
+    assert unpub_res.status_code == 200
+    for u in (main_url, main_thumb, main_med):
+        assert client.get(u).status_code == 401
+
+    # Path traversal rejected (400 or 404)
+    assert client.get("/uploads/photos/..%2f..%2fconfig.py").status_code in (400, 404)
+    assert client.get("/uploads/photos/..\\secret.png").status_code in (400, 404)
+
+    # Delete removes all 3 variants + DB row
+    del_res = client.delete("/api/uploads/file", headers=hdr_a, params={"url": main_url})
+    assert del_res.status_code == 200
+    assert len(del_res.json()["deleted"]) == 3
+    for u in (main_url, main_thumb, main_med):
+        assert client.get(u, headers=hdr_a).status_code == 404
