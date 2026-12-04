@@ -26,6 +26,21 @@ hi_in.db
 .env
 .env.local
 .env.*.local
+.env.save
+
+# Uploads & backups (keep directory structure via .gitkeep)
+backend/uploads/*
+!backend/uploads/.gitkeep
+!backend/uploads/photos/
+backend/uploads/photos/*
+!backend/uploads/photos/.gitkeep
+!backend/uploads/documents/
+backend/uploads/documents/*
+!backend/uploads/documents/.gitkeep
+!backend/uploads/private_documents/
+backend/uploads/private_documents/*
+!backend/uploads/private_documents/.gitkeep
+backend/backups/
 
 # Runtime files
 .live-url

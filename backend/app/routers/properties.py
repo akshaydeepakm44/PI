@@ -9,6 +9,7 @@ from app import models, schemas
 from app.auth import get_current_user, require_role, get_current_user_optional
 from app.services.pipeline import run_property_research
 from app.routers.feature_intelligence import async_precompute_property_intelligence, db_feature_cache
+from app.routers.uploads import invalidate_published_photo_cache
 
 router = APIRouter(tags=["Properties"])
 
@@ -201,7 +202,7 @@ def get_property_detail(
         if not is_owner:
             raise HTTPException(status_code=403, detail="This listing is currently suspended")
 
-    if prop.status == "draft" and not is_owner:
+    if prop.status != "published" and not is_owner:
         raise HTTPException(status_code=404, detail="Property listing not found")
 
     # Increment view count
@@ -211,6 +212,7 @@ def get_property_detail(
 
     if prop.status == "published" and isinstance(prop.published_snapshot, dict) and not is_owner:
         snap = dict(prop.published_snapshot)
+        snap["views_count"] = prop.views_count
         snap["seller_contact"] = None
         return schemas.PropertyOut.model_validate(snap)
 
@@ -222,32 +224,13 @@ def get_property_detail(
 
 # --- SELLER WORKSPACE ENDPOINTS ---
 
-def _get_open_seller(db: Session, current_user: Optional[models.User]) -> models.User:
-    if current_user is not None:
-        return current_user
-    open_user = db.query(models.User).filter(models.User.email == "open-builder@example.com").first()
-    if not open_user:
-        from app.auth import hash_password
-        open_user = models.User(
-            email="open-builder@example.com",
-            hashed_password=hash_password("OpenMode123!"),
-            full_name="Open Builder",
-            role="seller",
-        )
-        db.add(open_user)
-        db.commit()
-        db.refresh(open_user)
-    return open_user
-
-
 @router.post("/properties", response_model=schemas.PropertyOut, status_code=status.HTTP_201_CREATED)
 def create_property(
     prop_in: schemas.PropertyCreate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional)
+    seller: models.User = Depends(require_role(["seller", "admin"]))
 ):
-    seller = _get_open_seller(db, current_user)
     # Enforce seller provided / unverified rule
     new_prop = models.Property(
         seller_id=seller.id,
@@ -290,7 +273,7 @@ def create_property(
         possession_date=prop_in.possession_date,
         developer_profile=prop_in.developer_profile,
         verification_status="Seller provided / Unverified",
-        status=prop_in.status if prop_in.status in ["draft", "published"] else "draft",
+        status=prop_in.status if (seller.role == "admin" and prop_in.status in ["draft", "pending_review", "published"]) else "draft",
         is_demo=False
     )
     db.add(new_prop)
@@ -330,15 +313,13 @@ def update_property(
     prop_in: schemas.PropertyUpdate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional)
+    seller: models.User = Depends(require_role(["seller", "admin"]))
 ):
-    seller = _get_open_seller(db, current_user)
     prop = db.query(models.Property).filter(models.Property.id == property_id).first()
     if not prop:
         raise HTTPException(status_code=404, detail="Property not found")
 
-    # In open mode, allow editing if logged-in owner/admin OR open-builder mode
-    if current_user is not None and prop.seller_id != seller.id and seller.role != "admin":
+    if prop.seller_id != seller.id and seller.role != "admin":
         raise HTTPException(status_code=403, detail="You do not have permission to edit this property")
 
     update_data = prop_in.model_dump(exclude_unset=True)
@@ -351,15 +332,15 @@ def update_property(
             detail={"message": "Conflict: this property was modified in another tab.", "latest": latest},
         )
 
-    # Permission guard: sellers cannot un-suspend a listing without admin approval
+    # Non-admin sellers cannot change status via PUT; reject suspend/unsuspend attempts with 403
     if seller.role != "admin":
         if prop.status == "suspended" and update_data.get("status") == "published":
             raise HTTPException(status_code=403, detail="Cannot publish a suspended listing without administrative review")
         if update_data.get("status") == "suspended":
             raise HTTPException(status_code=403, detail="Only administrators can suspend listings")
-        # Ensure non-admin sellers can only choose between draft and published
-        if "status" in update_data and update_data["status"] not in ["draft", "published"]:
-            raise HTTPException(status_code=400, detail="Invalid status value for seller")
+        update_data.pop("status", None)
+    elif "status" in update_data and update_data["status"] not in ["draft", "pending_review", "published", "suspended"]:
+        raise HTTPException(status_code=400, detail="Invalid status value")
 
     # If property is already published and builder saves draft edits, preserve published_snapshot and flag unpublished changes
     if prop.status == "published" and update_data.get("status") != "published":
@@ -410,6 +391,7 @@ def update_property(
     db.commit()
 
     if prop.status == "published":
+        invalidate_published_photo_cache()
         background_tasks.add_task(run_property_research, prop.id)
         db_feature_cache.invalidate_property(db, prop.id)
         background_tasks.add_task(async_precompute_property_intelligence, prop.id)
@@ -422,13 +404,12 @@ def publish_property(
     property_id: int,
     payload: Optional[Dict[str, Any]] = Body(default=None),
     db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
+    seller: models.User = Depends(require_role(["seller", "admin"])),
 ):
-    seller = _get_open_seller(db, current_user)
     prop = db.query(models.Property).filter(models.Property.id == property_id).first()
     if not prop:
         raise HTTPException(status_code=404, detail="Property not found")
-    if current_user is not None and prop.seller_id != seller.id and seller.role != "admin":
+    if prop.seller_id != seller.id and seller.role != "admin":
         raise HTTPException(status_code=403, detail="You do not have permission to publish this property")
     if prop.status == "suspended" and seller.role != "admin":
         raise HTTPException(status_code=403, detail="Cannot publish a suspended listing without administrative review")
@@ -448,19 +429,28 @@ def publish_property(
             detail={"message": "Cannot publish until all required fields are complete.", "missing": missing},
         )
 
-    prop.status = "published"
-    prop.has_unpublished_changes = False
+    if seller.role == "admin":
+        prop.status = "published"
+        prop.has_unpublished_changes = False
+        prop.published_snapshot = _snapshot_property(prop)
+        audit_action = "PROPERTY_PUBLISHED"
+        audit_detail = f"Admin published property {prop.name} (v{prop.version})"
+    else:
+        prop.status = "pending_review"
+        audit_action = "PROPERTY_SUBMITTED_FOR_REVIEW"
+        audit_detail = f"Seller submitted property {prop.name} for admin review (v{prop.version})"
+
     prop.version = (prop.version or 1) + 1
-    prop.published_snapshot = _snapshot_property(prop)
     db.commit()
     db.refresh(prop)
+    invalidate_published_photo_cache()
 
     audit = models.AuditLog(
         user_id=seller.id,
-        action="PROPERTY_PUBLISHED",
+        action=audit_action,
         target_type="Property",
         target_id=prop.id,
-        details=f"Published property {prop.name} (v{prop.version})",
+        details=audit_detail,
     )
     db.add(audit)
     db.commit()
@@ -471,13 +461,12 @@ def publish_property(
 def unpublish_property(
     property_id: int,
     db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
+    seller: models.User = Depends(require_role(["seller", "admin"])),
 ):
-    seller = _get_open_seller(db, current_user)
     prop = db.query(models.Property).filter(models.Property.id == property_id).first()
     if not prop:
         raise HTTPException(status_code=404, detail="Property not found")
-    if current_user is not None and prop.seller_id != seller.id and seller.role != "admin":
+    if prop.seller_id != seller.id and seller.role != "admin":
         raise HTTPException(status_code=403, detail="You do not have permission to unpublish this property")
 
     prop.status = "draft"
@@ -485,6 +474,7 @@ def unpublish_property(
     prop.version = (prop.version or 1) + 1
     db.commit()
     db.refresh(prop)
+    invalidate_published_photo_cache()
 
     audit = models.AuditLog(
         user_id=seller.id,
@@ -502,13 +492,12 @@ def unpublish_property(
 def get_seller_property_detail(
     property_id: int,
     db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
+    seller: models.User = Depends(require_role(["seller", "admin"])),
 ):
-    seller = _get_open_seller(db, current_user)
     prop = db.query(models.Property).filter(models.Property.id == property_id).first()
     if not prop:
         raise HTTPException(status_code=404, detail="Property not found")
-    if current_user is not None and prop.seller_id != seller.id and seller.role != "admin":
+    if prop.seller_id != seller.id and seller.role != "admin":
         raise HTTPException(status_code=403, detail="You do not have permission to view this property")
     return prop
 
@@ -539,6 +528,7 @@ def delete_property(
     )
     db.add(audit)
     db.commit()
+    invalidate_published_photo_cache()
     return None
 
 

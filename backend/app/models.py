@@ -711,4 +711,17 @@ class DomainReviewQueue(Base):
     last_seen_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
 
 
+class UploadedFile(Base):
+    __tablename__ = "uploaded_files"
+
+    id = Column(Integer, primary_key=True, index=True)
+    file_id = Column(String(150), unique=True, nullable=False, index=True)
+    url = Column(String(500), nullable=False, index=True)
+    file_type = Column(String(30), nullable=False)  # photo | document
+    size_bytes = Column(Integer, nullable=True)
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+
+
+
 

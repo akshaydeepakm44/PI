@@ -32,6 +32,8 @@ def add_to_wishlist(
     prop = db.query(models.Property).filter(models.Property.id == property_id).first()
     if not prop:
         raise HTTPException(status_code=404, detail="Property not found")
+    if prop.status != "published" and buyer.role != "admin":
+        raise HTTPException(status_code=403, detail="Cannot wishlist an unpublished property")
 
     existing = db.query(models.Wishlist).filter(
         models.Wishlist.buyer_id == buyer.id,

@@ -209,7 +209,17 @@ def test_seller_property_crud_and_publishing():
     prop = res.json()
     assert prop["name"] == "Bay Horizon Residences"
     assert prop["verification_status"] == "Seller provided / Unverified"
+    assert prop["status"] == "draft"
     prop_id = prop["id"]
+
+    # Admin approves listing so it becomes public
+    admin_headers = get_auth_headers("test_admin@hi-in.com")
+    adm_res = client.patch(
+        f"/api/admin/properties/{prop_id}/status",
+        json={"status": "published", "reason": "Approved in test"},
+        headers=admin_headers,
+    )
+    assert adm_res.status_code == 200
 
     # Retrieve property detail
     detail_res = client.get(f"/api/properties/{prop_id}")

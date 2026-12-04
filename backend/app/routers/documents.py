@@ -121,6 +121,8 @@ def list_property_documents(
         raise HTTPException(status_code=404, detail="Property not found")
 
     is_owner = bool(current_user and (current_user.role == "admin" or prop.seller_id == current_user.id))
+    if prop.status != "published" and not is_owner:
+        raise HTTPException(status_code=403, detail="Property documents are not publicly visible")
     q = db.query(models.Document).filter(models.Document.property_id == property_id)
     if not is_owner:
         q = q.filter(models.Document.is_public.is_(True))
@@ -170,6 +172,8 @@ def download_document(
         raise HTTPException(status_code=404, detail="Document not found")
     prop = db.query(models.Property).filter(models.Property.id == doc.property_id).first()
     is_owner = bool(current_user and prop and (current_user.role == "admin" or prop.seller_id == current_user.id))
+    if prop and prop.status != "published" and not is_owner:
+        raise HTTPException(status_code=403, detail="Property documents are not publicly visible")
     if not doc.is_public and not is_owner:
         raise HTTPException(status_code=403, detail="Document is private")
     if not os.path.exists(doc.storage_path):

@@ -42,7 +42,7 @@ def reset_state():
         app.dependency_overrides.pop(get_db, None)
 
 
-def test_all_sections_roundtrip_and_row_crud():
+def test_all_sections_roundtrip_and_row_crud(seller_headers):
     client = TestClient(app)
     full_modules = {
         "pricing_basis": "Super Built-up Area",
@@ -106,7 +106,7 @@ def test_all_sections_roundtrip_and_row_crud():
         "contact": {"name": "Horizon Sales", "phone": "+91 9876543210", "email": "sales@horizon.example"},
     }
 
-    r_create = client.post("/api/properties", json={
+    r_create = client.post("/api/properties", headers=seller_headers, json={
         "name": "RoundTrip Residency",
         "property_type": "apartment",
         "city": "Visakhapatnam",
@@ -140,11 +140,11 @@ def test_all_sections_roundtrip_and_row_crud():
     updated_modules["unit_configurations"] = full_modules["unit_configurations"] + [
         {"label": "2 BHK North", "bhk": "2 BHK", "facing": "North", "area": 1240, "area_type": "carpet", "price": 7900000}
     ]
-    r_upd = client.put(f"/api/properties/{prop_id}", json={"version": v1, "modules_data": updated_modules})
+    r_upd = client.put(f"/api/properties/{prop_id}", headers=seller_headers, json={"version": v1, "modules_data": updated_modules})
     assert r_upd.status_code == 200
 
     # Reload from DB via seller GET
-    r_get = client.get(f"/api/seller/properties/{prop_id}")
+    r_get = client.get(f"/api/seller/properties/{prop_id}", headers=seller_headers)
     assert r_get.status_code == 200
     data = r_get.json()
     md = data["modules_data"]

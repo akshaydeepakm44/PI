@@ -210,7 +210,7 @@ def test_extraction_four_html_fixtures_and_quote_gate(monkeypatch):
     assert f_gated["rera_number"]["value"] == "P52100012345"
 
 
-def test_property_analysis_config_and_confirm_endpoints(monkeypatch):
+def test_property_analysis_config_and_confirm_endpoints(monkeypatch, buyer_headers):
     client = TestClient(app)
     monkeypatch.setattr(settings, "SEARXNG_URL", "http://searxng:8080")
     monkeypatch.setattr(settings, "DEEPSEEK_API_KEY", "sk-test-fake")
@@ -226,13 +226,13 @@ def test_property_analysis_config_and_confirm_endpoints(monkeypatch):
     assert "llm:8000" not in json.dumps(body)
 
     # Extract text + confirm
-    ext = client.post("/api/v1/property-analysis/extract-text", json={
+    ext = client.post("/api/v1/property-analysis/extract-text", headers=buyer_headers, json={
         "text": "Emerald Heights by Pune Builders in Baner, Pune. Price: Rs 1.65 Cr. RERA No: P52100088888."
     })
     assert ext.status_code == 200
     jid = ext.json()["job_id"]
 
-    conf = client.post(f"/api/v1/property-analysis/{jid}/confirm", json={
+    conf = client.post(f"/api/v1/property-analysis/{jid}/confirm", headers=buyer_headers, json={
         "fields": {"project_name": "Emerald Heights", "city": "Pune"},
         "latitude": 18.559,
         "longitude": 73.7868,

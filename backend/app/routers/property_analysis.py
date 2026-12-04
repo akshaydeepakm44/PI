@@ -9,7 +9,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app import models
-from app.auth import get_current_user_optional
+from app.auth import get_current_user
+from app.services.rate_limiter import rate_limit_dep
 from app.config import settings
 from app.database import get_db
 from app.services.document_pipeline import _ocr_image_bytes, validate_magic_bytes
@@ -146,9 +147,8 @@ def get_property_analysis_config():
 
 
 def _check_job_owner(job: models.PropertyAnalysisJob, user: Optional[models.User]):
-    if job.user_id is not None:
-        if not user or (user.id != job.user_id and user.role != "admin"):
-            raise HTTPException(status_code=403, detail="Not authorized to access this analysis job")
+    if not user or (user.role != "admin" and job.user_id != user.id):
+        raise HTTPException(status_code=403, detail="Not authorized to access this analysis job")
 
 
 def _slug_search_query(url: str) -> str:
@@ -504,11 +504,11 @@ def _build_blocked_response(
     }
 
 
-@router.post("/extract-link")
+@router.post("/extract-link", dependencies=[Depends(rate_limit_dep("scrape"))])
 async def extract_from_link(
     payload: ExtractLinkRequest,
     db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
+    current_user: models.User = Depends(get_current_user),
 ):
     try:
         validate_and_resolve_url(payload.url)
@@ -768,11 +768,11 @@ async def extract_from_link(
     }
 
 
-@router.post("/extract-text")
+@router.post("/extract-text", dependencies=[Depends(rate_limit_dep("scrape"))])
 async def extract_from_pasted_text(
     payload: ExtractTextRequest,
     db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
+    current_user: models.User = Depends(get_current_user),
 ):
     injections = detect_prompt_injection(payload.text)
     fields = await extract_listing_fields(payload.text)
@@ -815,12 +815,12 @@ async def extract_from_pasted_text(
     }
 
 
-@router.post("/extract-pdf")
+@router.post("/extract-pdf", dependencies=[Depends(rate_limit_dep("scrape"))])
 async def extract_from_pdf_upload(
     file: UploadFile = File(...),
     source_url: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
+    current_user: models.User = Depends(get_current_user),
 ):
     data = await file.read()
     ok, mime_or_err = validate_magic_bytes(data, "application/pdf")
@@ -895,12 +895,12 @@ async def describe_picture():
     }
 
 
-@router.post("/extract-screenshot")
+@router.post("/extract-screenshot", dependencies=[Depends(rate_limit_dep("scrape"))])
 async def extract_from_screenshot_upload(
     file: UploadFile = File(...),
     source_url: Optional[str] = Form(None),
     db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
+    current_user: models.User = Depends(get_current_user),
 ):
     data = await file.read()
     ok, mime_or_err = validate_magic_bytes(data, file.content_type or "")
@@ -955,11 +955,11 @@ async def extract_from_screenshot_upload(
     }
 
 
-@router.post("/search-sources")
+@router.post("/search-sources", dependencies=[Depends(rate_limit_dep("scrape"))])
 async def search_other_sources(
     payload: SearchSourcesRequest,
     db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
+    current_user: models.User = Depends(get_current_user),
 ):
     target_project = (payload.selected_project or payload.project_name).strip()
     loc = (payload.locality or "").strip()
@@ -1110,11 +1110,11 @@ async def search_other_sources(
     }
 
 
-@router.post("/agent-research")
+@router.post("/agent-research", dependencies=[Depends(rate_limit_dep("scrape"))])
 async def run_agent_research(
     payload: SearchSourcesRequest,
     db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
+    current_user: models.User = Depends(get_current_user),
 ):
     if not (settings.DEEPSEEK_API_KEY or "").strip():
         return {
@@ -1139,7 +1139,7 @@ def confirm_job_details(
     job_id: int,
     payload: ConfirmDetailsRequest,
     db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
+    current_user: models.User = Depends(get_current_user),
 ):
     job = db.query(models.PropertyAnalysisJob).filter(models.PropertyAnalysisJob.id == job_id).first()
     if not job:
@@ -1162,11 +1162,11 @@ def confirm_job_details(
     }
 
 
-@router.post("/{job_id}/run")
+@router.post("/{job_id}/run", dependencies=[Depends(rate_limit_dep("scrape"))])
 async def run_job_analysis(
     job_id: int,
     db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
+    current_user: models.User = Depends(get_current_user),
 ):
     job = db.query(models.PropertyAnalysisJob).filter(models.PropertyAnalysisJob.id == job_id).first()
     if not job:
@@ -1192,7 +1192,7 @@ async def run_job_analysis(
 def get_job_status(
     job_id: int,
     db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
+    current_user: models.User = Depends(get_current_user),
 ):
     job = db.query(models.PropertyAnalysisJob).filter(models.PropertyAnalysisJob.id == job_id).first()
     if not job:
@@ -1215,7 +1215,7 @@ def get_job_status(
 def cancel_job(
     job_id: int,
     db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
+    current_user: models.User = Depends(get_current_user),
 ):
     job = db.query(models.PropertyAnalysisJob).filter(models.PropertyAnalysisJob.id == job_id).first()
     if not job:

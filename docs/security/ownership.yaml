@@ -1,0 +1,75 @@
+# Ownership & rate-limit annotations per route (used by scripts/gen_endpoint_matrix.py)
+# Keys: "METHOD /path"
+routes:
+  "GET /health": { ownership: "n.a.", rate_limit: "exempt" }
+  "GET /api/health": { ownership: "n.a.", rate_limit: "exempt" }
+  "POST /api/auth/register": { ownership: "n.a. (blocks admin role)", rate_limit: "auth" }
+  "POST /api/auth/login": { ownership: "n.a. (account+IP throttle)", rate_limit: "auth" }
+  "POST /api/auth/demo-login": { ownership: "n.a. (dev only)", rate_limit: "auth" }
+  "GET /api/auth/me": { ownership: "self (sub)", rate_limit: "default" }
+  "GET /api/properties": { ownership: "n.a. (published only)", rate_limit: "default" }
+  "GET /api/properties/{property_id}": { ownership: "seller_id or admin if draft/suspended", rate_limit: "default" }
+  "POST /api/properties": { ownership: "sets seller_id = current_user.id", rate_limit: "default" }
+  "PUT /api/properties/{property_id}": { ownership: "seller_id or admin", rate_limit: "default" }
+  "POST /api/properties/{property_id}/publish": { ownership: "seller_id or admin", rate_limit: "default" }
+  "POST /api/properties/{property_id}/unpublish": { ownership: "seller_id or admin", rate_limit: "default" }
+  "DELETE /api/properties/{property_id}": { ownership: "seller_id or admin", rate_limit: "default" }
+  "GET /api/seller/properties": { ownership: "filters by seller_id", rate_limit: "default" }
+  "GET /api/seller/properties/{property_id}": { ownership: "seller_id or admin", rate_limit: "default" }
+  "GET /api/seller/analytics": { ownership: "filters by seller_id", rate_limit: "default" }
+  "POST /api/enquiries": { ownership: "sets buyer_id; published property only", rate_limit: "default" }
+  "GET /api/buyer/enquiries": { ownership: "filters by buyer_id", rate_limit: "default" }
+  "GET /api/seller/enquiries": { ownership: "filters by seller_id", rate_limit: "default" }
+  "POST /api/seller/enquiries/{enquiry_id}/reply": { ownership: "prop.seller_id or admin", rate_limit: "default" }
+  "GET /api/wishlists": { ownership: "filters by buyer_id", rate_limit: "default" }
+  "POST /api/wishlists/{property_id}": { ownership: "buyer_id; published property only", rate_limit: "default" }
+  "DELETE /api/wishlists/{property_id}": { ownership: "buyer_id", rate_limit: "default" }
+  "POST /api/uploads/photo": { ownership: "sets UploadedFile.owner_id", rate_limit: "uploads" }
+  "POST /api/uploads/document": { ownership: "sets UploadedFile.owner_id", rate_limit: "uploads" }
+  "GET /api/uploads/document/{file_id}": { ownership: "UploadedFile.owner_id or admin (404 if missing)", rate_limit: "default" }
+  "GET /api/uploads/photos/{filename}": { ownership: "published property photo or owner/admin", rate_limit: "default" }
+  "GET /uploads/photos/{filename}": { ownership: "published property photo or owner/admin", rate_limit: "default" }
+  "DELETE /api/uploads/file": { ownership: "UploadedFile.owner_id or admin", rate_limit: "default" }
+  "POST /api/properties/{property_id}/documents": { ownership: "prop.seller_id or admin", rate_limit: "default" }
+  "GET /api/properties/{property_id}/documents": { ownership: "published + is_public or owner/admin", rate_limit: "default" }
+  "GET /api/documents/{document_id}/download": { ownership: "published + is_public or owner/admin", rate_limit: "default" }
+  "POST /api/documents/{document_id}/retry": { ownership: "prop.seller_id or admin", rate_limit: "default" }
+  "GET /api/properties/{property_id}/discrepancies": { ownership: "prop.seller_id or admin", rate_limit: "default" }
+  "POST /api/properties/{property_id}/discrepancies/{discrepancy_id}/resolve": { ownership: "prop.seller_id or admin", rate_limit: "default" }
+  "POST /api/properties/{property_id}/facts/{fact_id}/confirm": { ownership: "prop.seller_id or admin", rate_limit: "default" }
+  "GET /api/properties/{property_id}/feature-intelligence": { ownership: "n.a. (cache hit free; miss budgeted)", rate_limit: "llm" }
+  "POST /api/properties/{property_id}/feature-intelligence/followup": { ownership: "n.a. (budgeted)", rate_limit: "llm" }
+  "POST /api/properties/{property_id}/feature-intelligence/advisor": { ownership: "n.a. (cache hit free; miss budgeted)", rate_limit: "llm" }
+  "DELETE /api/properties/{property_id}/feature-intelligence/cache": { ownership: "n.a. (admin)", rate_limit: "default" }
+  "GET /api/admin/feature-intelligence/health": { ownership: "n.a. (admin)", rate_limit: "default" }
+  "GET /api/v1/properties/{property_id}/feature-intelligence": { ownership: "n.a. (cache hit free; miss budgeted)", rate_limit: "llm" }
+  "POST /api/v1/properties/{property_id}/feature-intelligence/followup": { ownership: "n.a. (budgeted)", rate_limit: "llm" }
+  "POST /api/v1/properties/{property_id}/feature-intelligence/advisor": { ownership: "n.a. (cache hit free; miss budgeted)", rate_limit: "llm" }
+  "DELETE /api/v1/properties/{property_id}/feature-intelligence/cache": { ownership: "n.a. (admin)", rate_limit: "default" }
+  "GET /api/v1/admin/feature-intelligence/health": { ownership: "n.a. (admin)", rate_limit: "default" }
+  "GET /api/intelligence/properties/{property_id}": { ownership: "n.a.", rate_limit: "geo" }
+  "POST /api/intelligence/properties/{property_id}/refresh": { ownership: "prop.seller_id or admin", rate_limit: "llm" }
+  "GET /api/intelligence/properties/{property_id}/evidence": { ownership: "n.a.", rate_limit: "default" }
+  "GET /api/intelligence/properties/{property_id}/report": { ownership: "n.a. (cache hit free; miss budgeted)", rate_limit: "llm" }
+  "POST /api/intelligence/properties/{property_id}/report/generate": { ownership: "prop.seller_id or admin", rate_limit: "llm" }
+  "POST /api/intelligence/compare": { ownership: "n.a. (budgeted)", rate_limit: "llm" }
+  "GET /api/intelligence/properties/{property_id}/pricing-intelligence": { ownership: "n.a.", rate_limit: "default" }
+  "GET /api/intelligence/properties/{property_id}/module-intelligence": { ownership: "n.a.", rate_limit: "default" }
+  "GET /api/geocoding/search": { ownership: "n.a.", rate_limit: "geo" }
+  "GET /api/geocoding/autocomplete": { ownership: "n.a.", rate_limit: "geo" }
+  "GET /api/geocoding/reverse": { ownership: "n.a.", rate_limit: "geo" }
+  "GET /api/geocoding/nearby": { ownership: "n.a.", rate_limit: "geo" }
+  "POST /api/routing/route": { ownership: "n.a.", rate_limit: "geo" }
+  "POST /api/routing/point-metrics": { ownership: "n.a.", rate_limit: "geo" }
+  "GET /api/v1/property-analysis/config": { ownership: "n.a.", rate_limit: "default" }
+  "POST /api/v1/property-analysis/describe-picture": { ownership: "n.a.", rate_limit: "default" }
+  "POST /api/v1/property-analysis/extract-link": { ownership: "sets job.user_id", rate_limit: "scrape" }
+  "POST /api/v1/property-analysis/extract-text": { ownership: "sets job.user_id", rate_limit: "scrape" }
+  "POST /api/v1/property-analysis/extract-pdf": { ownership: "sets job.user_id", rate_limit: "scrape" }
+  "POST /api/v1/property-analysis/extract-screenshot": { ownership: "sets job.user_id", rate_limit: "scrape" }
+  "POST /api/v1/property-analysis/search-sources": { ownership: "sets job.user_id", rate_limit: "scrape" }
+  "POST /api/v1/property-analysis/agent-research": { ownership: "sets job.user_id", rate_limit: "scrape" }
+  "POST /api/v1/property-analysis/{job_id}/confirm": { ownership: "job.user_id or admin", rate_limit: "default" }
+  "POST /api/v1/property-analysis/{job_id}/run": { ownership: "job.user_id or admin", rate_limit: "scrape" }
+  "GET /api/v1/property-analysis/{job_id}": { ownership: "job.user_id or admin", rate_limit: "default" }
+  "POST /api/v1/property-analysis/{job_id}/cancel": { ownership: "job.user_id or admin", rate_limit: "default" }
