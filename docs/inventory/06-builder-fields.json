@@ -1,0 +1,812 @@
+[
+  {
+    "section": "project",
+    "label": "Project Name",
+    "key": "name",
+    "type": "string",
+    "required": true,
+    "storage": "Property.name",
+    "shown_in": ["PropertyDetailPage", "DirectoryPage", "LandingPage"],
+    "ai_features": ["all"]
+  },
+  {
+    "section": "project",
+    "label": "Builder / Developer Name",
+    "key": "seller_name",
+    "type": "string",
+    "required": true,
+    "storage": "Property.seller_name",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["advisor_read", "record_source"]
+  },
+  {
+    "section": "project",
+    "label": "RERA Registration No",
+    "key": "rera_number",
+    "type": "string",
+    "required": true,
+    "storage": "Property.rera_number",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["advisor_read", "record_source"]
+  },
+  {
+    "section": "project",
+    "label": "Project Type",
+    "key": "property_type",
+    "type": "select",
+    "required": true,
+    "storage": "Property.property_type",
+    "shown_in": ["PropertyDetailPage", "DirectoryPage"],
+    "ai_features": ["standout", "peer_engine"]
+  },
+  {
+    "section": "project",
+    "label": "Project USP",
+    "key": "usp",
+    "type": "text",
+    "required": false,
+    "storage": "Property.usp",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": []
+  },
+  {
+    "section": "project",
+    "label": "Project Overview",
+    "key": "overview",
+    "type": "text",
+    "required": false,
+    "storage": "Property.overview",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["ai_analyst"]
+  },
+  {
+    "section": "project",
+    "label": "City",
+    "key": "city",
+    "type": "string",
+    "required": true,
+    "storage": "Property.city",
+    "shown_in": ["PropertyDetailPage", "DirectoryPage"],
+    "ai_features": ["standout", "peer_engine", "advisor_read", "liveability"]
+  },
+  {
+    "section": "project",
+    "label": "Locality / Area",
+    "key": "locality",
+    "type": "string",
+    "required": true,
+    "storage": "Property.locality",
+    "shown_in": ["PropertyDetailPage", "DirectoryPage"],
+    "ai_features": ["peer_engine", "ai_analyst"]
+  },
+  {
+    "section": "project",
+    "label": "Site Address",
+    "key": "address",
+    "type": "string",
+    "required": false,
+    "storage": "Property.address",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["ai_analyst"]
+  },
+  {
+    "section": "project",
+    "label": "Latitude",
+    "key": "latitude",
+    "type": "number",
+    "required": true,
+    "storage": "Property.latitude",
+    "shown_in": ["PropertyMap"],
+    "ai_features": ["neighbourhood", "liveability", "commute", "master_plan", "advisor_read"]
+  },
+  {
+    "section": "project",
+    "label": "Longitude",
+    "key": "longitude",
+    "type": "number",
+    "required": true,
+    "storage": "Property.longitude",
+    "shown_in": ["PropertyMap"],
+    "ai_features": ["neighbourhood", "liveability", "commute", "master_plan", "advisor_read"]
+  },
+  {
+    "section": "project",
+    "label": "Contact Name",
+    "key": "contact.name",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.contact.name",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": []
+  },
+  {
+    "section": "project",
+    "label": "Contact Phone",
+    "key": "contact.phone",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.contact.phone",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": []
+  },
+  {
+    "section": "project",
+    "label": "Contact Email",
+    "key": "contact.email",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.contact.email",
+    "shown_in": [],
+    "ai_features": []
+  },
+  {
+    "section": "scale_density",
+    "label": "Project Size (Acres)",
+    "key": "acreage",
+    "type": "number",
+    "required": true,
+    "storage": "Property.acreage",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["master_plan", "standout", "peer_engine"]
+  },
+  {
+    "section": "scale_density",
+    "label": "Total No. of Units",
+    "key": "unit_count",
+    "type": "integer",
+    "required": true,
+    "storage": "Property.unit_count",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["master_plan", "amenities", "standout", "peer_engine"]
+  },
+  {
+    "section": "scale_density",
+    "label": "Approach Road Width",
+    "key": "approachRoadWidth",
+    "type": "string",
+    "required": false,
+    "storage": "NOT_PERSISTED",
+    "shown_in": [],
+    "ai_features": []
+  },
+  {
+    "section": "status_ownership",
+    "label": "Construction Status",
+    "key": "status_ownership.constructionStatus",
+    "type": "select",
+    "required": true,
+    "storage": "Property.construction_status",
+    "shown_in": ["PropertyDetailPage", "DirectoryPage"],
+    "ai_features": ["standout", "peer_engine", "record_source"]
+  },
+  {
+    "section": "status_ownership",
+    "label": "Ownership Type",
+    "key": "status_ownership.ownershipType",
+    "type": "select",
+    "required": false,
+    "storage": "modules_data.status_ownership.ownershipType",
+    "shown_in": [],
+    "ai_features": []
+  },
+  {
+    "section": "status_ownership",
+    "label": "Possession Date",
+    "key": "status_ownership.possessionDate",
+    "type": "string",
+    "required": true,
+    "storage": "Property.possession_date",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["advisor_read", "record_source"]
+  },
+  {
+    "section": "status_ownership",
+    "label": "RERA Registration Date",
+    "key": "status_ownership.reraRegistrationDate",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.status_ownership.reraRegistrationDate",
+    "shown_in": [],
+    "ai_features": ["record_source"]
+  },
+  {
+    "section": "status_ownership",
+    "label": "Land Title Status",
+    "key": "status_ownership.landTitleStatus",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.status_ownership.landTitleStatus",
+    "shown_in": [],
+    "ai_features": []
+  },
+  {
+    "section": "status_ownership",
+    "label": "Approving Authority",
+    "key": "status_ownership.approvingAuthority",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.status_ownership.approvingAuthority",
+    "shown_in": [],
+    "ai_features": []
+  },
+  {
+    "section": "status_ownership",
+    "label": "Status Notes",
+    "key": "status_ownership.notes",
+    "type": "text",
+    "required": false,
+    "storage": "modules_data.status_ownership.notes",
+    "shown_in": [],
+    "ai_features": []
+  },
+  {
+    "section": "status_ownership",
+    "label": "Documents",
+    "key": "status_ownership.documents",
+    "type": "array",
+    "required": false,
+    "storage": "modules_data.status_ownership.documents",
+    "shown_in": [],
+    "ai_features": ["document_pipeline"]
+  },
+  {
+    "section": "status_ownership",
+    "label": "Documents LLM Consent",
+    "key": "documentsLlmConsent",
+    "type": "boolean",
+    "required": false,
+    "storage": "NOT_PERSISTED",
+    "shown_in": [],
+    "ai_features": []
+  },
+  {
+    "section": "phases",
+    "label": "Project Phases",
+    "key": "phases",
+    "type": "array",
+    "required": false,
+    "storage": "modules_data.phases",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": []
+  },
+  {
+    "section": "blocks",
+    "label": "Towers / Blocks",
+    "key": "towers",
+    "type": "array",
+    "required": true,
+    "storage": "modules_data.towers",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["master_plan", "towers", "advisor_read", "standout", "peer_engine"]
+  },
+  {
+    "section": "pricing",
+    "label": "Pricing Basis",
+    "key": "pricing_breakdown.pricing_basis",
+    "type": "select",
+    "required": false,
+    "storage": "modules_data.pricing_breakdown.pricing_basis",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["pricing"]
+  },
+  {
+    "section": "pricing",
+    "label": "Base Rate (per sq ft)",
+    "key": "pricing_breakdown.base_rate",
+    "type": "number",
+    "required": true,
+    "storage": "Property.asking_price",
+    "shown_in": ["PropertyDetailPage", "DirectoryPage"],
+    "ai_features": ["pricing", "standout", "peer_engine", "compare"]
+  },
+  {
+    "section": "pricing",
+    "label": "Floor Rise Premium",
+    "key": "pricing_breakdown.floor_rise",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.pricing_breakdown.floor_rise",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["pricing", "peer_engine"]
+  },
+  {
+    "section": "pricing",
+    "label": "Facing Premium Direction",
+    "key": "pricing_breakdown.facing_premium_dir",
+    "type": "select",
+    "required": false,
+    "storage": "modules_data.pricing_breakdown.facing_premium_dir",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["pricing", "solar_engine"]
+  },
+  {
+    "section": "pricing",
+    "label": "Facing Premium Price",
+    "key": "pricing_breakdown.facing_premium_price",
+    "type": "number",
+    "required": false,
+    "storage": "modules_data.pricing_breakdown.facing_premium_price",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["pricing"]
+  },
+  {
+    "section": "pricing",
+    "label": "View Premium Type",
+    "key": "pricing_breakdown.view_premium_type",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.pricing_breakdown.view_premium_type",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["pricing"]
+  },
+  {
+    "section": "pricing",
+    "label": "View Premium Price",
+    "key": "pricing_breakdown.view_premium_price",
+    "type": "number",
+    "required": false,
+    "storage": "modules_data.pricing_breakdown.view_premium_price",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["pricing"]
+  },
+  {
+    "section": "pricing",
+    "label": "Car Parking Type",
+    "key": "pricing_breakdown.car_parking_type",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.pricing_breakdown.car_parking_type",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["pricing"]
+  },
+  {
+    "section": "pricing",
+    "label": "Car Parking Price",
+    "key": "pricing_breakdown.car_parking_price",
+    "type": "number",
+    "required": false,
+    "storage": "modules_data.pricing_breakdown.car_parking_price",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["pricing"]
+  },
+  {
+    "section": "pricing",
+    "label": "Corpus Fund Basis",
+    "key": "pricing_breakdown.corpus_fund_basis",
+    "type": "select",
+    "required": false,
+    "storage": "modules_data.pricing_breakdown.corpus_fund_basis",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["pricing"]
+  },
+  {
+    "section": "pricing",
+    "label": "Corpus Fund Amount",
+    "key": "pricing_breakdown.corpus_fund_amount",
+    "type": "number",
+    "required": false,
+    "storage": "modules_data.pricing_breakdown.corpus_fund_amount",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["pricing"]
+  },
+  {
+    "section": "pricing",
+    "label": "FSI Used",
+    "key": "pricing_breakdown.fsi_used",
+    "type": "number",
+    "required": false,
+    "storage": "modules_data.pricing_breakdown.fsi_used",
+    "shown_in": [],
+    "ai_features": ["master_plan"]
+  },
+  {
+    "section": "pricing",
+    "label": "Maintenance Deposit",
+    "key": "pricing_breakdown.maintenance_deposit",
+    "type": "number",
+    "required": false,
+    "storage": "modules_data.pricing_breakdown.maintenance_deposit",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["pricing"]
+  },
+  {
+    "section": "pricing",
+    "label": "Special Offer Title",
+    "key": "offers[].title",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.offers",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["pricing"]
+  },
+  {
+    "section": "pricing",
+    "label": "Offer Valid Till",
+    "key": "offers[].valid_till",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.offers",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["pricing"]
+  },
+  {
+    "section": "pricing",
+    "label": "Offer Description",
+    "key": "offers[].description",
+    "type": "text",
+    "required": false,
+    "storage": "modules_data.offers",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["pricing"]
+  },
+  {
+    "section": "media",
+    "label": "Project Photos",
+    "key": "photos",
+    "type": "array",
+    "required": true,
+    "storage": "Property.photos",
+    "shown_in": ["PropertyDetailPage", "DirectoryPage"],
+    "ai_features": []
+  },
+  {
+    "section": "media",
+    "label": "Offer Images",
+    "key": "media_slots.offer_images",
+    "type": "array",
+    "required": false,
+    "storage": "modules_data.media_slots.offer_images",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": []
+  },
+  {
+    "section": "media",
+    "label": "Master Plan Images",
+    "key": "media_slots.master_plan_images",
+    "type": "array",
+    "required": true,
+    "storage": "modules_data.media_slots.master_plan_images",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": []
+  },
+  {
+    "section": "media",
+    "label": "Open Space Images",
+    "key": "media_slots.open_space_images",
+    "type": "array",
+    "required": false,
+    "storage": "modules_data.media_slots.open_space_images",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": []
+  },
+  {
+    "section": "media",
+    "label": "Tower Site Images",
+    "key": "media_slots.tower_site_images",
+    "type": "array",
+    "required": false,
+    "storage": "modules_data.media_slots.tower_site_images",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": []
+  },
+  {
+    "section": "media",
+    "label": "Amenity Images",
+    "key": "media_slots.amenity_images",
+    "type": "array",
+    "required": false,
+    "storage": "modules_data.media_slots.amenity_images",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": []
+  },
+  {
+    "section": "neighborhood",
+    "label": "Custom Neighborhood / Liveability / Commute Points",
+    "key": "neighborhood_points",
+    "type": "array",
+    "required": false,
+    "storage": "modules_data.neighborhood_points",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["neighbourhood", "liveability", "commute"]
+  },
+  {
+    "section": "open_space",
+    "label": "Landscaped Green Area",
+    "key": "landscapedGreenArea",
+    "type": "string",
+    "required": false,
+    "storage": "NOT_PERSISTED",
+    "shown_in": [],
+    "ai_features": []
+  },
+  {
+    "section": "open_space",
+    "label": "About Green Area",
+    "key": "aboutGreenArea",
+    "type": "text",
+    "required": false,
+    "storage": "NOT_PERSISTED",
+    "shown_in": [],
+    "ai_features": []
+  },
+  {
+    "section": "open_space",
+    "label": "Green Area Image Desc",
+    "key": "greenAreaImageDesc",
+    "type": "string",
+    "required": false,
+    "storage": "NOT_PERSISTED",
+    "shown_in": [],
+    "ai_features": []
+  },
+  {
+    "section": "open_space",
+    "label": "Green Area Email",
+    "key": "greenAreaEmail",
+    "type": "string",
+    "required": false,
+    "storage": "NOT_PERSISTED",
+    "shown_in": [],
+    "ai_features": []
+  },
+  {
+    "section": "open_space",
+    "label": "Green Area Select",
+    "key": "greenAreaSelect",
+    "type": "string",
+    "required": false,
+    "storage": "NOT_PERSISTED",
+    "shown_in": [],
+    "ai_features": []
+  },
+  {
+    "section": "open_space",
+    "label": "Green Area Date",
+    "key": "greenAreaDate",
+    "type": "string",
+    "required": false,
+    "storage": "NOT_PERSISTED",
+    "shown_in": [],
+    "ai_features": []
+  },
+  {
+    "section": "open_space",
+    "label": "Green Area Stairs",
+    "key": "greenAreaStairs",
+    "type": "select",
+    "required": false,
+    "storage": "NOT_PERSISTED",
+    "shown_in": [],
+    "ai_features": []
+  },
+  {
+    "section": "master_plan_areas",
+    "label": "Total Built-up Area",
+    "key": "totalBuiltUpArea",
+    "type": "string",
+    "required": false,
+    "storage": "NOT_PERSISTED",
+    "shown_in": [],
+    "ai_features": []
+  },
+  {
+    "section": "master_plan_areas",
+    "label": "Total Setback Area",
+    "key": "totalSetbackArea",
+    "type": "string",
+    "required": false,
+    "storage": "NOT_PERSISTED",
+    "shown_in": [],
+    "ai_features": []
+  },
+  {
+    "section": "master_plan_areas",
+    "label": "Driveways Area",
+    "key": "drivewaysArea",
+    "type": "string",
+    "required": false,
+    "storage": "NOT_PERSISTED",
+    "shown_in": [],
+    "ai_features": []
+  },
+  {
+    "section": "indoor_amenities",
+    "label": "Indoor Amenities (Hall, Gym, Games, Co-Working)",
+    "key": "indoor_amenities",
+    "type": "object",
+    "required": false,
+    "storage": "modules_data.indoor_amenities",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["amenities"]
+  },
+  {
+    "section": "outdoor_amenities",
+    "label": "Central Green Area",
+    "key": "outdoor_amenities.centralGreenArea",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.outdoor_amenities.centralGreenArea",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["master_plan", "amenities"]
+  },
+  {
+    "section": "outdoor_amenities",
+    "label": "Clubhouse Size (sq ft)",
+    "key": "outdoor_amenities.clubhouseSqFt",
+    "type": "number",
+    "required": false,
+    "storage": "modules_data.outdoor_amenities.clubhouseSqFt",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["amenities", "peer_engine"]
+  },
+  {
+    "section": "outdoor_amenities",
+    "label": "Jogging Track, Pool, Sports, Play Area, Amphitheatre, Senior Zone, Pet Park, Notes",
+    "key": "outdoor_amenities.*",
+    "type": "object",
+    "required": false,
+    "storage": "modules_data.outdoor_amenities",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["amenities"]
+  },
+  {
+    "section": "cycling",
+    "label": "Cycling Infrastructure",
+    "key": "cycling_infrastructure",
+    "type": "object",
+    "required": false,
+    "storage": "modules_data.cycling_infrastructure",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": []
+  },
+  {
+    "section": "sustainability",
+    "label": "Solar Power",
+    "key": "sustainability.solarPower",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.sustainability.solarPower",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["sustainability"]
+  },
+  {
+    "section": "sustainability",
+    "label": "Rainwater Harvesting",
+    "key": "sustainability.rainwater",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.sustainability.rainwater",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["sustainability"]
+  },
+  {
+    "section": "sustainability",
+    "label": "Sewage Treatment Plant (STP)",
+    "key": "sustainability.stp",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.sustainability.stp",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["sustainability"]
+  },
+  {
+    "section": "sustainability",
+    "label": "EV Charging",
+    "key": "sustainability.evCharging",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.sustainability.evCharging",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["sustainability"]
+  },
+  {
+    "section": "safety_security",
+    "label": "24x7 Manned Security",
+    "key": "safety.mannedSecurity24x7",
+    "type": "boolean",
+    "required": false,
+    "storage": "modules_data.safety.mannedSecurity24x7",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["sustainability"]
+  },
+  {
+    "section": "safety_security",
+    "label": "CCTV Coverage",
+    "key": "safety.cctvCoverage",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.safety.cctvCoverage",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["sustainability"]
+  },
+  {
+    "section": "safety_security",
+    "label": "Access Control",
+    "key": "safety.accessControl",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.safety.accessControl",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["sustainability"]
+  },
+  {
+    "section": "safety_security",
+    "label": "Fire NOC Status",
+    "key": "safety.fireNocStatus",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.safety.fireNocStatus",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["sustainability"]
+  },
+  {
+    "section": "safety_security",
+    "label": "Seismic Zone",
+    "key": "safety.seismicZone",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.safety.seismicZone",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["sustainability"]
+  },
+  {
+    "section": "safety_security",
+    "label": "Power Backup",
+    "key": "safety.powerBackup",
+    "type": "string",
+    "required": false,
+    "storage": "modules_data.safety.powerBackup",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["sustainability"]
+  },
+  {
+    "section": "safety_security",
+    "label": "Balcony Railing Height (m)",
+    "key": "safety.balconyRailingHeightM",
+    "type": "number",
+    "required": false,
+    "storage": "modules_data.safety.balconyRailingHeightM",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["sustainability"]
+  },
+  {
+    "section": "safety_security",
+    "label": "Safety Notes",
+    "key": "safety.notes",
+    "type": "text",
+    "required": false,
+    "storage": "modules_data.safety.notes",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": []
+  },
+  {
+    "section": "unit_configuration",
+    "label": "Unit Configurations",
+    "key": "unit_configurations",
+    "type": "array",
+    "required": true,
+    "storage": "modules_data.unit_configurations",
+    "shown_in": ["PropertyDetailPage"],
+    "ai_features": ["pricing", "standout", "peer_engine", "solar_engine"]
+  },
+  {
+    "section": "unit_configuration",
+    "label": "Selected Floor (UI Preview)",
+    "key": "selectedFloor",
+    "type": "integer",
+    "required": false,
+    "storage": "NOT_PERSISTED",
+    "shown_in": [],
+    "ai_features": []
+  },
+  {
+    "section": "unit_configuration",
+    "label": "Selected Room Archetypes",
+    "key": "selectedArchetypes",
+    "type": "array",
+    "required": false,
+    "storage": "NOT_PERSISTED",
+    "shown_in": [],
+    "ai_features": []
+  }
+]

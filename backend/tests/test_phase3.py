@@ -425,20 +425,22 @@ def test_ai_report_api_endpoints():
 
 def test_stale_report_invalidation_on_coordinate_change():
     """Test that modifying property coordinates marks previous reports as stale."""
+    from app.auth import create_access_token
     db = TestingSessionLocal()
     prop = db.query(Property).filter(Property.name == "Seaside Pearl Residences").first()
     prop_id = prop.id
-    seller = db.query(User).filter(User.role == "seller").first()
+    seller = db.query(User).filter(User.id == prop.seller_id).first()
     db.close()
+
+    token = create_access_token({"sub": seller.id, "email": seller.email, "role": seller.role})
+    headers = {"Authorization": f"Bearer {token}"}
 
     with patch("app.routers.intelligence.generate_property_intelligence_report", side_effect=mock_ai_report_call):
         # Generate an active report first
-        gen_res = client.post(f"/api/intelligence/properties/{prop_id}/report/generate", json={"force_refresh": True})
+        gen_res = client.post(f"/api/intelligence/properties/{prop_id}/report/generate", headers=headers, json={"force_refresh": True})
         assert gen_res.status_code == 200
 
     # Seller updates coordinates
-    token = client.post("/api/auth/login", json={"email": seller.email, "password": "password123"}).json()["access_token"]
-    headers = {"Authorization": f"Bearer {token}"}
 
     update_res = client.put(f"/api/properties/{prop_id}", json={
         "latitude": 17.795, # Material coordinate change

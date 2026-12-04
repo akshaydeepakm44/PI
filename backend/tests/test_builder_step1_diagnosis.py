@@ -42,9 +42,9 @@ def reset_state():
         app.dependency_overrides.pop(get_db, None)
 
 
-def test_problem1_draft_must_not_appear_on_public_listing_or_default_published():
+def test_problem1_draft_must_not_appear_on_public_listing_or_default_published(seller_headers):
     client = TestClient(app)
-    res = client.post("/api/properties", json={
+    res = client.post("/api/properties", headers=seller_headers, json={
         "name": "Draft Tower Alpha",
         "property_type": "apartment",
         "locality": "Madhurawada",
@@ -65,9 +65,9 @@ def test_problem1_draft_must_not_appear_on_public_listing_or_default_published()
     assert prop_id not in ids, "Draft property leaked onto public /api/properties listing!"
 
 
-def test_problem6_invalid_unit_configuration_must_not_silently_return_201():
+def test_problem6_invalid_unit_configuration_must_not_silently_return_201(seller_headers):
     client = TestClient(app)
-    res = client.post("/api/properties", json={
+    res = client.post("/api/properties", headers=seller_headers, json={
         "name": "Unit Validation Test",
         "property_type": "apartment",
         "locality": "Madhurawada",

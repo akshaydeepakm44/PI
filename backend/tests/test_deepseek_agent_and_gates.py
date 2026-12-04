@@ -369,7 +369,7 @@ async def test_agent_stops_on_budget_and_stall():
     assert res_budget["coverage"]["budget_exhausted"] is True
 
 
-def test_search_sources_endpoint_uses_agent_and_reports_unavailable(monkeypatch):
+def test_search_sources_endpoint_uses_agent_and_reports_unavailable(monkeypatch, buyer_headers):
     from fastapi.testclient import TestClient
     from app.main import app
 
@@ -394,6 +394,7 @@ def test_search_sources_endpoint_uses_agent_and_reports_unavailable(monkeypatch)
     client = TestClient(app)
     resp = client.post(
         "/api/v1/property-analysis/search-sources",
+        headers=buyer_headers,
         json={"project_name": "MVV Grand", "locality": "Madhurawada", "city": "Visakhapatnam"},
     )
     assert resp.status_code == 200

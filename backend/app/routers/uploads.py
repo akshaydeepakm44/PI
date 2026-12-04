@@ -8,12 +8,18 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Upl
 from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
 
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
 from app import models
-from app.auth import get_current_user_optional
+from app.auth import get_current_user, get_current_user_optional, require_role
 from app.config import settings
+from app.database import get_db
 from app.services.document_pipeline import validate_magic_bytes
+from app.services.rate_limiter import rate_limit_dep
 
 router = APIRouter(prefix="/uploads", tags=["Uploads"])
+public_photos_router = APIRouter(prefix="/uploads", tags=["Uploads"])
 
 _BUILDER_SCHEMA_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -61,11 +67,50 @@ def _detect_image_magic(data: bytes) -> Optional[str]:
     return None
 
 
-@router.post("/photo")
+def _enforce_user_upload_quota(db: Session, user_id: int, new_bytes: int) -> None:
+    quota_mb = int(getattr(settings, "UPLOAD_USER_QUOTA_MB", 100) or 100)
+    quota_bytes = quota_mb * 1024 * 1024
+    used = (
+        db.query(func.coalesce(func.sum(models.UploadedFile.size_bytes), 0))
+        .filter(models.UploadedFile.owner_id == user_id)
+        .scalar()
+    ) or 0
+    if int(used) + int(new_bytes) > quota_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"Upload quota exceeded ({quota_mb} MB limit per user).",
+        )
+
+
+def _is_photo_in_published_property(db: Session, filename: str) -> bool:
+    """Return True if filename is referenced by any published property's photos, site_plan_url, or media_slots."""
+    published = db.query(models.Property).filter(models.Property.status == "published").all()
+    for prop in published:
+        if prop.site_plan_url and filename in prop.site_plan_url:
+            return True
+        for ph in (prop.photos or []):
+            url = ph.get("url") if isinstance(ph, dict) else str(ph)
+            if filename in (url or ""):
+                return True
+        md = prop.modules_data or {}
+        if isinstance(md, dict):
+            slots = md.get("media_slots") or {}
+            if isinstance(slots, dict):
+                for arr in slots.values():
+                    if isinstance(arr, list):
+                        for item in arr:
+                            u = item.get("url") if isinstance(item, dict) else str(item)
+                            if filename in (u or ""):
+                                return True
+    return False
+
+
+@router.post("/photo", dependencies=[Depends(rate_limit_dep("uploads"))])
 async def upload_photo(
     request: Request,
     file: UploadFile = File(...),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role(["seller", "admin"])),
 ):
     _check_rate_limit(request)
     ext = os.path.splitext(file.filename or "")[1].lower()
@@ -83,6 +128,7 @@ async def upload_photo(
             status_code=400,
             detail=f"Image is too large ({len(content) // (1024 * 1024)} MB). Maximum allowed size is {MAX_IMAGE_BYTES // (1024 * 1024)} MB.",
         )
+    _enforce_user_upload_quota(db, current_user.id, len(content))
 
     magic_ext = _detect_image_magic(content)
     if not magic_ext:
@@ -131,8 +177,17 @@ async def upload_photo(
     thumb_img.save(os.path.join(photos_dir, thumb_name), format=pil_fmt, **save_kwargs)
 
     main_size = os.path.getsize(os.path.join(photos_dir, main_name))
+    photo_url = f"/uploads/photos/{main_name}"
+    db.add(models.UploadedFile(
+        file_id=main_name,
+        url=photo_url,
+        file_type="photo",
+        size_bytes=main_size,
+        owner_id=current_user.id,
+    ))
+    db.commit()
     return {
-        "url": f"/uploads/photos/{main_name}",
+        "url": photo_url,
         "thumb_url": f"/uploads/photos/{thumb_name}",
         "medium_url": f"/uploads/photos/{med_name}",
         "filename": file.filename,
@@ -140,15 +195,16 @@ async def upload_photo(
         "exif_stripped": True,
         "gps_removed": gps_removed,
         "warning": "GPS location metadata was detected and stripped from this image." if gps_removed else None,
-        "owner_id": current_user.id if current_user else None,
+        "owner_id": current_user.id,
     }
 
 
-@router.post("/document")
+@router.post("/document", dependencies=[Depends(rate_limit_dep("uploads"))])
 async def upload_document(
     request: Request,
     file: UploadFile = File(...),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role(["seller", "admin"])),
 ):
     _check_rate_limit(request)
     ext = os.path.splitext(file.filename or "")[1].lower()
@@ -164,6 +220,7 @@ async def upload_document(
             status_code=400,
             detail=f"PDF is too large. Maximum allowed size is {MAX_DOC_BYTES // (1024 * 1024)} MB.",
         )
+    _enforce_user_upload_quota(db, current_user.id, len(content))
     ok, msg = validate_magic_bytes(content, "application/pdf")
     if not ok:
         raise HTTPException(status_code=400, detail=f"Invalid PDF file: {msg}")
@@ -173,25 +230,38 @@ async def upload_document(
     with open(dest_path, "wb") as f:
         f.write(content)
 
+    doc_url = f"/api/uploads/document/{file_id}"
+    db.add(models.UploadedFile(
+        file_id=file_id,
+        url=doc_url,
+        file_type="document",
+        size_bytes=len(content),
+        owner_id=current_user.id,
+    ))
+    db.commit()
     return {
-        "url": f"/api/uploads/document/{file_id}",
+        "url": doc_url,
         "file_id": file_id,
         "filename": file.filename,
         "size_bytes": len(content),
         "private": True,
-        "owner_id": current_user.id if current_user else None,
+        "owner_id": current_user.id,
     }
 
 
 @router.get("/document/{file_id}")
 def get_private_document(
     file_id: str,
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
 ):
     safe_name = os.path.basename(file_id)
     if safe_name != file_id or not safe_name.endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Invalid document identifier")
-    if current_user is not None and current_user.role not in ("seller", "admin"):
+    record = db.query(models.UploadedFile).filter(models.UploadedFile.file_id == safe_name).first()
+    if record is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    if record.owner_id != current_user.id and current_user.role != "admin":
         raise HTTPException(status_code=403, detail="Not authorized to access private builder documents")
     path = os.path.join(PRIVATE_DOCS_DIR, safe_name)
     if not os.path.exists(path):
@@ -199,15 +269,54 @@ def get_private_document(
     return FileResponse(path, media_type="application/pdf", filename=safe_name)
 
 
+@public_photos_router.get("/photos/{filename}")
+@router.get("/photos/{filename}")
+def get_controlled_photo(
+    filename: str,
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_current_user_optional),
+):
+    safe_name = os.path.basename(filename)
+    if safe_name != filename or os.path.splitext(safe_name)[1].lower() not in ALLOWED_IMAGE_EXTS:
+        raise HTTPException(status_code=400, detail="Invalid photo identifier")
+
+    path = os.path.join(settings.UPLOAD_DIR, "photos", safe_name)
+    if not os.path.exists(path):
+        raise HTTPException(status_code=404, detail="Photo not found")
+
+    if not _is_photo_in_published_property(db, safe_name):
+        if current_user is None:
+            raise HTTPException(status_code=401, detail="Authentication required for unpublished property photos")
+        if current_user.role != "admin":
+            base_name = safe_name.replace("_thumb", "").replace("_med", "")
+            record = (
+                db.query(models.UploadedFile)
+                .filter(models.UploadedFile.file_id.in_([safe_name, base_name]))
+                .first()
+            )
+            if not record or record.owner_id != current_user.id:
+                raise HTTPException(status_code=403, detail="Not authorized to access this photo")
+
+    return FileResponse(path)
+
+
 @router.delete("/file")
 def delete_uploaded_file(
     url: str = Query(..., min_length=5),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
 ):
-    if current_user is not None and current_user.role not in ("seller", "admin"):
-        raise HTTPException(status_code=403, detail="Not authorized to delete uploaded files")
-
     safe_name = os.path.basename(url.split("?")[0])
+    record = (
+        db.query(models.UploadedFile)
+        .filter((models.UploadedFile.file_id == safe_name) | (models.UploadedFile.url == url.split("?")[0]))
+        .first()
+    )
+    if record is not None:
+        if record.owner_id != current_user.id and current_user.role != "admin":
+            raise HTTPException(status_code=403, detail="Not authorized to delete another user's uploaded file")
+    elif current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Not authorized to delete untracked uploaded files")
     deleted = []
     if "/uploads/photos/" in url:
         photos_dir = os.path.join(settings.UPLOAD_DIR, "photos")

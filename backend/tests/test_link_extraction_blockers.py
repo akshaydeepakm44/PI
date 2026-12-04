@@ -58,7 +58,7 @@ def _mock_public_dns(monkeypatch):
     )
 
 
-def test_block_page_403_and_captcha_give_page_not_readable(monkeypatch):
+def test_block_page_403_and_captcha_give_page_not_readable(monkeypatch, buyer_headers):
     _mock_public_dns(monkeypatch)
     client = TestClient(app)
 
@@ -75,7 +75,7 @@ def test_block_page_403_and_captcha_give_page_not_readable(monkeypatch):
         )
 
     monkeypatch.setattr("app.routers.property_analysis.fetch_safe_url", fake_fetch_403)
-    r403 = client.post("/api/v1/property-analysis/extract-link", json={
+    r403 = client.post("/api/v1/property-analysis/extract-link", headers=buyer_headers, json={
         "url": "https://allowed-site.example/sunrise-heights-baner-pune"
     })
     assert r403.status_code == 200
@@ -100,7 +100,7 @@ def test_block_page_403_and_captcha_give_page_not_readable(monkeypatch):
         )
 
     monkeypatch.setattr("app.routers.property_analysis.fetch_safe_url", fake_fetch_captcha)
-    rcap = client.post("/api/v1/property-analysis/extract-link", json={
+    rcap = client.post("/api/v1/property-analysis/extract-link", headers=buyer_headers, json={
         "url": "https://allowed-site.example/sunrise-heights-baner-pune"
     })
     assert rcap.status_code == 200
@@ -111,12 +111,12 @@ def test_block_page_403_and_captcha_give_page_not_readable(monkeypatch):
     assert bcap["fetch_diagnostics"]["block_marker_found"] is True
 
 
-def test_url_only_input_never_yields_quotes(monkeypatch):
+def test_url_only_input_never_yields_quotes(monkeypatch, buyer_headers):
     _mock_public_dns(monkeypatch)
     client = TestClient(app)
 
     # 99acres is blocked in source_policy.json
-    res = client.post("/api/v1/property-analysis/extract-link", json={
+    res = client.post("/api/v1/property-analysis/extract-link", headers=buyer_headers, json={
         "url": "https://www.99acres.com/mvv-and-gv-the-grand-madhurawada-visakhapatnam-npxid-r402731"
     })
     assert res.status_code == 200
@@ -268,11 +268,11 @@ def test_search_first_fallback_merges_two_sources_and_shows_conflicts(monkeypatc
     assert price_field["alternatives"][0]["domain"] == "thehindu.com"
 
 
-def test_paste_pdf_and_screenshot_pass_quote_gate_and_confirm(monkeypatch):
+def test_paste_pdf_and_screenshot_pass_quote_gate_and_confirm(monkeypatch, buyer_headers):
     client = TestClient(app)
 
     # 1. Paste text
-    r_text = client.post("/api/v1/property-analysis/extract-text", json={
+    r_text = client.post("/api/v1/property-analysis/extract-text", headers=buyer_headers, json={
         "text": "Emerald Heights by Pune Builders in Baner, Pune. Price: ₹1.65 Cr. RERA No: P52100088888. Possession: Dec 2027."
     })
     assert r_text.status_code == 200
@@ -286,6 +286,7 @@ def test_paste_pdf_and_screenshot_pass_quote_gate_and_confirm(monkeypatch):
     pdf_bytes = doc.tobytes()
     r_pdf = client.post(
         "/api/v1/property-analysis/extract-pdf",
+        headers=buyer_headers,
         files={"file": ("listing.pdf", io.BytesIO(pdf_bytes), "application/pdf")},
     )
     assert r_pdf.status_code == 200
@@ -300,6 +301,7 @@ def test_paste_pdf_and_screenshot_pass_quote_gate_and_confirm(monkeypatch):
     png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
     r_img = client.post(
         "/api/v1/property-analysis/extract-screenshot",
+        headers=buyer_headers,
         files={"file": ("shot.png", io.BytesIO(png_bytes), "image/png")},
     )
     assert r_img.status_code == 200
@@ -307,7 +309,7 @@ def test_paste_pdf_and_screenshot_pass_quote_gate_and_confirm(monkeypatch):
     assert r_img.json()["extracted_fields"]["rera_number"]["value"] == "P52100088888"
 
     # 4. Confirm
-    r_conf = client.post(f"/api/v1/property-analysis/{jid}/confirm", json={
+    r_conf = client.post(f"/api/v1/property-analysis/{jid}/confirm", headers=buyer_headers, json={
         "fields": {"project_name": "Emerald Heights", "rera_number": "P52100088888"},
         "latitude": 18.559,
         "longitude": 73.7868,

@@ -14,6 +14,25 @@ class Settings(BaseSettings):
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./hi_in.db")
     TEST_DATABASE_URL: str = os.getenv("TEST_DATABASE_URL", "sqlite:///./test_hi_in.db")
 
+    # Security, CORS, Proxy & Rate Limiting
+    CORS_ALLOWED_ORIGINS: str = os.getenv("CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+    TRUSTED_PROXY_COUNT: int = int(os.getenv("TRUSTED_PROXY_COUNT", "0"))
+    EXPOSE_API_DOCS: bool = os.getenv("EXPOSE_API_DOCS", "false").lower() in ("true", "1", "yes")
+    RATE_LIMIT_DEFAULT: str = os.getenv("RATE_LIMIT_DEFAULT", "120/minute")
+    RATE_LIMIT_AUTH: str = os.getenv("RATE_LIMIT_AUTH", "10/minute")
+    RATE_LIMIT_UPLOADS: str = os.getenv("RATE_LIMIT_UPLOADS", "20/minute")
+    RATE_LIMIT_LLM: str = os.getenv("RATE_LIMIT_LLM", "15/minute")
+    RATE_LIMIT_SCRAPE: str = os.getenv("RATE_LIMIT_SCRAPE", "10/minute")
+    RATE_LIMIT_GEO: str = os.getenv("RATE_LIMIT_GEO", "60/minute")
+    LOGIN_FAILURE_LIMIT: int = int(os.getenv("LOGIN_FAILURE_LIMIT", "5"))
+    LOGIN_FAILURE_WINDOW_SECONDS: int = int(os.getenv("LOGIN_FAILURE_WINDOW_SECONDS", "300"))
+    LOGIN_ACCOUNT_FAILURE_LIMIT: int = int(os.getenv("LOGIN_ACCOUNT_FAILURE_LIMIT", "20"))
+    LOGIN_ACCOUNT_FAILURE_WINDOW_SECONDS: int = int(os.getenv("LOGIN_ACCOUNT_FAILURE_WINDOW_SECONDS", "3600"))
+    LLM_DAILY_BUDGET_GLOBAL: int = int(os.getenv("LLM_DAILY_BUDGET_GLOBAL", "500"))
+    LLM_DAILY_PER_IP: int = int(os.getenv("LLM_DAILY_PER_IP", "20"))
+    LLM_DAILY_PER_USER: int = int(os.getenv("LLM_DAILY_PER_USER", "100"))
+    UPLOAD_USER_QUOTA_MB: int = int(os.getenv("UPLOAD_USER_QUOTA_MB", "100"))
+
     # Redis queue / cache
     REDIS_URL: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 

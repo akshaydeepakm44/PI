@@ -1,11 +1,12 @@
 import time
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
+from app.services.rate_limiter import rate_limit_dep
 from app.services.routing import calculate_osrm_route
 
-router = APIRouter(prefix="/routing", tags=["Routing"])
+router = APIRouter(prefix="/routing", tags=["Routing"], dependencies=[Depends(rate_limit_dep("geo"))])
 
 _ROUTE_RATE: Dict[str, List[float]] = {}
 

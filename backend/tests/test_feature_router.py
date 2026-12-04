@@ -143,7 +143,7 @@ def test_feature_intelligence_caching_and_refresh(client):
     assert resp3.json()["cached"] is False
 
 
-def test_cache_invalidation_when_property_data_changes(client):
+def test_cache_invalidation_when_property_data_changes(client, admin_headers):
     """Verify cache invalidation for a property."""
     # Populate cache
     resp1 = client.get("/api/v1/properties/1/feature-intelligence?module=pricing")
@@ -156,7 +156,7 @@ def test_cache_invalidation_when_property_data_changes(client):
     assert resp2.json()["cached"] is True
 
     # Invalidate cache for property 1
-    del_resp = client.delete("/api/v1/properties/1/feature-intelligence/cache")
+    del_resp = client.delete("/api/v1/properties/1/feature-intelligence/cache", headers=admin_headers)
     assert del_resp.status_code == 200
     assert del_resp.json()["status"] == "invalidated"
     assert del_resp.json()["entries_cleared"] >= 1
@@ -260,9 +260,9 @@ def test_feature_intelligence_not_found(client):
     assert "Property not found" in resp.json()["detail"]
 
 
-def test_feature_intelligence_admin_health(client):
+def test_feature_intelligence_admin_health(client, admin_headers):
     """Test health check endpoint."""
-    resp = client.get("/api/v1/admin/feature-intelligence/health")
+    resp = client.get("/api/v1/admin/feature-intelligence/health", headers=admin_headers)
     assert resp.status_code == 200
     data = resp.json()
     assert data["status"] == "healthy"

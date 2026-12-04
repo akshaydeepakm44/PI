@@ -14,30 +14,10 @@ from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
 from app import models
-from app.auth import get_current_user_optional, hash_password
+from app.auth import require_role
 from app.database import get_db
 
 router = APIRouter(prefix="/admin", tags=["Admin Feedback"])
-
-
-def _get_open_reviewer(
-    db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional),
-) -> models.User:
-    if current_user is not None:
-        return current_user
-    reviewer = db.query(models.User).filter(models.User.email == "open-reviewer@example.com").first()
-    if not reviewer:
-        reviewer = models.User(
-            email="open-reviewer@example.com",
-            hashed_password=hash_password("OpenReview123!"),
-            full_name="Open Reviewer",
-            role="admin",
-        )
-        db.add(reviewer)
-        db.commit()
-        db.refresh(reviewer)
-    return reviewer
 
 ALLOWED_RATINGS = {"good", "average", "bad"}
 ALLOWED_PROPER = {"yes", "partly", "no"}
@@ -196,7 +176,7 @@ def _safe_csv_cell(val: Any) -> str:
 def upsert_admin_feedback(
     payload: AdminFeedbackCreate,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(_get_open_reviewer),
+    admin: models.User = Depends(require_role(["admin"])),
 ):
     _check_feedback_rate_limit(admin.id)
 
@@ -276,7 +256,7 @@ def update_admin_feedback(
     feedback_id: int,
     payload: AdminFeedbackUpdate,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(_get_open_reviewer),
+    admin: models.User = Depends(require_role(["admin"])),
 ):
     _check_feedback_rate_limit(admin.id)
     fb = db.query(models.AnalysisFeedback).filter(models.AnalysisFeedback.id == feedback_id).first()
@@ -322,7 +302,7 @@ def update_admin_feedback(
 def delete_admin_feedback(
     feedback_id: int,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(_get_open_reviewer),
+    admin: models.User = Depends(require_role(["admin"])),
 ):
     _check_feedback_rate_limit(admin.id)
     fb = db.query(models.AnalysisFeedback).filter(models.AnalysisFeedback.id == feedback_id).first()
@@ -418,7 +398,7 @@ def list_admin_feedback(
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=200),
     db: Session = Depends(get_db),
-    admin: models.User = Depends(_get_open_reviewer),
+    admin: models.User = Depends(require_role(["admin"])),
 ):
     query = _apply_feedback_filters(
         db.query(models.AnalysisFeedback),
@@ -456,7 +436,7 @@ def list_admin_feedback(
 @router.get("/feedback/summary")
 def admin_feedback_summary(
     db: Session = Depends(get_db),
-    admin: models.User = Depends(_get_open_reviewer),
+    admin: models.User = Depends(require_role(["admin"])),
 ):
     rows = db.query(models.AnalysisFeedback).all()
     overall = Counter({"good": 0, "average": 0, "bad": 0})
@@ -502,7 +482,7 @@ def export_admin_feedback(
     rating: Optional[str] = None,
     status: Optional[str] = None,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(_get_open_reviewer),
+    admin: models.User = Depends(require_role(["admin"])),
 ):
     rows = _apply_feedback_filters(
         db.query(models.AnalysisFeedback),
@@ -579,7 +559,7 @@ def admin_analysis_review_queue(
     tag: Optional[str] = None,
     include_demo: bool = True,
     db: Session = Depends(get_db),
-    admin: models.User = Depends(_get_open_reviewer),
+    admin: models.User = Depends(require_role(["admin"])),
 ):
     all_feedback = db.query(models.AnalysisFeedback).all()
     fb_by_prop_mod: Dict[tuple, List[models.AnalysisFeedback]] = defaultdict(list)

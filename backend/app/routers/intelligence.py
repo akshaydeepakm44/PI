@@ -1,11 +1,12 @@
 import logging
 import datetime
 from typing import Optional, List, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Request
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas
-from app.auth import get_current_user_optional
+from app.auth import get_current_user_optional, require_role
+from app.services.rate_limiter import enforce_llm_budget, rate_limit_dep
 from app.services.pipeline import run_property_research
 from app.services.evidence import build_property_evidence_layer
 from app.services.ai_analyst import generate_property_intelligence_report
@@ -16,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/intelligence", tags=["Location & AI Property Intelligence"])
 
-@router.get("/properties/{property_id}")
+@router.get("/properties/{property_id}", dependencies=[Depends(rate_limit_dep("geo"))])
 def get_property_intelligence(
     property_id: int,
     db: Session = Depends(get_db)
@@ -60,11 +61,12 @@ def get_property_intelligence(
         "disclaimer": "All spatial amenities and infrastructure are retrieved directly from OpenStreetMap and Open-Meteo Copernicus CAMS. Coverage varies by region; absence on map does not confirm non-existence."
     }
 
-@router.post("/properties/{property_id}/refresh")
+@router.post("/properties/{property_id}/refresh", dependencies=[Depends(rate_limit_dep("llm"))])
 def refresh_property_intelligence(
     property_id: int,
     background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role(["seller", "admin"])),
 ):
     """
     Triggers an asynchronous refresh of location intelligence for a property.
@@ -73,6 +75,8 @@ def refresh_property_intelligence(
     prop = db.query(models.Property).filter(models.Property.id == property_id).first()
     if not prop:
         raise HTTPException(status_code=404, detail="Property not found")
+    if current_user.role != "admin" and prop.seller_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Not authorized to refresh intelligence for this property")
 
     # Mark existing reports as stale
     db.query(models.PropertyIntelligenceReport).filter(
@@ -109,9 +113,10 @@ def get_property_evidence_layer(
     evidence_layer = build_property_evidence_layer(prop, research, db)
     return evidence_layer
 
-@router.get("/properties/{property_id}/report")
+@router.get("/properties/{property_id}/report", dependencies=[Depends(rate_limit_dep("llm"))])
 async def get_property_ai_report(
     property_id: int,
+    http_request: Request,
     db: Session = Depends(get_db),
     current_user: Optional[models.User] = Depends(get_current_user_optional)
 ):
@@ -146,20 +151,26 @@ async def get_property_ai_report(
             "report": report_record.report_json
         }
 
-    # If no report, generate fresh one
+    # If no report, enforce LLM daily budget on cache miss then generate fresh one
+    enforce_llm_budget(http_request, current_user.id if current_user else None)
     return await generate_property_ai_report_action(property_id, schemas.GenerateReportRequest(), db, current_user)
 
-@router.post("/properties/{property_id}/report/generate")
+@router.post("/properties/{property_id}/report/generate", dependencies=[Depends(rate_limit_dep("llm"))])
 async def generate_property_ai_report_endpoint(
     property_id: int,
     request: schemas.GenerateReportRequest,
     db: Session = Depends(get_db),
-    current_user: Optional[models.User] = Depends(get_current_user_optional)
+    current_user: models.User = Depends(require_role(["seller", "admin"]))
 ):
     """
     Explicitly triggers generation or refresh of the evidence-grounded
     Property Intelligence Report with optional buyer-personalized criteria.
     """
+    prop = db.query(models.Property).filter(models.Property.id == property_id).first()
+    if not prop:
+        raise HTTPException(status_code=404, detail="Property not found")
+    if current_user.role != "admin" and prop.seller_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Not authorized to regenerate report for this property")
     return await generate_property_ai_report_action(property_id, request, db, current_user)
 
 async def generate_property_ai_report_action(
@@ -242,15 +253,18 @@ async def generate_property_ai_report_action(
         "report": report_record.report_json
     }
 
-@router.post("/compare")
+@router.post("/compare", dependencies=[Depends(rate_limit_dep("llm"))])
 def compare_properties_endpoint(
     request: schemas.ComparePropertiesRequest,
-    db: Session = Depends(get_db)
+    http_request: Request,
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_current_user_optional),
 ):
     """
     Compares 2 to 4 properties side-by-side using structured evidence layers,
     topological OSRM road routes, and Copernicus CAMS environmental metrics.
     """
+    enforce_llm_budget(http_request, current_user.id if current_user else None)
     try:
         prefs_dict = request.buyer_preferences.model_dump() if request.buyer_preferences else None
         result = compare_properties_evidence(request.property_ids, db, prefs_dict)

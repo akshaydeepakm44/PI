@@ -81,11 +81,11 @@ def test_shared_builder_schema_matches_backend_and_frontend():
         assert json.load(f1) == json.load(f2)
 
 
-def test_state_machine_save_publish_unpublish_snapshot_and_locking():
+def test_state_machine_save_publish_unpublish_snapshot_and_locking(seller_headers):
     client = TestClient(app)
 
     # 1. Create partial draft -> must NOT appear on public listing
-    r_create = client.post("/api/properties", json={
+    r_create = client.post("/api/properties", headers=seller_headers, json={
         "name": "Partial Draft Project",
         "property_type": "apartment",
         "city": "Visakhapatnam",
@@ -104,14 +104,14 @@ def test_state_machine_save_publish_unpublish_snapshot_and_locking():
     assert prop_id not in [p["id"] for p in client.get("/api/properties").json()]
 
     # 2. Attempt publish while incomplete -> 422 with missing checklist
-    r_pub_fail = client.post(f"/api/properties/{prop_id}/publish")
+    r_pub_fail = client.post(f"/api/properties/{prop_id}/publish", headers=seller_headers)
     assert r_pub_fail.status_code == 422
     assert len(r_pub_fail.json()["detail"]["missing"]) > 0
 
     # 3. Update with complete payload (still draft) and verify optimistic locking
     full = _complete_payload()
     full["version"] = r_create.json()["version"]
-    r_upd = client.put(f"/api/properties/{prop_id}", json=full)
+    r_upd = client.put(f"/api/properties/{prop_id}", headers=seller_headers, json=full)
     assert r_upd.status_code == 200
     assert r_upd.json()["status"] == "draft"
     v2 = r_upd.json()["version"]
@@ -119,26 +119,26 @@ def test_state_machine_save_publish_unpublish_snapshot_and_locking():
 
     # Stale version -> 409 Conflict with latest values
     full["version"] = 1
-    r_conflict = client.put(f"/api/properties/{prop_id}", json=full)
+    r_conflict = client.put(f"/api/properties/{prop_id}", headers=seller_headers, json=full)
     assert r_conflict.status_code == 409
     assert r_conflict.json()["detail"]["latest"]["version"] == v2
 
     # 4. Publish when complete -> 200 and appears on public listing
-    r_pub = client.post(f"/api/properties/{prop_id}/publish", json={"version": v2})
+    r_pub = client.post(f"/api/properties/{prop_id}/publish", headers=seller_headers, json={"version": v2})
     assert r_pub.status_code == 200
     assert r_pub.json()["status"] == "published"
     v3 = r_pub.json()["version"]
     assert prop_id in [p["id"] for p in client.get("/api/properties").json()]
 
     # 5. Edit published property -> buyer still sees published snapshot, has_unpublished_changes == True
-    r_edit_pub = client.put(f"/api/properties/{prop_id}", json={"name": "Edited Draft Name", "version": v3})
+    r_edit_pub = client.put(f"/api/properties/{prop_id}", headers=seller_headers, json={"name": "Edited Draft Name", "version": v3})
     assert r_edit_pub.status_code == 200
     assert r_edit_pub.json()["has_unpublished_changes"] is True
     public_item = [p for p in client.get("/api/properties").json() if p["id"] == prop_id][0]
     assert public_item["name"] == "Step2 Orbit Residency"
 
     # 6. Unpublish -> returns to draft and disappears from public listing
-    r_unpub = client.post(f"/api/properties/{prop_id}/unpublish")
+    r_unpub = client.post(f"/api/properties/{prop_id}/unpublish", headers=seller_headers)
     assert r_unpub.status_code == 200
     assert r_unpub.json()["status"] == "draft"
     assert prop_id not in [p["id"] for p in client.get("/api/properties").json()]

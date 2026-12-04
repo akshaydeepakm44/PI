@@ -1,9 +1,12 @@
 import os
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
 from app.config import settings
 from app.database import engine, Base, ensure_property_columns
+from app.services.rate_limiter import get_client_ip, parse_rate_limit, rate_limiter
 from app.routers import (
     auth,
     properties,
@@ -20,29 +23,126 @@ from app.routers import (
     property_analysis,
 )
 
+DEFAULT_INSECURE_SECRET = "hi_in_dev_only_secret_key_change_in_prod"
+
+
+def _iter_api_routes(routes, prefix: str = ""):
+    for r in routes:
+        if isinstance(r, APIRoute):
+            yield prefix + r.path, r
+        elif hasattr(r, "original_router"):
+            ctx = getattr(r, "include_context", None)
+            p = prefix + (getattr(ctx, "prefix", "") if ctx else "")
+            yield from _iter_api_routes(r.original_router.routes, p)
+
+
+def validate_production_startup(app_instance: FastAPI, cfg=settings) -> None:
+    """Refuse to start in production if insecure defaults or dev routes remain."""
+    if getattr(cfg, "APP_ENV", "dev") != "production":
+        return
+
+    secret = getattr(cfg, "SECRET_KEY", "") or ""
+    if not secret or secret == DEFAULT_INSECURE_SECRET or len(secret) < 32:
+        raise RuntimeError(
+            "Production startup blocked: SECRET_KEY must be set and at least 32 characters."
+        )
+
+    if getattr(cfg, "DEMO_MODE", False):
+        raise RuntimeError(
+            "Production startup blocked: DEMO_MODE must be false in production."
+        )
+
+    raw_origins = getattr(cfg, "CORS_ALLOWED_ORIGINS", "") or ""
+    origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
+    if not origins or "*" in origins:
+        raise RuntimeError(
+            "Production startup blocked: CORS_ALLOWED_ORIGINS must be non-empty and must not contain '*'."
+        )
+
+    db_url = (getattr(cfg, "DATABASE_URL", "") or "").strip().lower()
+    if db_url.startswith("sqlite"):
+        raise RuntimeError(
+            "Production startup blocked: DATABASE_URL must not point to SQLite in production."
+        )
+
+    for path, _ in _iter_api_routes(app_instance.routes):
+        if path.endswith("/demo-login"):
+            raise RuntimeError(
+                "Production startup blocked: demo-login route must not be mounted in production."
+            )
+
+
 # Initialize database schema tables (migrations managed via Alembic in production)
 Base.metadata.create_all(bind=engine)
 ensure_property_columns(engine)
+
+_show_docs = settings.APP_ENV != "production" or settings.EXPOSE_API_DOCS
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
     description="HI IN Property Directory — Phase 2 Location Intelligence API",
     version="2.0.0",
-    docs_url="/docs",
-    redoc_url="/redoc"
+    docs_url="/docs" if _show_docs else None,
+    redoc_url="/redoc" if _show_docs else None,
+    openapi_url="/openapi.json" if _show_docs else None,
 )
 
-# CORS Middleware
+
+@app.middleware("http")
+async def security_headers_and_rate_limit(request: Request, call_next):
+    # Global per-IP rate limit (tighter route-level limits run inside dependencies)
+    if request.url.path not in ("/health", "/api/health"):
+        ip = get_client_ip(request)
+        limit, window_s = parse_rate_limit(settings.RATE_LIMIT_DEFAULT)
+        allowed, retry_after = rate_limiter.check_and_hit(f"default:{ip}", limit, window_s)
+        if not allowed:
+            resp = JSONResponse(
+                status_code=429,
+                content={"detail": "Rate limit exceeded. Please try again later."},
+                headers={"Retry-After": str(retry_after)},
+            )
+            _apply_security_headers(request, resp)
+            return resp
+
+    try:
+        response = await call_next(request)
+    except Exception:
+        if settings.APP_ENV == "production":
+            resp = JSONResponse(status_code=500, content={"detail": "Internal server error"})
+            _apply_security_headers(request, resp)
+            return resp
+        raise
+
+    _apply_security_headers(request, response)
+    return response
+
+
+def _apply_security_headers(request: Request, response) -> None:
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "geolocation=(self), camera=(), microphone=()"
+    if request.headers.get("authorization") and "application/json" in response.headers.get("content-type", ""):
+        response.headers["Cache-Control"] = "no-store"
+    if settings.APP_ENV == "production":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+
+
+# CORS Middleware (added after http middleware so it runs outermost)
+_cors_origins = [
+    o.strip()
+    for o in (settings.CORS_ALLOWED_ORIGINS or "").split(",")
+    if o.strip() and o.strip() != "*"
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"],
 )
 
-# Mount static folders
-app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
+# Static /uploads mount removed (documents must never be served statically; photos use controlled route)
 
 # Mount assets directory from workspace root if present
 root_assets = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "assets")
@@ -60,10 +160,13 @@ app.include_router(intelligence.router, prefix=settings.API_V1_PREFIX)
 app.include_router(geocoding.router, prefix=settings.API_V1_PREFIX)
 app.include_router(routing.router, prefix=settings.API_V1_PREFIX)
 app.include_router(uploads.router, prefix=settings.API_V1_PREFIX)
+app.include_router(uploads.public_photos_router)
 app.include_router(feature_intelligence.router, prefix=settings.API_V1_PREFIX)
 app.include_router(feature_intelligence.router, prefix="/api/v1")
 app.include_router(documents.router, prefix=settings.API_V1_PREFIX)
 app.include_router(property_analysis.router, prefix=settings.API_V1_PREFIX)
+
+validate_production_startup(app, settings)
 
 @app.get("/health")
 @app.get("/api/health")

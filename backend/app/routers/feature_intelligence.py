@@ -12,10 +12,12 @@ import httpx
 
 from app.database import get_db, Base, engine
 from app import models
+from app.auth import get_current_user_optional, require_role
 from app.config import settings
 from app.services.packet_builder import build_calculation_packet
 from app.services.ai_feature_analyst import generate_feature_intelligence
 from app.services.finding_validator import validate_followup_answer
+from app.services.rate_limiter import enforce_llm_budget, rate_limit_dep
 
 logger = logging.getLogger(__name__)
 
@@ -297,15 +299,17 @@ async def async_precompute_property_intelligence(property_id: int, job_id: Optio
         bg_db.close()
 
 
-@router.get("/properties/{property_id}/feature-intelligence")
+@router.get("/properties/{property_id}/feature-intelligence", dependencies=[Depends(rate_limit_dep("llm"))])
 async def get_feature_intelligence(
     property_id: int,
+    request: Request,
     module: str = Query("pricing", description="Module: pricing, master_plan, commute, amenities, sustainability"),
     refresh: bool = Query(False, description="Force regeneration bypassing cache"),
     simulate_unavailable: bool = Query(False, description="Simulate AI summary unavailable state"),
     async_poll: bool = Query(False, description="Return pending immediately and compute in background"),
     background_tasks: BackgroundTasks = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_current_user_optional),
 ):
     """
     Returns evidence-backed, 4-move Feature Intelligence findings for a property module.
@@ -348,6 +352,9 @@ async def get_feature_intelligence(
                 **cached_data
             }
 
+    # Cache miss -> enforce daily LLM budget (anonymous per-IP / authenticated per-user / global)
+    enforce_llm_budget(request, current_user.id if current_user else None)
+
     # 2. Async polling mode
     if async_poll:
         if background_tasks:
@@ -372,7 +379,7 @@ async def get_feature_intelligence(
     }
 
 
-@router.post("/properties/{property_id}/feature-intelligence/followup")
+@router.post("/properties/{property_id}/feature-intelligence/followup", dependencies=[Depends(rate_limit_dep("llm"))])
 async def answer_feature_followup(
     property_id: int,
     payload: FeatureFollowupRequest,
@@ -387,6 +394,7 @@ async def answer_feature_followup(
     # 1. Rate limiting check
     client_ip = (request.client.host if request and request.client else "127.0.0.1")
     check_followup_rate_limit(client_ip)
+    enforce_llm_budget(request, None)
 
     # 2. Validate question length and presence
     q_clean = payload.question.strip()
@@ -535,11 +543,13 @@ async def answer_feature_followup(
     }
 
 
-@router.post("/properties/{property_id}/feature-intelligence/advisor")
+@router.post("/properties/{property_id}/feature-intelligence/advisor", dependencies=[Depends(rate_limit_dep("llm"))])
 async def get_advisor_read_endpoint(
     property_id: int,
+    request: Request,
     payload: Optional[AdvisorReadRequest] = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: Optional[models.User] = Depends(get_current_user_optional),
 ):
     """
     Returns ranked Senior Advisor's Read for a property.
@@ -582,6 +592,7 @@ async def get_advisor_read_endpoint(
     # Privacy Rule:
     # A user's profile and places never appear in another user's response, shared cache, logs or analysis tables.
     if buyer_prof:
+        enforce_llm_budget(request, current_user.id if current_user else None)
         result = generate_advisor_read(
             property_data=prop_dict,
             peer_properties=peer_dicts,
@@ -608,6 +619,8 @@ async def get_advisor_read_endpoint(
                 **cached_data
             }
 
+    enforce_llm_budget(request, current_user.id if current_user else None)
+
     result = generate_advisor_read(
         property_data=prop_dict,
         peer_properties=peer_dicts,
@@ -629,7 +642,8 @@ async def get_advisor_read_endpoint(
 @router.delete("/properties/{property_id}/feature-intelligence/cache")
 def invalidate_cache(
     property_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_role(["admin"])),
 ):
     """Invalidates cached feature intelligence for a property when its data changes."""
     count = db_feature_cache.invalidate_property(db, property_id)
@@ -638,7 +652,8 @@ def invalidate_cache(
 
 @router.get("/admin/feature-intelligence/health")
 def feature_intelligence_health(
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_role(["admin"])),
 ):
     """
     Admin health-check endpoint for Feature Intelligence latency, model configuration, and database cache status.

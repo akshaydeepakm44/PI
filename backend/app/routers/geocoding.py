@@ -2,12 +2,13 @@ import math
 import time
 from typing import Any, Dict, List, Optional
 import httpx
-from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app.config import settings
 from app.services.geocoding import forward_geocode, reverse_geocode
+from app.services.rate_limiter import rate_limit_dep
 
-router = APIRouter(prefix="/geocoding", tags=["Geocoding"])
+router = APIRouter(prefix="/geocoding", tags=["Geocoding"], dependencies=[Depends(rate_limit_dep("geo"))])
 
 _GEO_RATE: Dict[str, List[float]] = {}
 _AUTOCOMPLETE_CACHE: Dict[str, tuple] = {}
