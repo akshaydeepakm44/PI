@@ -1,9 +1,26 @@
+import os
 import pytest
 from app import models
 from app.auth import create_access_token, hash_password
+from app.config import settings
 from app.database import Base, SessionLocal, engine, get_db
 from app.main import app
+from app.routers import uploads as uploads_router
 from app.services.rate_limiter import rate_limiter
+
+
+@pytest.fixture(autouse=True)
+def _isolate_test_uploads_dir(tmp_path, monkeypatch):
+    """Redirect all test uploads to a temporary directory so backend/uploads stays clean."""
+    up_dir = str(tmp_path / "uploads")
+    priv_dir = os.path.join(up_dir, "private_documents")
+    os.makedirs(os.path.join(up_dir, "photos"), exist_ok=True)
+    os.makedirs(os.path.join(up_dir, "documents"), exist_ok=True)
+    os.makedirs(priv_dir, exist_ok=True)
+    monkeypatch.setattr(settings, "UPLOAD_DIR", up_dir)
+    monkeypatch.setattr(uploads_router, "PRIVATE_DOCS_DIR", priv_dir)
+    uploads_router.invalidate_published_photo_cache()
+    yield
 
 
 @pytest.fixture(autouse=True)

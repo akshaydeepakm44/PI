@@ -6,4 +6,5 @@ venv/
 *.db
 *.sqlite3
 uploads/
+backups/
 *.log

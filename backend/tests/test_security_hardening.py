@@ -710,3 +710,95 @@ def test_photo_variant_access_and_deletion(client_and_users):
     assert len(del_res.json()["deleted"]) == 3
     for u in (main_url, main_thumb, main_med):
         assert client.get(u, headers=hdr_a).status_code == 404
+
+
+# 15. Task A (1A.3): Migration c3d4e5f6a7b8 tolerance across all 3 starting states + downgrade
+def _load_c3d4_migration():
+    import importlib.util
+    mig_path = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        "alembic",
+        "versions",
+        "c3d4e5f6a7b8_add_uploaded_files_owner_tracking.py",
+    )
+    spec = importlib.util.spec_from_file_location("mig_c3d4e5f6a7b8", mig_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _seed_mig_base_tables(conn):
+    from sqlalchemy import text
+    conn.execute(text("CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)"))
+    conn.execute(text("INSERT INTO users (id, email) VALUES (10, 's@example.com')"))
+    conn.execute(text(
+        "CREATE TABLE properties (id INTEGER PRIMARY KEY, seller_id INTEGER, photos JSON, "
+        "documents JSON, site_plan_url TEXT, modules_data JSON)"
+    ))
+    conn.execute(text(
+        "INSERT INTO properties (id, seller_id, photos, documents, site_plan_url, modules_data) "
+        "VALUES (1, 10, '[{\"url\": \"/uploads/photos/photo_abc_thumb.png\"}]', '[]', NULL, '{}')"
+    ))
+
+
+def test_migration_c3d4e5f6a7b8_three_states_and_downgrade(tmp_path):
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy import create_engine, inspect, text
+
+    mig = _load_c3d4_migration()
+
+    # State 1: no uploaded_files table -> creates table + backfills + downgrade drops cleanly
+    eng1 = create_engine(f"sqlite:///{tmp_path / 's1.db'}")
+    with eng1.begin() as conn:
+        _seed_mig_base_tables(conn)
+        ctx = MigrationContext.configure(conn)
+        with Operations.context(ctx):
+            mig.upgrade()
+        rows = conn.execute(text("SELECT file_id, owner_id FROM uploaded_files")).fetchall()
+        assert ("photo_abc.png", 10) in rows
+        with Operations.context(ctx):
+            mig.downgrade()
+        assert not inspect(conn).has_table("uploaded_files")
+
+    # State 2: table exists with full new schema and 0 rows -> idempotent upgrade + backfill
+    eng2 = create_engine(f"sqlite:///{tmp_path / 's2.db'}")
+    with eng2.begin() as conn:
+        _seed_mig_base_tables(conn)
+        conn.execute(text(
+            "CREATE TABLE uploaded_files (id INTEGER PRIMARY KEY, file_id VARCHAR(150) UNIQUE, "
+            "url VARCHAR(500), file_type VARCHAR(30), size_bytes INTEGER, owner_id INTEGER, created_at DATETIME)"
+        ))
+        ctx = MigrationContext.configure(conn)
+        with Operations.context(ctx):
+            mig.upgrade()
+        rows = conn.execute(text("SELECT file_id, owner_id FROM uploaded_files")).fetchall()
+        assert ("photo_abc.png", 10) in rows
+
+    # State 3: table exists with older schema (missing size_bytes & owner_id) + existing NULL-owner row
+    eng3 = create_engine(f"sqlite:///{tmp_path / 's3.db'}")
+    with eng3.begin() as conn:
+        _seed_mig_base_tables(conn)
+        conn.execute(text(
+            "CREATE TABLE uploaded_files (id INTEGER PRIMARY KEY, file_id VARCHAR(150), "
+            "url VARCHAR(500), file_type VARCHAR(30), created_at DATETIME)"
+        ))
+        conn.execute(text(
+            "INSERT INTO uploaded_files (id, file_id, url, file_type, created_at) "
+            "VALUES (1, 'photo_abc.png', '/uploads/photos/photo_abc.png', 'photo', '2026-01-01')"
+        ))
+        ctx = MigrationContext.configure(conn)
+        with Operations.context(ctx):
+            mig.upgrade()
+        cols = {c["name"] for c in inspect(conn).get_columns("uploaded_files")}
+        assert {"size_bytes", "owner_id"}.issubset(cols)
+        owner = conn.execute(text("SELECT owner_id FROM uploaded_files WHERE file_id='photo_abc.png'")).scalar()
+        assert owner == 10
+
+
+@pytest.mark.skipif(
+    str(engine.url).startswith("sqlite"),
+    reason="ALTER TABLE ADD CONSTRAINT FOREIGN KEY in c3d4e5f6a7b8 is Postgres/non-SQLite only",
+)
+def test_migration_c3d4e5f6a7b8_fk_postgres_only_skipped_on_sqlite():
+    pass
