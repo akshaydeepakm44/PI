@@ -151,7 +151,9 @@ def test_health_check():
     assert res.json()["status"] == "healthy"
 
 # 2. Demo Login test
-def test_demo_login():
+def test_demo_login(monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "DEMO_MODE", True)
     res = client.post("/api/auth/demo-login", json={"role": "buyer"})
     assert res.status_code == 200
     data = res.json()
@@ -199,7 +201,17 @@ def test_seller_property_crud_and_publishing():
         "description": "Scenic beachfront residences overlooking Bay of Bengal.",
         "amenities": ["Swimming Pool", "Gymnasium", "Covered Parking"],
         "utilities": ["Power Backup", "Municipal Water"],
+        "floors": 10,
+        "towers": 2,
+        "unit_count": 100,
+        "possession_date": "Ready",
         "construction_status": "Ready to Move",
+        "modules_data": {
+            "phases": [{"name": "Phase 1"}],
+            "towers": [{"name": "Tower A", "floors": 10, "unitsPerFloor": 5}],
+            "unit_configurations": [{"bhk": "3 BHK", "area": 1750, "area_type": "Carpet", "price": 8500000}],
+            "pricing_breakdown": {"pricing_basis": "Carpet", "base_rate": 4857},
+        },
         "seller_name": "Bay Horizon Developers",
         "seller_contact": "+91 891 222 3333",
         "status": "published"
@@ -212,6 +224,23 @@ def test_seller_property_crud_and_publishing():
     assert prop["status"] == "draft"
     prop_id = prop["id"]
 
+    # Complete remaining publish fields (acreage, photos, modules_data) before admin approval
+    put_res = client.put(
+        f"/api/properties/{prop_id}",
+        json={
+            "acreage": 5.0,
+            "photos": [{"url": "/uploads/test_photo.jpg", "caption": "Main"}],
+            "modules_data": {
+                "phases": [{"name": "Phase 1"}],
+                "towers": [{"name": "Tower A", "floors": 10, "unitsPerFloor": 5}],
+                "unit_configurations": [{"bhk": "3 BHK", "area": 1750, "area_type": "Carpet", "price": 8500000}],
+                "pricing_breakdown": {"pricing_basis": "Carpet", "base_rate": 4857},
+            },
+        },
+        headers=seller_headers,
+    )
+    assert put_res.status_code == 200
+
     # Admin approves listing so it becomes public
     admin_headers = get_auth_headers("test_admin@hi-in.com")
     adm_res = client.patch(
@@ -219,7 +248,7 @@ def test_seller_property_crud_and_publishing():
         json={"status": "published", "reason": "Approved in test"},
         headers=admin_headers,
     )
-    assert adm_res.status_code == 200
+    assert adm_res.status_code == 200, adm_res.text
 
     # Retrieve property detail
     detail_res = client.get(f"/api/properties/{prop_id}")

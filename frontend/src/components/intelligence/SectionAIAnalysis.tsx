@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Sparkles, Loader2, RefreshCw } from 'lucide-react';
-import { SAMPLE_ANALYSES, SectionAnalysisData } from '../../demo/sampleAnalyses';
+import type { SectionAnalysisData } from '../../demo/sampleAnalyses';
 import { SectionAIAnalysisCard } from './SectionAIAnalysisCard';
 import { featureIntelligenceApi } from '../../services/api';
 
@@ -66,9 +66,15 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
 
   const displayTitle = sectionTitle || SECTION_TITLES[sectionId] || sectionId;
   const analysisMode = (import.meta.env.VITE_AI_ANALYSIS_MODE || 'live').toLowerCase();
+  const demoModuleRef = useRef<typeof import('../../demo/sampleAnalyses') | null>(null);
 
   // Clean up timer on unmount
   useEffect(() => {
+    if (import.meta.env.VITE_AI_ANALYSIS_MODE === 'demo' && !demoModuleRef.current) {
+      import('../../demo/sampleAnalyses').then((mod) => {
+        demoModuleRef.current = mod;
+      });
+    }
     return () => {
       if (loadingTimerRef.current) {
         clearTimeout(loadingTimerRef.current);
@@ -81,10 +87,10 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
     setIsExpanded(true);
     setErrorMessage(null);
 
-    if (analysisMode === 'demo') {
+    if (import.meta.env.VITE_AI_ANALYSIS_MODE === 'demo') {
       // DEMO mode: exactly 1.5s simulated loading, no network calls
-      loadingTimerRef.current = setTimeout(() => {
-        const demoItem = SAMPLE_ANALYSES[sectionId];
+      const applyDemo = (mod: typeof import('../../demo/sampleAnalyses')) => {
+        const demoItem = mod.SAMPLE_ANALYSES[sectionId];
         if (demoItem) {
           setAnalysisData(demoItem);
           setStatus('result');
@@ -95,6 +101,17 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
         } else {
           setErrorMessage('Analysis is not available for this section yet.');
           setStatus('not_available');
+        }
+      };
+      const demoPromise = demoModuleRef.current ? null : import('../../demo/sampleAnalyses');
+      loadingTimerRef.current = setTimeout(() => {
+        if (demoModuleRef.current) {
+          applyDemo(demoModuleRef.current);
+        } else {
+          demoPromise?.then((mod) => {
+            demoModuleRef.current = mod;
+            applyDemo(mod);
+          });
         }
       }, 1500);
     } else {

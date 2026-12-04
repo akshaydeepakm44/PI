@@ -934,3 +934,97 @@ def test_seller_cannot_self_publish_and_admin_approval_flow(client_and_users):
     assert r_unpub2.status_code == 200
     assert r_unpub2.json()["status"] == "draft"
     assert prop_id not in [p["id"] for p in client.get("/api/properties").json()]
+
+
+def test_admin_publish_completeness_gate(client_and_users):
+    """Part A3: Admin publishing an incomplete listing returns 422 with missing fields; reject/suspend unaffected."""
+    client, users, tokens = client_and_users
+    hdr_s = {"Authorization": f"Bearer {tokens['seller_a']}"}
+    hdr_adm = {"Authorization": f"Bearer {tokens['admin']}"}
+
+    # Create an incomplete draft (missing acreage, unit_count, modules_data, photos, etc.)
+    r_create = client.post(
+        "/api/properties",
+        headers=hdr_s,
+        json={
+            "name": "Incomplete Gate Draft",
+            "property_type": "apartment",
+            "city": "Hyderabad",
+            "locality": "Gachibowli",
+            "address": "Plot 1",
+            "latitude": 17.44,
+            "longitude": 78.35,
+            "description": "Incomplete draft",
+            "seller_name": "Gate Seller Builders",
+            "seller_contact": "+91 90000 00001",
+        },
+    )
+    assert r_create.status_code in (200, 201)
+    prop_id = r_create.json()["id"]
+
+    # Admin cannot publish incomplete listing -> 422 with missing list
+    r_pub = client.patch(
+        f"/api/admin/properties/{prop_id}/status",
+        headers=hdr_adm,
+        json={"status": "published", "reason": "Premature publish"},
+    )
+    assert r_pub.status_code == 422
+    detail = r_pub.json()["detail"]
+    assert "missing" in detail and len(detail["missing"]) > 0
+
+    # Rejecting (draft) or suspending an incomplete listing still succeeds -> 200
+    r_susp = client.patch(
+        f"/api/admin/properties/{prop_id}/status",
+        headers=hdr_adm,
+        json={"status": "suspended", "reason": "Incomplete spam"},
+    )
+    assert r_susp.status_code == 200
+    assert r_susp.json()["status"] == "suspended"
+
+    r_draft = client.patch(
+        f"/api/admin/properties/{prop_id}/status",
+        headers=hdr_adm,
+        json={"status": "draft", "reason": "Returned to seller"},
+    )
+    assert r_draft.status_code == 200
+    assert r_draft.json()["status"] == "draft"
+
+    # Complete all required fields -> admin publish succeeds -> 200
+    r_put = client.put(
+        f"/api/properties/{prop_id}",
+        headers=hdr_s,
+        json={
+            "property_type": "apartment",
+            "area": 1450.0,
+            "acreage": 4.0,
+            "total_price": 12000000.0,
+            "asking_price": "1.20 Cr",
+            "floors": 10,
+            "towers": 2,
+            "unit_count": 120,
+            "construction_status": "Under Construction",
+            "possession_date": "Dec 2027",
+            "latitude": 17.44,
+            "longitude": 78.35,
+            "amenities": ["Clubhouse"],
+            "seller_name": "Gate Seller Builders",
+            "seller_contact": "+91 90000 00001",
+            "photos": [{"url": "/uploads/gate_test.jpg", "caption": "Main"}],
+            "modules_data": {
+                "phases": [{"name": "Phase 1"}],
+                "towers": [{"name": "T1", "floors": 10, "unitsPerFloor": 6}],
+                "unit_configurations": [{"bhk": "3 BHK", "area": 1450, "area_type": "Carpet", "price": 12000000}],
+                "pricing_breakdown": {"pricing_basis": "Carpet", "base_rate": 8275},
+            },
+            "description": "Complete draft for admin publish gate test",
+        },
+    )
+    assert r_put.status_code == 200
+
+    r_pub_ok = client.patch(
+        f"/api/admin/properties/{prop_id}/status",
+        headers=hdr_adm,
+        json={"status": "published", "reason": "All fields verified"},
+    )
+    assert r_pub_ok.status_code == 200
+    assert r_pub_ok.json()["status"] == "published"

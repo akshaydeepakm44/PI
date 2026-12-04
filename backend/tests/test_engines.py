@@ -410,7 +410,27 @@ def _make_property_1_fixture_dict():
         ],
         "modules_data": {
             "master_plan": {"site_area_acres": 16.5, "open_space_pct": 80, "basement_footprint_sqm": 42200.0},
-            "clubhouse_sqft": 40000.0,
+            "indoor_amenities": {
+                "clubhouse": {"available": True},
+                "gym": {"available": True},
+                "indoor_games": {"available": True},
+                "banquet_hall": {"available": True},
+                "coworking": {"available": True},
+                "mini_theatre": {"available": True},
+                "library": {"available": True},
+            },
+            "outdoor_amenities": {
+                "clubhouseSqFt": 40000.0,
+                "swimming_pool": True,
+                "jogging_track": True,
+                "childrens_play_area": True,
+                "tennis_court": True,
+                "basketball_court": True,
+                "amphitheatre": True,
+                "pet_park": True,
+                "landscaped_garden": True,
+                "skating_rink": True,
+            },
             "towers": [
                 {"name": "A", "floors": 24, "units_count": 240, "passenger_lifts": 3},
                 {"name": "B", "floors": 24, "units_count": 240, "passenger_lifts": 3},
@@ -456,22 +476,21 @@ def test_property_1_regression_packets():
         assert next((r for r in pricing_packet["results"] if r["id"] == "true_cheque_scenario_rate_25"), None) is not None
         assert next((r for r in pricing_packet["results"] if r["id"] == "true_cheque_scenario_rate_50"), None) is not None
 
-        # 3. Amenities: Pool located on podium/outdoors, not in clubhouse
+        # 3. Amenities: Clubhouse allocation read from indoor_amenities + outdoor_amenities
         amenities_packet = build_calculation_packet(prop_dict, module="amenities")
         ch_res = next((r for r in amenities_packet["results"] if r["id"] == "clubhouse_allocation"), None)
         assert ch_res is not None
         assert ch_res["value"]["sqft_per_home"] == 28.45
         assert ch_res["value"]["clubhouse_amenities_count"] == 7
         assert ch_res["value"]["podium_outdoor_amenities_count"] == 9
-        assert "Swimming pool" in ch_res["value"]["podium_outdoor_amenities"]
-        assert "Swimming pool" not in ch_res["value"]["clubhouse_amenities"]
+        assert ch_res["value"]["total_amenities_count"] == 32
 
-        # 4. Sustainability: Rainwater pit dimensions data gap present; no fake storage finding
+        # 4. Sustainability: Certification & sustainability data gap present when unprovided
         sust_packet = build_calculation_packet(prop_dict, module="sustainability")
-        rwh_res = next((r for r in sust_packet["results"] if r["id"] == "rainwater_capacity"), None)
-        assert rwh_res is None
-        rwh_gap = next((g for g in sust_packet["data_gaps"] if "rainwater" in g.get("field", "")), None)
-        assert rwh_gap is not None
+        cert_res = next((r for r in sust_packet["results"] if r["id"] == "certification_audit"), None)
+        assert cert_res is None
+        cert_gap = next((g for g in sust_packet["data_gaps"] if g.get("field") == "certification_and_sustainability"), None)
+        assert cert_gap is not None
 
 
 def test_pricing_floor_rise_conflict_scenario_separation():

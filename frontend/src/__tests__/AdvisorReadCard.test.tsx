@@ -3,9 +3,14 @@ import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { AdvisorReadCard } from '../components/intelligence/AdvisorReadCard';
 
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({ user: null, role: 'buyer' }),
+}));
+
 describe('AdvisorReadCard Component', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.stubEnv('VITE_AI_ANALYSIS_MODE', 'demo');
+    await import('../demo/sampleAnalyses');
     vi.useFakeTimers();
   });
 
@@ -37,14 +42,16 @@ describe('AdvisorReadCard Component', () => {
     expect(button.getAttribute('aria-busy')).toBe('true');
   });
 
-  it('3. Renders complete Advisor Read with signature, top 3 matters most, tension, settle first, and evidence panel', () => {
+  it('3. Renders complete Advisor Read with signature, top 3 matters most, tension, settle first, and evidence panel', async () => {
     render(<AdvisorReadCard propertyId={1} />);
 
     const button = screen.getByRole('button', { name: /Advisor's read/i });
     fireEvent.click(button);
 
-    act(() => {
+    await act(async () => {
       vi.advanceTimersByTime(1200);
+      await Promise.resolve();
+      await Promise.resolve();
     });
 
     // Heading and Signature line
@@ -79,22 +86,26 @@ describe('AdvisorReadCard Component', () => {
     expect(screen.getByText(/Decision support from listed data, public data and your inputs/i)).toBeDefined();
   });
 
-  it('4. Selecting a priority chip switches to "For you" mode and updates findings', () => {
+  it('4. Selecting a priority chip switches to "For you" mode and updates findings', async () => {
     render(<AdvisorReadCard propertyId={1} />);
 
     const button = screen.getByRole('button', { name: /Advisor's read/i });
     fireEvent.click(button);
 
-    act(() => {
+    await act(async () => {
       vi.advanceTimersByTime(1200);
+      await Promise.resolve();
+      await Promise.resolve();
     });
 
     // Click priority chip "Commute time"
     const commuteChip = screen.getByRole('button', { name: /Commute time/i });
     fireEvent.click(commuteChip);
 
-    act(() => {
+    await act(async () => {
       vi.advanceTimersByTime(1200);
+      await Promise.resolve();
+      await Promise.resolve();
     });
 
     // "For you" finding is now in top 3

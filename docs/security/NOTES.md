@@ -20,3 +20,23 @@ Behind `frontend/nginx.conf`, every HTTP request from external browsers arrives 
    TRUSTED_PROXY_COUNT=1
    ```
    (Use `1` when nginx is the sole reverse proxy in front of FastAPI; increment by 1 for each additional trusted proxy/LB hop.)
+
+---
+
+## 2. `PUT /api/properties/{id}` Behaviour on `published` Listings (Part A4)
+
+- **Current behaviour (`backend/app/routers/properties.py:345-366`):**
+  - When `prop.status == "published"` and a seller/admin calls `PUT /api/properties/{id}` without setting `status="published"`, the handler ensures `prop.published_snapshot` is populated (`_snapshot_property(prop)`), pops `"status"` from `update_data`, sets `prop.has_unpublished_changes = True`, and writes the updated fields directly onto the `Property` row.
+  - Public endpoints (`GET /api/properties` and `GET /api/properties/{id}` for non-owners) serve `prop.published_snapshot` when `isinstance(prop.published_snapshot, dict)` (`properties.py:180-185, 213-217`).
+  - Sellers cannot self-publish (`PUT` strips `"status"` or forces `"draft"`/`"pending_review"` via `POST /publish`), so unreviewed edits do not overwrite `published_snapshot` for public JSON responses.
+- **Residual gap:**
+  - Live `Property` columns are mutated in-place while `status` remains `"published"`. Any secondary reader that queries `Property` columns directly instead of `published_snapshot` (for example photo URL indexing or admin review diffing) sees the unreviewed edits, and there is no atomic diff between live snapshot and staged draft.
+- **Proposed fix (deferred to post-baseline feature work):**
+  - Add a `draft_payload` JSON column on `Property`. When `prop.status == "published"`, `PUT /api/properties/{id}` writes edits to `prop.draft_payload` and sets `has_unpublished_changes = True` without mutating the live `Property` columns. On `POST /publish` + admin approval (`PATCH /api/admin/properties/{id}/status` -> `"published"`), apply `draft_payload` onto `Property`, refresh `published_snapshot`, and clear `draft_payload`.
+
+---
+
+## 3. Schema Authority (`AUTO_CREATE_TABLES` & Alembic) (Part C1)
+
+- `AUTO_CREATE_TABLES` defaults to `true` only when `DATABASE_URL` starts with `sqlite`, and `false` for PostgreSQL/production.
+- When `false`, neither `Base.metadata.create_all()` (`main.py`, `feature_intelligence.py`) nor `ensure_property_columns()` runs on import/startup; `backend/Dockerfile` executes `alembic upgrade head` before `uvicorn`.

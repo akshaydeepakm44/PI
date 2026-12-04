@@ -315,7 +315,7 @@ def test_citation_validation_and_pruning():
 
 
 def test_generate_ai_report_deterministic():
-    """Verify deterministic fallback analyst produces complete, valid structured report."""
+    """Verify deterministic fallback analyst returns non-narrative plain metrics and missing-data indicators."""
     db = TestingSessionLocal()
     prop = db.query(Property).filter(Property.name == "Seaside Pearl Residences").first()
     research = db.query(PropertyResearch).filter(PropertyResearch.property_id == prop.id).first()
@@ -323,15 +323,15 @@ def test_generate_ai_report_deterministic():
     db.close()
 
     report = generate_deterministic_fallback_report(evidence)
-    
-    assert "executive_assessment" in report
-    assert len(report["executive_assessment"]["evidence_backed_advantages"]) >= 1
-    assert len(report["executive_assessment"]["disadvantages_and_tradeoffs"]) >= 1
-    assert "buyer_suitability_profiles" in report
-    assert len(report["buyer_suitability_profiles"]) >= 3
-    assert "due_diligence_checklist" in report
-    assert len(report["due_diligence_checklist"]) >= 3
-    assert "missing_evidence_audit" in report
+
+    assert "executive_summary" in report
+    assert "plain_metrics" in report
+    assert len(report["plain_metrics"]) >= 1
+    assert report["advantages"] == []
+    assert report["tradeoffs"] == []
+    assert "missing_information" in report
+    assert report["confidence"] == "unavailable"
+    assert "AI summary unavailable" in report["limitations"]
 
 
 def test_buyer_personalization_impact():
@@ -383,10 +383,15 @@ async def mock_ai_report_call(evidence_layer, buyer_prefs=None):
 
 def test_ai_report_api_endpoints():
     """Test GET and POST report endpoints return validated JSON schema using mocked model for deterministic execution."""
+    from app.auth import create_access_token
     db = TestingSessionLocal()
     prop = db.query(Property).filter(Property.name == "Seaside Pearl Residences").first()
     prop_id = prop.id
+    seller = db.query(User).filter(User.id == prop.seller_id).first()
     db.close()
+
+    token = create_access_token({"sub": seller.id, "email": seller.email, "role": seller.role})
+    headers = {"Authorization": f"Bearer {token}"}
 
     with patch("app.routers.intelligence.generate_property_intelligence_report", side_effect=mock_ai_report_call):
         # 1. GET /intelligence/properties/{id}/evidence
@@ -402,7 +407,8 @@ def test_ai_report_api_endpoints():
         data = res.json()
         assert data["property_id"] == prop_id
         assert "report" in data
-        assert "executive_assessment" in data["report"]
+        assert "executive_summary" in data["report"]
+        assert "plain_metrics" in data["report"]
         assert data["status"] == "completed"
 
         # 3. POST /intelligence/properties/{id}/report/generate with buyer preferences
@@ -415,7 +421,7 @@ def test_ai_report_api_endpoints():
             },
             "force_refresh": True
         }
-        gen_res = client.post(f"/api/intelligence/properties/{prop_id}/report/generate", json=gen_payload)
+        gen_res = client.post(f"/api/intelligence/properties/{prop_id}/report/generate", headers=headers, json=gen_payload)
         assert gen_res.status_code == 200
         gen_data = gen_res.json()
         assert gen_data["property_id"] == prop_id
@@ -485,6 +491,11 @@ def test_property_comparator_endpoint():
     assert len(data["persona_recommendations"]) >= 2
 
 
+@pytest.mark.requires_live_llm
+@pytest.mark.skipif(
+    not __import__("app.config", fromlist=["settings"]).settings.DEEPSEEK_API_KEY,
+    reason="Requires live DEEPSEEK_API_KEY",
+)
 def test_real_llm_evaluation_if_available():
     """
     Evaluates real model generation against the configured AI endpoint.

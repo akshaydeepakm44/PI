@@ -104,7 +104,7 @@ describe('AdminFeedback & Demo Page Rules', () => {
         <NonDemoPage />
       </MemoryRouter>
     );
-    expect(screen.getByText(/not available/i)).toBeDefined();
+    expect(screen.getByText(/Loading analysis workspace/i)).toBeDefined();
     expect(screen.queryByText(/Sample A/i)).toBeNull();
     vi.unstubAllEnvs();
   });

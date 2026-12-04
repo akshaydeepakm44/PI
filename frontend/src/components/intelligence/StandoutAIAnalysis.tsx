@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Sparkles, Loader2, RefreshCw, ChevronDown, ChevronUp, AlertCircle, Info, ShieldAlert } from 'lucide-react';
-import { SAMPLE_STANDOUT, StandoutAnalysisData } from '../../demo/sampleAnalyses';
+import type { StandoutAnalysisData } from '../../demo/sampleAnalyses';
 import { featureIntelligenceApi } from '../../services/api';
 import { AdminFeedback } from '../admin/AdminFeedback';
 
@@ -25,8 +25,14 @@ export const StandoutAIAnalysis: React.FC<StandoutAIAnalysisProps> = ({
   const loadingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const analysisMode = (import.meta.env.VITE_AI_ANALYSIS_MODE || 'live').toLowerCase();
+  const demoModuleRef = useRef<typeof import('../../demo/sampleAnalyses') | null>(null);
 
   useEffect(() => {
+    if (import.meta.env.VITE_AI_ANALYSIS_MODE === 'demo' && !demoModuleRef.current) {
+      import('../../demo/sampleAnalyses').then((mod) => {
+        demoModuleRef.current = mod;
+      });
+    }
     return () => {
       if (loadingTimerRef.current) {
         clearTimeout(loadingTimerRef.current);
@@ -39,13 +45,24 @@ export const StandoutAIAnalysis: React.FC<StandoutAIAnalysisProps> = ({
     setIsExpanded(true);
     setErrorMessage(null);
 
-    if (analysisMode === 'demo') {
-      loadingTimerRef.current = setTimeout(() => {
-        setData(SAMPLE_STANDOUT);
+    if (import.meta.env.VITE_AI_ANALYSIS_MODE === 'demo') {
+      const applyDemo = (mod: typeof import('../../demo/sampleAnalyses')) => {
+        setData(mod.SAMPLE_STANDOUT);
         setStatus('result');
         requestAnimationFrame(() => {
           cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         });
+      };
+      const demoPromise = demoModuleRef.current ? null : import('../../demo/sampleAnalyses');
+      loadingTimerRef.current = setTimeout(() => {
+        if (demoModuleRef.current) {
+          applyDemo(demoModuleRef.current);
+        } else {
+          demoPromise?.then((mod) => {
+            demoModuleRef.current = mod;
+            applyDemo(mod);
+          });
+        }
       }, 1500);
     } else {
       try {

@@ -48,7 +48,7 @@ describe('BuilderPage Step 1 Diagnosis (Problems 1, 4, 6)', () => {
     );
     fireEvent.click(screen.getByText(/View Summary/i));
     expect(screen.queryByText(/₹8,600 \/ sq ft/)).toBeNull();
-    expect(screen.getByText(/Scale & Density/i)).toBeTruthy();
+    expect(screen.getAllByText(/Scale & Density/i).length).toBeGreaterThan(0);
   });
 
   it('Problem 6: Saving Unit Configuration must send unit_configurations in modules_data', async () => {

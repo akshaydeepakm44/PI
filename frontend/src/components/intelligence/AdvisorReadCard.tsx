@@ -18,11 +18,9 @@ import {
   Plus,
   X
 } from 'lucide-react';
-import {
+import type {
   AdvisorReadData,
   AdvisorMatterItem,
-  SAMPLE_ADVISOR_READ_GENERAL,
-  SAMPLE_ADVISOR_READ_FOR_YOU
 } from '../../demo/sampleAnalyses';
 import { featureIntelligenceApi } from '../../services/api';
 import { AdminFeedback } from '../admin/AdminFeedback';
@@ -64,8 +62,14 @@ export const AdvisorReadCard: React.FC<AdvisorReadCardProps> = ({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const analysisMode = (import.meta.env.VITE_AI_ANALYSIS_MODE || 'live').toLowerCase();
+  const demoModuleRef = useRef<typeof import('../../demo/sampleAnalyses') | null>(null);
 
   useEffect(() => {
+    if (import.meta.env.VITE_AI_ANALYSIS_MODE === 'demo' && !demoModuleRef.current) {
+      import('../../demo/sampleAnalyses').then((mod) => {
+        demoModuleRef.current = mod;
+      });
+    }
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
@@ -91,17 +95,28 @@ export const AdvisorReadCard: React.FC<AdvisorReadCardProps> = ({
     const hasActiveProfile = activePriorities.length > 0 || activePlaces.length > 0 || activeHasChild;
     const useForYou = modeTab === 'for_you' || (modeTab === 'general' && hasActiveProfile && activeTab === 'for_you');
 
-    if (analysisMode === 'demo') {
-      timerRef.current = setTimeout(() => {
+    if (import.meta.env.VITE_AI_ANALYSIS_MODE === 'demo') {
+      const applyDemo = (mod: typeof import('../../demo/sampleAnalyses')) => {
         if (useForYou && hasActiveProfile) {
-          setAdvisorData(SAMPLE_ADVISOR_READ_FOR_YOU);
+          setAdvisorData(mod.SAMPLE_ADVISOR_READ_FOR_YOU);
         } else {
-          setAdvisorData(SAMPLE_ADVISOR_READ_GENERAL);
+          setAdvisorData(mod.SAMPLE_ADVISOR_READ_GENERAL);
         }
         setStatus('result');
         requestAnimationFrame(() => {
           headingRef.current?.focus();
         });
+      };
+      const demoPromise = demoModuleRef.current ? null : import('../../demo/sampleAnalyses');
+      timerRef.current = setTimeout(() => {
+        if (demoModuleRef.current) {
+          applyDemo(demoModuleRef.current);
+        } else {
+          demoPromise?.then((mod) => {
+            demoModuleRef.current = mod;
+            applyDemo(mod);
+          });
+        }
       }, 500);
     } else {
       // Live API call

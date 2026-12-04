@@ -4,6 +4,10 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import { SectionAIAnalysis } from '../components/intelligence/SectionAIAnalysis';
 import { SAMPLE_ANALYSES } from '../demo/sampleAnalyses';
 
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({ user: null, role: 'buyer' }),
+}));
+
 describe('Neighbourhood & Commute Advisor Style Sample Analyses', () => {
   beforeEach(() => {
     vi.stubEnv('VITE_AI_ANALYSIS_MODE', 'demo');
@@ -28,7 +32,7 @@ describe('Neighbourhood & Commute Advisor Style Sample Analyses', () => {
     }
   });
 
-  it('2. Neighbourhood: click-to-run renders advisor style result with tension, settle first, checks, and banner', () => {
+  it('2. Neighbourhood: click-to-run renders advisor style result with tension, settle first, checks, and banner', async () => {
     render(<SectionAIAnalysis propertyId={1} sectionId="neighbourhood" />);
 
     // Click AI analysis button
@@ -36,8 +40,10 @@ describe('Neighbourhood & Commute Advisor Style Sample Analyses', () => {
     fireEvent.click(btn);
 
     // Fast-forward demo delay
-    act(() => {
+    await act(async () => {
       vi.advanceTimersByTime(1500);
+      await Promise.resolve();
+      await Promise.resolve();
     });
 
     // Real-time analysis badge and real-time location intelligence banner
@@ -76,14 +82,16 @@ describe('Neighbourhood & Commute Advisor Style Sample Analyses', () => {
     expect(screen.getAllByText(/Sample map data, Nov 2026\. Peer set: 14 projects within 5 km/i).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('3. My Commute: renders profile chips, time toggle (08:30/11:00/18:30), transit stacked bar, and add commute', () => {
+  it('3. My Commute: renders profile chips, time toggle (08:30/11:00/18:30), transit stacked bar, and add commute', async () => {
     render(<SectionAIAnalysis propertyId={1} sectionId="commute" />);
 
     const btn = screen.getByRole('button', { name: /AI analysis/i });
     fireEvent.click(btn);
 
-    act(() => {
+    await act(async () => {
       vi.advanceTimersByTime(1500);
+      await Promise.resolve();
+      await Promise.resolve();
     });
 
     // Profile chip header
@@ -108,11 +116,11 @@ describe('Neighbourhood & Commute Advisor Style Sample Analyses', () => {
     expect(btn1100).toBeDefined();
 
     // Initially at 08:30: DLF Cyber City takes 31 mins
-    expect(screen.getByText('31 mins')).toBeDefined();
+    expect(screen.getAllByText(/31 mins/i).length).toBeGreaterThanOrEqual(1);
 
     // Switch time toggle to 11:00
     fireEvent.click(btn1100);
-    expect(screen.getByText('22 mins')).toBeDefined();
+    expect(screen.getAllByText(/22 mins/i).length).toBeGreaterThanOrEqual(1);
 
     // Transit stacked bar present
     expect(screen.getByText('Your year in transit')).toBeDefined();

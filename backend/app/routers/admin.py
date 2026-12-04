@@ -7,7 +7,7 @@ from sqlalchemy import desc
 from app.database import get_db
 from app import models, schemas
 from app.auth import require_role
-from app.routers.properties import _snapshot_property
+from app.routers.properties import _snapshot_property, validate_publish_completeness
 from app.routers.uploads import invalidate_published_photo_cache
 from app.services.pipeline import run_property_research
 
@@ -66,6 +66,14 @@ def admin_update_listing_status(
         raise HTTPException(status_code=404, detail="Property not found")
 
     old_status = prop.status
+    if payload.status == "published":
+        missing = validate_publish_completeness(prop)
+        if missing:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={"message": "Cannot publish until all required fields are complete.", "missing": missing},
+            )
+
     prop.status = payload.status
     prop.version = (prop.version or 1) + 1
     if payload.status == "published":

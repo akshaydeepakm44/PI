@@ -59,7 +59,7 @@ describe('LivePropertyAnalysis Step 1', () => {
 
     expect(await screen.findByText(/We couldn't read this page/i)).toBeDefined();
 
-    fireEvent.change(screen.getByLabelText(/Paste listing text instead/i), {
+    fireEvent.change(screen.getByLabelText(/Paste the listing text/i), {
       target: { value: 'Emerald Heights in Baner, Pune. RERA No: P52100088888.' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Extract from pasted text/i }));
@@ -67,8 +67,9 @@ describe('LivePropertyAnalysis Step 1', () => {
     expect(await screen.findByText(/Confirm extracted details/i)).toBeDefined();
     expect(screen.getByText(/Quote: "RERA No: P52100088888"/i)).toBeDefined();
 
+    fireEvent.click(screen.getByLabelText(/Confirm map pin on draggable map/i));
     fireEvent.click(screen.getByRole('button', { name: /Analyse these details/i }));
     await waitFor(() => expect(mockConfirmDetails).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText(/Details confirmed/i)).toBeDefined();
+    expect(await screen.findByText(/Analysis complete\./i)).toBeDefined();
   });
 });

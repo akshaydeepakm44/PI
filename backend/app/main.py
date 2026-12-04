@@ -73,8 +73,9 @@ def validate_production_startup(app_instance: FastAPI, cfg=settings) -> None:
 
 
 # Initialize database schema tables (migrations managed via Alembic in production)
-Base.metadata.create_all(bind=engine)
-ensure_property_columns(engine)
+if settings.AUTO_CREATE_TABLES:
+    Base.metadata.create_all(bind=engine)
+    ensure_property_columns(engine)
 
 _show_docs = settings.APP_ENV != "production" or settings.EXPOSE_API_DOCS
 

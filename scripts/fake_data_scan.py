@@ -57,6 +57,7 @@ DEMO_GATED_FILES = {
     "SectionAIAnalysisVisual.tsx",
     "StandoutAIAnalysis.tsx",
     "PropertyAnalysisPage.tsx",
+    "DemoPropertyAnalysis.tsx",
 }
 
 # Validator files that explicitly list banned sample strings in order to reject them in AI output

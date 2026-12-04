@@ -4,6 +4,10 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import { SectionAIAnalysis } from '../components/intelligence/SectionAIAnalysis';
 import { SAMPLE_ANALYSES } from '../demo/sampleAnalyses';
 
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({ user: null, role: 'buyer' }),
+}));
+
 describe('SectionAIAnalysis Component', () => {
   beforeEach(() => {
     vi.stubEnv('VITE_AI_ANALYSIS_MODE', 'demo');
@@ -48,15 +52,17 @@ describe('SectionAIAnalysis Component', () => {
     expect(screen.getByText('Analysing this section')).toBeDefined();
   });
 
-  it('3. In demo mode after 1.5s: renders Sample analysis card with mandatory badge and footer', () => {
+  it('3. In demo mode after 1.5s: renders Sample analysis card with mandatory badge and footer', async () => {
     render(<SectionAIAnalysis propertyId={1} sectionId="units" />);
 
     const button = screen.getByRole('button', { name: /AI analysis/i });
     fireEvent.click(button);
 
     // Advance 1500ms
-    act(() => {
+    await act(async () => {
       vi.advanceTimersByTime(1500);
+      await Promise.resolve();
+      await Promise.resolve();
     });
 
     // Mandatory badge and title
@@ -88,14 +94,16 @@ describe('SectionAIAnalysis Component', () => {
     expect(screen.getByRole('button', { name: /Run again/i })).toBeDefined();
   });
 
-  it('4. Clicking "Hide analysis" collapses card, clicking again restores it', () => {
+  it('4. Clicking "Hide analysis" collapses card, clicking again restores it', async () => {
     render(<SectionAIAnalysis propertyId={1} sectionId="master-plan" />);
 
     const button = screen.getByRole('button', { name: /AI analysis/i });
     fireEvent.click(button);
 
-    act(() => {
+    await act(async () => {
       vi.advanceTimersByTime(1500);
+      await Promise.resolve();
+      await Promise.resolve();
     });
 
     expect(screen.getByText('Real-time AI analysis')).toBeDefined();

@@ -11,6 +11,9 @@ DIST_ASSETS = os.path.join(ROOT, "frontend", "dist", "assets", "*.js")
 FORBIDDEN_IN_PROD = [
     "Sample analysis",
     "Lakeview Residency (Sample)",
+    "Northfield Builders (Sample)",
+    "Homefront Portal (Sample)",
+    "Simulated demonstration",
     "SAMPLE_STANDOUT",
     "SAMPLE_ADVISOR_READ_GENERAL",
 ]

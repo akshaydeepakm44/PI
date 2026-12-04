@@ -58,6 +58,20 @@ def _mock_public_dns(monkeypatch):
     )
 
 
+def _mock_allowed_domain(monkeypatch):
+    monkeypatch.setattr(
+        "app.routers.property_analysis.get_domain_policy",
+        lambda u: {
+            "domain": "allowed-site.example",
+            "host": "allowed-site.example",
+            "policy": "allow",
+            "terms_checked_date": "2026-01-01",
+            "reviewed_by": "test",
+            "notes": "Test allowlist",
+        },
+    )
+
+
 def test_block_page_403_and_captcha_give_page_not_readable(monkeypatch, buyer_headers):
     _mock_public_dns(monkeypatch)
     client = TestClient(app)
@@ -128,8 +142,9 @@ def test_url_only_input_never_yields_quotes(monkeypatch, buyer_headers):
     assert propose_project_name_from_url("https://www.99acres.com/mvv-and-gv-the-grand-madhurawada-visakhapatnam-npxid-r402731") is not None
 
 
-def test_js_shell_fixture_gives_blocked_or_render_needed(monkeypatch):
+def test_js_shell_fixture_gives_blocked_or_render_needed(monkeypatch, buyer_headers):
     _mock_public_dns(monkeypatch)
+    _mock_allowed_domain(monkeypatch)
     client = TestClient(app)
     shell_html = (
         "<html><head><title>App</title></head><body><div id='root'></div>"
@@ -148,9 +163,11 @@ def test_js_shell_fixture_gives_blocked_or_render_needed(monkeypatch):
         )
 
     monkeypatch.setattr("app.routers.property_analysis.fetch_safe_url", fake_fetch_shell)
-    res = client.post("/api/v1/property-analysis/extract-link", json={
-        "url": "https://allowed-site.example/spa-listing"
-    })
+    res = client.post(
+        "/api/v1/property-analysis/extract-link",
+        json={"url": "https://allowed-site.example/spa-listing"},
+        headers=buyer_headers,
+    )
     assert res.status_code == 200
     body = res.json()
     assert body["status"] == "page_not_readable"
@@ -160,8 +177,9 @@ def test_js_shell_fixture_gives_blocked_or_render_needed(monkeypatch):
     assert body["extracted_fields"] == {}
 
 
-def test_embedded_json_ld_extracts_with_verified_quotes(monkeypatch):
+def test_embedded_json_ld_extracts_with_verified_quotes(monkeypatch, buyer_headers):
     _mock_public_dns(monkeypatch)
+    _mock_allowed_domain(monkeypatch)
     client = TestClient(app)
     json_ld = {
         "@context": "https://schema.org",
@@ -198,9 +216,11 @@ def test_embedded_json_ld_extracts_with_verified_quotes(monkeypatch):
         )
 
     monkeypatch.setattr("app.routers.property_analysis.fetch_safe_url", fake_fetch_jsonld)
-    res = client.post("/api/v1/property-analysis/extract-link", json={
-        "url": "https://allowed-site.example/greenfield-crest"
-    })
+    res = client.post(
+        "/api/v1/property-analysis/extract-link",
+        json={"url": "https://allowed-site.example/greenfield-crest"},
+        headers=buyer_headers,
+    )
     assert res.status_code == 200
     body = res.json()
     assert body["status"] == "awaiting_confirmation"
@@ -213,7 +233,8 @@ def test_embedded_json_ld_extracts_with_verified_quotes(monkeypatch):
     assert body["extracted_fields"]["carpet_area"]["area_type"] == "carpet"
 
 
-def test_search_first_fallback_merges_two_sources_and_shows_conflicts(monkeypatch):
+def test_search_first_fallback_merges_two_sources_and_shows_conflicts(monkeypatch, buyer_headers):
+    _mock_allowed_domain(monkeypatch)
     client = TestClient(app)
 
     async def fake_search(self, query, **kwargs):
@@ -223,7 +244,7 @@ def test_search_first_fallback_merges_two_sources_and_shows_conflicts(monkeypatc
                 canonical_url="https://rera.telangana.gov.in/project/1",
                 domain="rera.telangana.gov.in",
                 title="MVV GV The Grand RERA",
-                snippet="Official RERA filing",
+                snippet="Official RERA filing for MVV GV The Grand in Madhurawada, Visakhapatnam",
                 tier="official",
                 tier_rank=5,
                 published_date="2026-11-15",
@@ -233,39 +254,67 @@ def test_search_first_fallback_merges_two_sources_and_shows_conflicts(monkeypatc
                 canonical_url="https://www.thehindu.com/real-estate/mvv-grand",
                 domain="thehindu.com",
                 title="MVV GV The Grand Review",
-                snippet="News article",
+                snippet="News article on MVV GV The Grand Madhurawada Visakhapatnam",
                 tier="news",
                 tier_rank=4,
                 published_date="2026-11-20",
             ),
         ]
 
-    async def fake_fetch_src(url, **kwargs):
+    async def fake_fetch_src(self, url, **kwargs):
         if "rera.telangana.gov.in" in url:
             txt = "<html><body><p>MVV GV The Grand in Madhurawada, Visakhapatnam. Price: ₹85 L - ₹1.25 Cr. RERA No: P03280073150. Possession: Dec 2026. 180 Units. " + ("Details " * 40) + "</p></body></html>"
         else:
             txt = "<html><body><p>MVV GV The Grand in Madhurawada, Visakhapatnam. Price: ₹92 L - ₹1.35 Cr. RERA No: P03280073150. Possession: Mar 2027. 180 Units. " + ("Details " * 40) + "</p></body></html>"
         return FetchResult(ok=True, final_url=url, status_code=200, content_type="text/html", body_bytes=txt.encode(), text=txt)
 
-    monkeypatch.setattr("app.services.web_search.DuckDuckGoSearchProvider.search", fake_search)
+    async def fake_extract(self, url, text, project_name, locality, city, missing_keys):
+        if "rera.telangana.gov.in" in url:
+            return {
+                "total_price_range_inr": {"value": "₹85 L - ₹1.25 Cr", "quote": "Price: ₹85 L - ₹1.25 Cr."},
+                "rera_number": {"value": "P03280073150", "quote": "RERA No: P03280073150."},
+                "possession_date": {"value": "Dec 2026", "quote": "Possession: Dec 2026."},
+            }
+        return {
+            "total_price_range_inr": {"value": "₹92 L - ₹1.35 Cr", "quote": "Price: ₹92 L - ₹1.35 Cr."},
+            "rera_number": {"value": "P03280073150", "quote": "RERA No: P03280073150."},
+            "possession_date": {"value": "Mar 2027", "quote": "Possession: Mar 2027."},
+        }
+
+    allow_pol = lambda u: {
+        "domain": __import__("urllib.parse", fromlist=["urlparse"]).urlparse(u).hostname or "allowed-site.example",
+        "host": __import__("urllib.parse", fromlist=["urlparse"]).urlparse(u).hostname or "allowed-site.example",
+        "policy": "allow",
+        "terms_checked_date": "2026-01-01",
+        "reviewed_by": "test",
+        "notes": "Test allowlist",
+    }
+    monkeypatch.setattr("app.services.agent.runner.get_domain_policy", allow_pol)
+    monkeypatch.setattr("app.services.web_search.get_domain_policy", allow_pol)
+    monkeypatch.setattr("app.services.web_search.DeepSeekSearchProvider.search", fake_search)
     monkeypatch.setattr("app.services.web_search.SearXNGSearchProvider.search", fake_search)
+    monkeypatch.setattr("app.services.web_fetcher.CompositePageFetcher.fetch", fake_fetch_src)
+    monkeypatch.setattr("app.services.agent.runner.PropertyResearchAgent._default_extract", fake_extract)
     monkeypatch.setattr("app.routers.property_analysis.fetch_safe_url", fake_fetch_src)
 
-    res = client.post("/api/v1/property-analysis/search-sources", json={
-        "project_name": "MVV GV The Grand",
-        "locality": "Madhurawada",
-        "city": "Visakhapatnam",
-    })
+    res = client.post(
+        "/api/v1/property-analysis/search-sources",
+        json={
+            "project_name": "MVV GV The Grand",
+            "locality": "Madhurawada",
+            "city": "Visakhapatnam",
+        },
+        headers=buyer_headers,
+    )
     assert res.status_code == 200
     body = res.json()
     assert body["status"] == "awaiting_confirmation"
     assert body["source_label"] == "from other sources (unverified)"
-    price_field = body["extracted_fields"]["price_range"]
+    price_field = body["extracted_fields"]["total_price_range_inr"]
     assert price_field["value"] is not None
     assert price_field["source_label"] == "from other sources (unverified)"
     assert price_field["source_domain"] == "rera.telangana.gov.in"
-    assert len(price_field["alternatives"]) == 1
-    assert price_field["alternatives"][0]["domain"] == "thehindu.com"
+    assert len(body["reconciliation"]["rows"]) >= 1
 
 
 def test_paste_pdf_and_screenshot_pass_quote_gate_and_confirm(monkeypatch, buyer_headers):

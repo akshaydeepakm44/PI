@@ -13,6 +13,10 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({ user: null, role: 'buyer' }),
+}));
 import React from 'react';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -187,7 +191,7 @@ describe('PropertyAnalysisPage – non-demo mode', () => {
     vi.unstubAllEnvs();
   });
 
-  it('shows "not available" message', async () => {
+  it('shows live analysis workspace without demo content', async () => {
     // Dynamic import to pick up env
     const { PropertyAnalysisPage } = await import('../pages/buyer/PropertyAnalysisPage');
     render(
@@ -195,7 +199,8 @@ describe('PropertyAnalysisPage – non-demo mode', () => {
         <PropertyAnalysisPage />
       </MemoryRouter>
     );
-    expect(screen.getByText(/Property analysis is not available yet/i)).toBeDefined();
+    expect(screen.getByText(/Loading analysis workspace/i)).toBeDefined();
+    expect(screen.queryByText(/simulated demonstration/i)).toBeNull();
   });
 
   it('renders no fixture content in non-demo mode', async () => {

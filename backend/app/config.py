@@ -13,6 +13,13 @@ class Settings(BaseSettings):
     # Database URLs
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./hi_in.db")
     TEST_DATABASE_URL: str = os.getenv("TEST_DATABASE_URL", "sqlite:///./test_hi_in.db")
+    AUTO_CREATE_TABLES: bool = (
+        os.getenv(
+            "AUTO_CREATE_TABLES",
+            "true" if os.getenv("DATABASE_URL", "sqlite:///./hi_in.db").startswith("sqlite") else "false",
+        ).lower()
+        in ("true", "1", "yes")
+    )
 
     # Security, CORS, Proxy & Rate Limiting
     CORS_ALLOWED_ORIGINS: str = os.getenv("CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")

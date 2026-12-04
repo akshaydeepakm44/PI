@@ -57,7 +57,7 @@ export const AdminFeedback: React.FC<AdminFeedbackProps> = ({ target }) => {
   const [savedTime, setSavedTime] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const isAdmin = true;
+  const isAdmin = user?.role === 'admin';
   const currentHash = computeLocalHash(target.content_snapshot);
 
   useEffect(() => {

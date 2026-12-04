@@ -23,8 +23,11 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Feature Intelligence"])
 
-# Ensure cache table exists in database
-Base.metadata.create_all(bind=engine)
+from app.config import settings
+
+# Ensure cache table exists in database (Alembic manages schema when AUTO_CREATE_TABLES=false)
+if settings.AUTO_CREATE_TABLES:
+    Base.metadata.create_all(bind=engine)
 
 PROMPT_VERSION = "v1.2.0"
 

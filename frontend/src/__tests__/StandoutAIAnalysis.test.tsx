@@ -3,9 +3,14 @@ import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { StandoutAIAnalysis } from '../components/intelligence/StandoutAIAnalysis';
 
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({ user: null, role: 'buyer' }),
+}));
+
 describe('StandoutAIAnalysis Component', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.stubEnv('VITE_AI_ANALYSIS_MODE', 'demo');
+    await import('../demo/sampleAnalyses');
     vi.useFakeTimers();
   });
 
@@ -38,14 +43,16 @@ describe('StandoutAIAnalysis Component', () => {
     expect(screen.getByRole('status')).toBeDefined();
   });
 
-  it('3. In demo mode after 1.5s: renders complete Standout card with signature, standouts, worth weighing, and seller toggle', () => {
+  it('3. In demo mode after 1.5s: renders complete Standout card with signature, standouts, worth weighing, and seller toggle', async () => {
     render(<StandoutAIAnalysis propertyId={1} city="Hyderabad" />);
 
     const button = screen.getByRole('button', { name: /What stands out/i });
     fireEvent.click(button);
 
-    act(() => {
+    await act(async () => {
       vi.advanceTimersByTime(1500);
+      await Promise.resolve();
+      await Promise.resolve();
     });
 
     // Signature line is present

@@ -29,23 +29,41 @@ from app.services.finding_validator import (
 # 1. UNIT TESTS: Four Evidence Families & Plausibility Guards
 # =========================================================================
 
-def test_map_engine_plausibility_guards():
+def test_map_engine_plausibility_guards(monkeypatch):
+    import app.services.engines.world.map_engine as map_engine
+
     # Negative coordinates or missing coordinates
     res_gap = compute_map_engine_analysis(None, None)
     assert res_gap["status"] == "data_gap"
     assert "coordinates" in res_gap["missing_inputs"]
 
-    # Valid coordinates
+    # Default empty OSM baseline returns ok with zero fabricated POIs
+    res_empty = compute_map_engine_analysis(17.447, 78.318)
+    assert res_empty["status"] == "ok"
+    assert res_empty["pois"] == []
+    assert res_empty["noise_sources_within_300m"] == []
+
+    # Patched OSM POIs verify plausibility guards reject invalid distances/durations/speeds
+    sample_pois = [
+        {"name": "Oakridge School", "category": "school", "road_dist_m": 650, "straight_dist_m": 500, "walk_mins": 8.5, "drive_mins": 2.5, "direction": "N", "bearing_deg": 10.0},
+        {"name": "Zero Dist POI", "category": "park", "road_dist_m": 0, "straight_dist_m": 100, "walk_mins": 2.0, "drive_mins": 1.0, "direction": "E", "bearing_deg": 90.0},
+        {"name": "Too Long Duration", "category": "mall", "road_dist_m": 2000, "straight_dist_m": 1500, "walk_mins": 400.0, "drive_mins": 10.0, "direction": "S", "bearing_deg": 180.0},
+        {"name": "Implausible Speed", "category": "hospital", "road_dist_m": 5000, "straight_dist_m": 4000, "walk_mins": 60.0, "drive_mins": 1.0, "direction": "W", "bearing_deg": 270.0},
+    ]
+    sample_noise = [{"name": "Outer Ring Road", "type": "highway", "distance_m": 210}]
+    monkeypatch.setattr(map_engine, "LOCAL_OSM_POIS", sample_pois)
+    monkeypatch.setattr(map_engine, "NEARBY_NOISE_SOURCES", sample_noise)
+
     res = compute_map_engine_analysis(17.447, 78.318, [
-        {"name": "DLF Cyber City", "distance_km": 4.5},
         {"name": "Oakridge School", "distance_km": 3.5}
     ])
     assert res["status"] == "ok"
     assert res["family"] == "world"
     assert res["source"] == "openstreetmap"
-    assert len(res["reachable_10m_walk"]["places"]) > 0
-    assert len(res["noise_sources_within_300m"]) > 0
-    # Plausibility: Detour factor must be >= 1.0
+    assert len(res["pois"]) == 1
+    assert res["pois"][0]["name"] == "Oakridge School"
+    assert len(res["reachable_10m_walk"]["places"]) == 1
+    assert len(res["noise_sources_within_300m"]) == 1
     for poi in res["pois"]:
         assert poi["detour_factor"] >= 1.0
         assert poi["road_distance_m"] > 0

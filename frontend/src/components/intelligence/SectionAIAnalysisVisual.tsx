@@ -1176,7 +1176,7 @@ const CommuteRouteMapVisual: React.FC<CommuteRouteMapVisualProps> = ({ visual, o
   };
 
   const isDemoVisual = (import.meta.env.VITE_AI_ANALYSIS_MODE || 'live').toLowerCase() === 'demo';
-  const baseDestinations: any[] = isDemoVisual ? ((visual as any)?.commuteDestinations || []) : ((visual as any)?.commuteDestinations || []);
+  const baseDestinations: any[] = (visual as any)?.commuteDestinations || (visual as any)?.destinations || [];
   const propOriginCoord: [number, number] = (visual as any)?.originCoord || [17.4474, 78.3582];
   const propCity: string = (visual as any)?.city || 'Hyderabad';
   const [resolvedRoutes, setResolvedRoutes] = useState<Record<string, any>>({});
