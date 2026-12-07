@@ -541,7 +541,7 @@ def test_route_introspection_self_test_and_matrix():
 
     # Verify every live route appears in docs/security/endpoint-auth-matrix.md
     matrix_path = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
         "docs",
         "security",
         "endpoint-auth-matrix.md",

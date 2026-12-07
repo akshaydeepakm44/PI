@@ -1,5 +1,5 @@
 /**
- * frontend/src/demo/sampleAnalyses.ts
+ * apps/web/src/demo/sampleAnalyses.ts
  *
  * Dedicated sample analyses for Demo Mode (VITE_AI_ANALYSIS_MODE="demo").
  * Kept strictly isolated from real engines, validators, prompts, and database.

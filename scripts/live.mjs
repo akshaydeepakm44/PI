@@ -142,7 +142,7 @@ async function main() {
     console.log('⏳ Starting FastAPI Backend on http://127.0.0.1:8000...');
     const backendProc = spawn(
       'python',
-      ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', '8000', '--app-dir', 'backend'],
+      ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', '8000', '--app-dir', 'apps/api'],
       {
         cwd: ROOT_DIR,
         shell: true,
@@ -170,7 +170,7 @@ async function main() {
     console.log('⏳ Starting Vite React Frontend on http://127.0.0.1:5173...');
     const frontendProc = spawn(
       process.platform === 'win32' ? 'npm.cmd' : 'npm',
-      ['--prefix', 'frontend', 'run', 'dev'],
+      ['--prefix', 'apps/web', 'run', 'dev'],
       {
         cwd: ROOT_DIR,
         shell: true,

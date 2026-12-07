@@ -13,9 +13,9 @@ import hashlib
 import os
 import sys
 
-# Support both host execution (<repo>/backend) and container bind-mount (/app in backend image).
+# Support both host execution (<repo>/apps/api) and container bind-mount (/app in backend image).
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-_REPO_BACKEND = os.path.join(os.path.dirname(_SCRIPT_DIR), "backend")
+_REPO_BACKEND = os.path.join(os.path.dirname(_SCRIPT_DIR), "apps", "api")
 for _candidate in (_REPO_BACKEND, "/app", os.getcwd()):
     if os.path.isdir(os.path.join(_candidate, "app")) and _candidate not in sys.path:
         sys.path.insert(0, _candidate)

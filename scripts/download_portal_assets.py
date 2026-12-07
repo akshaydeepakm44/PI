@@ -1,7 +1,7 @@
 import os
 import urllib.request
 
-output_dir = "frontend/public/design"
+output_dir = "apps/web/public/design"
 os.makedirs(output_dir, exist_ok=True)
 
 assets = [

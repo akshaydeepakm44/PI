@@ -1,6 +1,6 @@
 """
 Phase 5: PostgreSQL Backup & Restore Verification Script.
-Runs pg_dump into backend/backups/ and optionally verifies restore into a scratch DB.
+Runs pg_dump into apps/api/backups/ and optionally verifies restore into a scratch DB.
 """
 import datetime
 import os
@@ -10,7 +10,7 @@ import sys
 
 def main():
     db_url = os.getenv("DATABASE_URL", "")
-    backup_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backend", "backups")
+    backup_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "apps", "api", "backups")
     os.makedirs(backup_dir, exist_ok=True)
     ts = datetime.datetime.utcnow().strftime("%Y%m%d_%H%M%S")
     dump_path = os.path.join(backup_dir, f"pg_dump_{ts}.sql")

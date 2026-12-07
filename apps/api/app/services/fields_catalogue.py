@@ -1,5 +1,5 @@
 """
-Loader and helpers for backend/app/config/fields_catalogue.yaml (Appendix A).
+Loader and helpers for apps/api/app/config/fields_catalogue.yaml (Appendix A).
 Drives tiered extraction schema (core / important / extended), gap-targeted query planner, and coverage report.
 """
 import os

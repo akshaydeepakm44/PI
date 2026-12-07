@@ -67,7 +67,7 @@ services:
 
   backend:
     build:
-      context: ./backend
+      context: ./apps/api
       dockerfile: Dockerfile
     container_name: pi-backend
     restart: unless-stopped
@@ -114,7 +114,7 @@ services:
 
   worker:
     build:
-      context: ./backend
+      context: ./apps/api
       dockerfile: Dockerfile
     container_name: pi-worker
     restart: unless-stopped
@@ -152,7 +152,7 @@ services:
 
   frontend:
     build:
-      context: ./frontend
+      context: ./apps/web
       dockerfile: Dockerfile
       args:
         VITE_AI_ANALYSIS_MODE: ${VITE_AI_ANALYSIS_MODE:-live}
@@ -170,7 +170,7 @@ services:
     working_dir: /app
     command: [ "sh", "-c", "npm ci && npm run dev -- --host 0.0.0.0" ]
     volumes:
-      - ./frontend:/app
+      - ./apps/web:/app
     ports:
       - "5173:5173"
     environment:

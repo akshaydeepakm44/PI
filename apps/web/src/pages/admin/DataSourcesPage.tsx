@@ -135,7 +135,7 @@ export const DataSourcesPage: React.FC = () => {
         <div className="space-y-0.5">
           <span className="font-semibold block">Zero-Secret Exposure Architecture</span>
           <p className="text-[11px] text-emerald-800 leading-relaxed">
-            All external API interactions are orchestrated exclusively through backend micro-services (`backend/app/services/`). API keys, custom user-agents, and private headers are protected by server-side environment variables and are never forwarded to the browser or stored in client-side bundles.
+            All external API interactions are orchestrated exclusively through backend micro-services (`apps/api/app/services/`). API keys, custom user-agents, and private headers are protected by server-side environment variables and are never forwarded to the browser or stored in client-side bundles.
           </p>
         </div>
       </div>

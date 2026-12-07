@@ -1,10 +1,10 @@
 # Dependencies
 node_modules/
-frontend/node_modules/
+apps/web/node_modules/
 
 # Production builds
 dist/
-frontend/dist/
+apps/web/dist/
 
 # Python cache & virtual environments
 __pycache__/
@@ -19,7 +19,7 @@ env/
 # Databases & local state
 *.db
 *.sqlite3
-backend/test_hi_in.db
+apps/api/test_hi_in.db
 hi_in.db
 
 # Environment variables
@@ -29,18 +29,18 @@ hi_in.db
 .env.save
 
 # Uploads & backups (keep directory structure via .gitkeep)
-backend/uploads/*
-!backend/uploads/.gitkeep
-!backend/uploads/photos/
-backend/uploads/photos/*
-!backend/uploads/photos/.gitkeep
-!backend/uploads/documents/
-backend/uploads/documents/*
-!backend/uploads/documents/.gitkeep
-!backend/uploads/private_documents/
-backend/uploads/private_documents/*
-!backend/uploads/private_documents/.gitkeep
-backend/backups/
+apps/api/uploads/*
+!apps/api/uploads/.gitkeep
+!apps/api/uploads/photos/
+apps/api/uploads/photos/*
+!apps/api/uploads/photos/.gitkeep
+!apps/api/uploads/documents/
+apps/api/uploads/documents/*
+!apps/api/uploads/documents/.gitkeep
+!apps/api/uploads/private_documents/
+apps/api/uploads/private_documents/*
+!apps/api/uploads/private_documents/.gitkeep
+apps/api/backups/
 
 # Runtime files
 .live-url
@@ -54,10 +54,10 @@ Thumbs.db
 property_1_real_model_output.json
 review_set_raw.json
 followup_packet_exact.json
-backend/scripts/
-backend/app/services/*.log
+apps/api/scripts/
+apps/api/app/services/*.log
 *.log
 qa/screenshots/
-backend/capture_task_screenshots.py
-backend/take_screenshots.py
+apps/api/capture_task_screenshots.py
+apps/api/take_screenshots.py
 

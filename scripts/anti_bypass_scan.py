@@ -12,8 +12,8 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCAN_DIRS = [
-    os.path.join(ROOT, "backend", "app"),
-    os.path.join(ROOT, "frontend", "src"),
+    os.path.join(ROOT, "apps", "api", "app"),
+    os.path.join(ROOT, "apps", "web", "src"),
 ]
 
 PATTERNS = [

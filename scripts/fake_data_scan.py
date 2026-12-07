@@ -67,8 +67,8 @@ VALIDATOR_ALLOWLIST = {"finding_validator.py"}
 def scan_files(extra_paths=None):
     violations = []
     scan_roots = [
-        os.path.join(ROOT, "frontend", "src"),
-        os.path.join(ROOT, "backend", "app"),
+        os.path.join(ROOT, "apps", "web", "src"),
+        os.path.join(ROOT, "apps", "api", "app"),
     ]
     if extra_paths:
         scan_roots.extend(extra_paths)
@@ -121,7 +121,7 @@ def scan_db():
     db_url = os.getenv("DATABASE_URL", "")
     if not db_url or "test" in db_url.lower():
         return violations
-    sys.path.insert(0, os.path.join(ROOT, "backend"))
+    sys.path.insert(0, os.path.join(ROOT, "apps", "api"))
     try:
         from app.database import SessionLocal
         from app import models

@@ -14,7 +14,7 @@ import sqlite3
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "backend"))
+sys.path.insert(0, os.path.join(ROOT, "apps", "api"))
 
 from app.database import SessionLocal
 from app import models
@@ -22,7 +22,7 @@ from app import models
 DEMO_EMAILS = {"seller@hi-in.demo", "buyer@hi-in.demo", "admin@hi-in.demo"}
 CANDIDATE_SQLITE = [
     os.path.join(ROOT, "hi_in.db"),
-    os.path.join(ROOT, "backend", "hi_in.db"),
+    os.path.join(ROOT, "apps", "api", "hi_in.db"),
 ]
 
 
@@ -68,7 +68,7 @@ def main():
         print("No SQLite DB found; started empty. Report written to qa/MIGRATION_REPORT.md")
         return
 
-    backup_dir = os.path.join(ROOT, "backend", "backups")
+    backup_dir = os.path.join(ROOT, "apps", "api", "backups")
     os.makedirs(backup_dir, exist_ok=True)
     backup_file = os.path.join(backup_dir, f"sqlite_pre_migration_{datetime.datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.db")
     shutil.copy2(sqlite_path, backup_file)

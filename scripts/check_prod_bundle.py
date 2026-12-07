@@ -6,7 +6,7 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DIST_ASSETS = os.path.join(ROOT, "frontend", "dist", "assets", "*.js")
+DIST_ASSETS = os.path.join(ROOT, "apps", "web", "dist", "assets", "*.js")
 
 FORBIDDEN_IN_PROD = [
     "Sample analysis",
@@ -22,7 +22,7 @@ FORBIDDEN_IN_PROD = [
 def main():
     files = glob.glob(DIST_ASSETS)
     if not files:
-        print("ERROR: No production JS bundles found in frontend/dist/assets/. Run vite build first.", file=sys.stderr)
+        print("ERROR: No production JS bundles found in apps/web/dist/assets/. Run vite build first.", file=sys.stderr)
         sys.exit(1)
 
     hits = []

@@ -263,7 +263,7 @@ def test_reconciliation_flags_all_mismatches_with_fictional_fixtures():
 
 
 def test_anti_bypass_scan_passes_and_catches_planted():
-    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     scan_script = os.path.join(root, "scripts", "anti_bypass_scan.py")
     p1 = subprocess.run([sys.executable, scan_script], capture_output=True, text=True)
     assert p1.returncode == 0, p1.stdout + p1.stderr

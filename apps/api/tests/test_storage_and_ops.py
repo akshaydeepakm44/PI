@@ -159,8 +159,8 @@ def test_health_endpoints_and_proxy_deny(admin_headers, monkeypatch):
     r_proxied = client.get("/health/deep", headers={**admin_headers, "X-Forwarded-For": "203.0.113.50"})
     assert r_proxied.status_code == 403
 
-    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    nginx_conf = open(os.path.join(root, "frontend", "nginx.conf"), encoding="utf-8").read()
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    nginx_conf = open(os.path.join(root, "apps", "web", "nginx.conf"), encoding="utf-8").read()
     caddyfile = open(os.path.join(root, "infra", "caddy", "Caddyfile"), encoding="utf-8").read()
     assert "/health/deep" in nginx_conf and "return 403" in nginx_conf
     assert "/health/deep" in caddyfile and "403" in caddyfile

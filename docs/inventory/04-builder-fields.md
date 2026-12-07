@@ -1,6 +1,6 @@
 # 04 — Builder Fields Complete Inventory
 
-> **Sources of truth:** [BuilderPage.tsx](file:///d:/Ref-Prop/frontend/src/pages/seller/BuilderPage.tsx), [builderSchema.json](file:///d:/Ref-Prop/frontend/src/config/builderSchema.json), [builderFieldRegistry.ts](file:///d:/Ref-Prop/frontend/src/config/builderFieldRegistry.ts), [fields_catalogue.yaml](file:///d:/Ref-Prop/backend/app/config/fields_catalogue.yaml) (69 fields across 16 groups), and [models.py](file:///d:/Ref-Prop/backend/app/models.py) (`Property` + normalized tables).
+> **Sources of truth:** [BuilderPage.tsx](file:///d:/Ref-Prop/apps/web/src/pages/seller/BuilderPage.tsx), [builderSchema.json](file:///d:/Ref-Prop/apps/web/src/config/builderSchema.json), [builderFieldRegistry.ts](file:///d:/Ref-Prop/apps/web/src/config/builderFieldRegistry.ts), [fields_catalogue.yaml](file:///d:/Ref-Prop/apps/api/app/config/fields_catalogue.yaml) (69 fields across 16 groups), and [models.py](file:///d:/Ref-Prop/apps/api/app/models.py) (`Property` + normalized tables).
 > **Architectural Note:** `properties.py` writes builder submissions into `Property` columns and the `Property.modules_data` JSON blob — **never** into the normalized tables (`PropertyPhase`, `Block`, `UnitType`, `Offer`, `CommutePlace`, `Amenity`, `SustainabilityFeature`, `SafetyFeature`, `Media`).
 
 ---

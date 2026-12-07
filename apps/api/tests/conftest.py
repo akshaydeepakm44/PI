@@ -11,7 +11,7 @@ from app.services.rate_limiter import rate_limiter
 
 @pytest.fixture(autouse=True)
 def _isolate_test_uploads_dir(tmp_path, monkeypatch):
-    """Redirect all test uploads to a temporary directory so backend/uploads stays clean."""
+    """Redirect all test uploads to a temporary directory so apps/api/uploads stays clean."""
     up_dir = str(tmp_path / "uploads")
     priv_dir = os.path.join(up_dir, "private_documents")
     os.makedirs(os.path.join(up_dir, "photos"), exist_ok=True)

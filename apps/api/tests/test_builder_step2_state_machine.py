@@ -76,7 +76,7 @@ def _complete_payload():
 
 def test_shared_builder_schema_matches_backend_and_frontend():
     be = os.path.join(os.path.dirname(os.path.dirname(__file__)), "app", "config", "builder_schema.json")
-    fe = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "frontend", "src", "config", "builderSchema.json")
+    fe = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), "apps", "web", "src", "config", "builderSchema.json")
     with open(be, "r", encoding="utf-8") as f1, open(fe, "r", encoding="utf-8") as f2:
         assert json.load(f1) == json.load(f2)
 

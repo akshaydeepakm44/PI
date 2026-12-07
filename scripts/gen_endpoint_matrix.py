@@ -7,7 +7,7 @@ import sys
 import yaml
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BACKEND_DIR = os.path.join(REPO_ROOT, "backend")
+BACKEND_DIR = os.path.join(REPO_ROOT, "apps", "api")
 if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
 

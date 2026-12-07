@@ -34,7 +34,7 @@ Phase 1 focuses on the core functional baseline: authentication, role-based work
 - **Spatial Map**: Leaflet.js with OpenStreetMap standard tiles displaying actual stored property coordinates.
 
 ### 2.3 Storage & File Handling
-- Local directory storage in `backend/uploads/` with public serving route `/uploads/` for uploaded property photographs and due-diligence PDFs.
+- Local directory storage in `apps/api/uploads/` with public serving route `/uploads/` for uploaded property photographs and due-diligence PDFs.
 - Clean adapter interface ready for S3 / MinIO integration in subsequent phases.
 
 ---
