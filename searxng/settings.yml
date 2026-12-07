@@ -8,6 +8,7 @@ server:
   secret_key: "${SEARXNG_SECRET}"
   limiter: false
   image_proxy: false
+  bind_address: "0.0.0.0"
 
 search:
   safe_search: 1
@@ -18,8 +19,8 @@ search:
     - json
 
 outgoing:
-  request_timeout: 8.0
-  max_request_timeout: 12.0
+  request_timeout: 5.0
+  max_request_timeout: 8.0
   pool_connections: 20
   pool_maxsize: 10
 
@@ -27,18 +28,6 @@ engines:
   - name: google
     engine: google
     shortcut: g
-    disabled: false
-  - name: startpage
-    engine: startpage
-    shortcut: sp
-    disabled: false
-  - name: qwant
-    engine: qwant
-    shortcut: qw
-    disabled: false
-  - name: brave
-    engine: brave
-    shortcut: br
     disabled: false
   - name: duckduckgo
     engine: duckduckgo
@@ -48,21 +37,8 @@ engines:
     engine: bing
     shortcut: bi
     disabled: false
-  - name: mojeek
-    engine: mojeek
-    shortcut: mj
-    disabled: false
-  - name: bing news
-    engine: bing_news
-    shortcut: bn
-    categories: news
-    disabled: false
   - name: google news
     engine: google_news
     shortcut: gn
     categories: news
     disabled: false
-  - name: wikipedia
-    engine: wikipedia
-    shortcut: wp
-    disabled: true

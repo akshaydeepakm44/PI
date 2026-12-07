@@ -7,7 +7,6 @@ import time
 import uuid
 from typing import Dict, List, Optional, Set, Tuple
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
-from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
 
 from sqlalchemy import func
@@ -19,6 +18,7 @@ from app.config import settings
 from app.database import get_db
 from app.services.document_pipeline import validate_magic_bytes
 from app.services.rate_limiter import rate_limit_dep, rate_limiter
+from app.services.storage import get_storage_backend, validate_storage_key
 
 router = APIRouter(prefix="/uploads", tags=["Uploads"])
 public_photos_router = APIRouter(prefix="/uploads", tags=["Uploads"])
@@ -75,7 +75,8 @@ def _detect_image_magic(data: bytes) -> Optional[str]:
 
 
 def _enforce_user_upload_quota(db: Session, user_id: int, new_bytes: int) -> None:
-    quota_mb = int(getattr(settings, "UPLOAD_USER_QUOTA_MB", 100) or 100)
+    raw_quota = getattr(settings, "UPLOAD_USER_QUOTA_MB", 100)
+    quota_mb = int(raw_quota) if raw_quota is not None else 100
     quota_bytes = quota_mb * 1024 * 1024
     used = (
         db.query(func.coalesce(func.sum(models.UploadedFile.size_bytes), 0))
@@ -243,24 +244,34 @@ async def upload_photo(
     uid = uuid.uuid4().hex[:12]
     out_ext = ".jpg" if magic_ext == ".jpg" else magic_ext
     pil_fmt = "JPEG" if out_ext == ".jpg" else ("PNG" if out_ext == ".png" else "WEBP")
+    mime_map = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
+    out_mime = mime_map[pil_fmt]
 
-    photos_dir = os.path.join(settings.UPLOAD_DIR, "photos")
     main_name = f"photo_{uid}{out_ext}"
     thumb_name = f"photo_{uid}_thumb{out_ext}"
     med_name = f"photo_{uid}_med{out_ext}"
 
     save_kwargs = {"quality": 88} if pil_fmt in ("JPEG", "WEBP") else {}
-    img.save(os.path.join(photos_dir, main_name), format=pil_fmt, **save_kwargs)
+    storage = get_storage_backend()
+
+    main_buf = io.BytesIO()
+    img.save(main_buf, format=pil_fmt, **save_kwargs)
+    main_bytes = main_buf.getvalue()
+    storage.save_bytes(f"photos/{main_name}", main_bytes, content_type=out_mime)
 
     med_img = img.copy()
     med_img.thumbnail((1000, 1000))
-    med_img.save(os.path.join(photos_dir, med_name), format=pil_fmt, **save_kwargs)
+    med_buf = io.BytesIO()
+    med_img.save(med_buf, format=pil_fmt, **save_kwargs)
+    storage.save_bytes(f"photos/{med_name}", med_buf.getvalue(), content_type=out_mime)
 
     thumb_img = img.copy()
     thumb_img.thumbnail((400, 400))
-    thumb_img.save(os.path.join(photos_dir, thumb_name), format=pil_fmt, **save_kwargs)
+    thumb_buf = io.BytesIO()
+    thumb_img.save(thumb_buf, format=pil_fmt, **save_kwargs)
+    storage.save_bytes(f"photos/{thumb_name}", thumb_buf.getvalue(), content_type=out_mime)
 
-    main_size = os.path.getsize(os.path.join(photos_dir, main_name))
+    main_size = len(main_bytes)
     photo_url = f"/uploads/photos/{main_name}"
     db.add(models.UploadedFile(
         file_id=main_name,
@@ -310,9 +321,8 @@ async def upload_document(
         raise HTTPException(status_code=400, detail=f"Invalid PDF file: {msg}")
 
     file_id = f"doc_{uuid.uuid4().hex[:12]}.pdf"
-    dest_path = os.path.join(PRIVATE_DOCS_DIR, file_id)
-    with open(dest_path, "wb") as f:
-        f.write(content)
+    storage = get_storage_backend()
+    storage.save_bytes(f"private_documents/{file_id}", content, content_type="application/pdf")
 
     doc_url = f"/api/uploads/document/{file_id}"
     db.add(models.UploadedFile(
@@ -347,10 +357,11 @@ def get_private_document(
         raise HTTPException(status_code=404, detail="Document not found")
     if record.owner_id != current_user.id and current_user.role != "admin":
         raise HTTPException(status_code=403, detail="Not authorized to access private builder documents")
-    path = os.path.join(PRIVATE_DOCS_DIR, safe_name)
-    if not os.path.exists(path):
+    storage = get_storage_backend()
+    key = f"private_documents/{safe_name}"
+    if not storage.exists(key):
         raise HTTPException(status_code=404, detail="Document not found")
-    return FileResponse(path, media_type="application/pdf", filename=safe_name)
+    return storage.serve_response(key, media_type="application/pdf", filename=safe_name)
 
 
 @public_photos_router.get("/photos/{filename}")
@@ -363,11 +374,13 @@ def get_controlled_photo(
     if not SAFE_PHOTO_FILENAME_RE.match(filename or ""):
         raise HTTPException(status_code=400, detail="Invalid photo identifier")
 
-    photos_dir = os.path.realpath(os.path.join(settings.UPLOAD_DIR, "photos"))
-    resolved = os.path.realpath(os.path.join(photos_dir, filename))
-    if not resolved.startswith(photos_dir + os.sep):
+    try:
+        key = validate_storage_key(f"photos/{filename}")
+    except ValueError:
         raise HTTPException(status_code=400, detail="Invalid photo path")
-    if not os.path.exists(resolved):
+
+    storage = get_storage_backend()
+    if not storage.exists(key):
         raise HTTPException(status_code=404, detail="Photo not found")
 
     if not _is_photo_in_published_property(db, filename):
@@ -384,7 +397,7 @@ def get_controlled_photo(
             if not record or record.owner_id != current_user.id:
                 raise HTTPException(status_code=403, detail="Not authorized to access this photo")
 
-    return FileResponse(resolved)
+    return storage.serve_response(key)
 
 
 @router.delete("/file")
@@ -410,17 +423,13 @@ def delete_uploaded_file(
     elif current_user.role != "admin":
         raise HTTPException(status_code=403, detail="Not authorized to delete untracked uploaded files")
     deleted = []
+    storage = get_storage_backend()
     if "/uploads/photos/" in url:
-        photos_dir = os.path.join(settings.UPLOAD_DIR, "photos")
         for cand in (f"{stem}{ext}", f"{stem}_thumb{ext}", f"{stem}_med{ext}"):
-            p = os.path.join(photos_dir, cand)
-            if os.path.exists(p):
-                os.remove(p)
+            if storage.delete(f"photos/{cand}"):
                 deleted.append(cand)
     elif "/uploads/document/" in url:
-        p = os.path.join(PRIVATE_DOCS_DIR, safe_name)
-        if os.path.exists(p):
-            os.remove(p)
+        if storage.delete(f"private_documents/{safe_name}"):
             deleted.append(safe_name)
     else:
         raise HTTPException(status_code=400, detail="Invalid upload URL")

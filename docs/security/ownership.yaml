@@ -3,6 +3,8 @@
 routes:
   "GET /health": { ownership: "n.a.", rate_limit: "exempt" }
   "GET /api/health": { ownership: "n.a.", rate_limit: "exempt" }
+  "GET /health/deep": { ownership: "n.a. (admin)", rate_limit: "default" }
+  "GET /api/health/deep": { ownership: "n.a. (admin)", rate_limit: "default" }
   "POST /api/auth/register": { ownership: "n.a. (blocks admin role)", rate_limit: "auth" }
   "POST /api/auth/login": { ownership: "n.a. (account+IP throttle)", rate_limit: "auth" }
   "POST /api/auth/demo-login": { ownership: "n.a. (dev only)", rate_limit: "auth" }

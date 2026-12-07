@@ -46,10 +46,11 @@ services:
     networks:
       - default
     healthcheck:
-      test: [ "CMD-SHELL", "wget -qO- 'http://127.0.0.1:8080/search?q=test&format=json' >/dev/null 2>&1 || exit 1" ]
-      interval: 15s
+      test: [ "CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)\"" ]
+      interval: 30s
       timeout: 5s
       retries: 5
+      start_period: 20s
 
   crawl4ai:
     profiles: [ "js-render" ]
@@ -86,6 +87,7 @@ services:
       - DEEPSEEK_ENABLE_THINKING_FOR_AGENT=${DEEPSEEK_ENABLE_THINKING_FOR_AGENT:-true}
       - DEEPSEEK_TEMPERATURE=${DEEPSEEK_TEMPERATURE:-0.1}
       - ENABLE_DEEPSEEK_SERVER_TOOLS=${ENABLE_DEEPSEEK_SERVER_TOOLS:-false}
+      - PRIVATE_DOCS_TO_LLM=${PRIVATE_DOCS_TO_LLM:-false}
       - TRUSTED_PROXY_COUNT=${TRUSTED_PROXY_COUNT:-0}
       - SIMILARITY_THRESHOLD=${SIMILARITY_THRESHOLD:-0.85}
       - PROPERTY_ANALYSIS_MODE=${PROPERTY_ANALYSIS_MODE:-live}

@@ -107,7 +107,7 @@ def build_personalized_assessment(evidence: Dict[str, Any], buyer_prefs: Dict[st
     schools_weight = schools_prio * 5
     total_weights += schools_weight
     edu_item = items.get("EVID-LOC-POI-EDUCATION", {}).get("value", {})
-    edu_count = edu_item.get("count", 0) if isinstance(edu_item, dict) else 0
+    edu_count = (edu_item.get("count") or 0) if isinstance(edu_item, dict) else 0
     edu_score = min(100, edu_count * 20)
     weighted_sum += edu_score * schools_weight
     score_components.append({
@@ -121,7 +121,7 @@ def build_personalized_assessment(evidence: Dict[str, Any], buyer_prefs: Dict[st
     transit_weight = transit_prio * 5
     total_weights += transit_weight
     trans_item = items.get("EVID-LOC-POI-TRANSPORT", {}).get("value", {})
-    trans_count = trans_item.get("count", 0) if isinstance(trans_item, dict) else 0
+    trans_count = (trans_item.get("count") or 0) if isinstance(trans_item, dict) else 0
     trans_score = min(100, trans_count * 25)
     weighted_sum += trans_score * transit_weight
     score_components.append({
@@ -403,29 +403,35 @@ Return ONLY valid JSON matching this structure:
     generation_source = "remote_llm"
 
     try:
-        url = f"{settings.AI_BASE_URL.rstrip('/')}/chat/completions"
+        base_url = getattr(settings, "AI_BASE_URL", settings.DEEPSEEK_BASE_URL)
+        api_key = getattr(settings, "AI_API_KEY", settings.DEEPSEEK_API_KEY)
+        model_name = getattr(settings, "AI_MODEL", settings.DEEPSEEK_MODEL_FAST)
+        max_tokens = getattr(settings, "AI_MAX_TOKENS", settings.DEEPSEEK_MAX_TOKENS)
+        timeout_s = getattr(settings, "AI_TIMEOUT_SECONDS", settings.DEEPSEEK_TIMEOUT_SECONDS)
+
+        url = f"{base_url.rstrip('/')}/chat/completions"
         headers = {
             "Content-Type": "application/json",
-            "Authorization": f"Bearer {settings.AI_API_KEY}"
+            "Authorization": f"Bearer {api_key}"
         }
         payload = {
-            "model": settings.AI_MODEL,
+            "model": model_name,
             "messages": [
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": user_prompt}
             ],
-            "max_tokens": settings.AI_MAX_TOKENS,
+            "max_tokens": max_tokens,
             "temperature": 0.2
         }
 
-        async with httpx.AsyncClient(timeout=settings.AI_TIMEOUT_SECONDS) as client:
+        async with httpx.AsyncClient(timeout=timeout_s) as client:
             resp = await client.post(url, headers=headers, json=payload)
             if resp.status_code == 200:
                 data = resp.json()
                 raw_content = data["choices"][0]["message"]["content"]
                 token_usage = data.get("usage")
                 report_result = clean_json_response(raw_content)
-                logger.info(f"Successfully generated AI report using remote LLM ({settings.AI_MODEL})")
+                logger.info(f"Successfully generated AI report using remote LLM ({model_name})")
             else:
                 logger.warning(f"Remote AI server returned status {resp.status_code}: {resp.text}")
     except Exception as e:
@@ -444,7 +450,7 @@ Return ONLY valid JSON matching this structure:
     return {
         "report": validated_report,
         "generation_source": generation_source,
-        "model_name": settings.AI_MODEL if generation_source == "remote_llm" else "Deterministic Buyer Analyst Rule Engine",
+        "model_name": getattr(settings, "AI_MODEL", settings.DEEPSEEK_MODEL_FAST) if generation_source == "remote_llm" else "Deterministic Buyer Analyst Rule Engine",
         "prompt_version": settings.AI_PROMPT_VERSION,
         "execution_time_ms": execution_ms,
         "token_usage": token_usage
