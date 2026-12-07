@@ -10,13 +10,29 @@ import sys
 import yaml
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-COMPOSE_FILES = ["docker-compose.yml", "docker-compose.prod.yml"]
+COMPOSE_FILES = ["docker-compose.yml", "docker-compose.prod.yml", "docker-compose.https.yml"]
 
 SECRET_PATTERNS = [
     re.compile(r"sk-[A-Za-z0-9]{20,}"),
     re.compile(r"AKIA[0-9A-Z]{16}"),
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
 ]
+REQUIRED_INTERP_RE = re.compile(r"\$\{[^}]*:\?[^}]*\}")
+INTERP_RE = re.compile(r"\$\{([A-Za-z0-9_]+):-([^}]*)\}")
+
+
+def simulate_interpolation(raw_text: str, env: dict | None = None) -> str:
+    """Simulate Docker Compose ${VAR:-default} expansion with empty/unset profile vars."""
+    env = env or {}
+    def _repl(m):
+        var, default = m.group(1), m.group(2)
+        val = env.get(var, "")
+        return val if val else default
+    # Run twice to resolve nested ${VAR:-...${INNER:-...}}
+    out = raw_text
+    for _ in range(2):
+        out = INTERP_RE.sub(_repl, out)
+    return out
 
 
 class ComposeLoader(yaml.SafeLoader):
@@ -45,10 +61,19 @@ def validate_file(rel_path: str) -> list[str]:
         if pat.search(raw_text):
             errors.append(f"{rel_path}: hardcoded secret literal matched {pat.pattern}")
 
+    req_match = REQUIRED_INTERP_RE.search(raw_text)
+    if req_match:
+        errors.append(f"{rel_path}: forbidden required interpolation '{req_match.group(0)}' (breaks inactive profiles)")
+
+    simulated_text = simulate_interpolation(raw_text, env={})
     try:
         data = yaml.load(raw_text, Loader=ComposeLoader)
+        sim_data = yaml.load(simulated_text, Loader=ComposeLoader)
     except yaml.YAMLError as exc:
         return [f"{rel_path}: YAML parse error: {exc}"]
+
+    if not isinstance(sim_data, dict) or "services" not in sim_data:
+        errors.append(f"{rel_path}: simulated interpolation with empty profile vars failed")
 
     if not isinstance(data, dict) or "services" not in data or not isinstance(data["services"], dict):
         return [f"{rel_path}: missing top-level 'services' mapping"]

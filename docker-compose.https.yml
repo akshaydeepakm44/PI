@@ -1,0 +1,6 @@
+# Compose override for HTTPS cutover with Caddy (`--profile https`).
+# Removes host port 80 from nginx (`frontend`) so Caddy owns 80/443 exclusively.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.https.yml --profile https up -d
+services:
+  frontend:
+    ports: !reset []

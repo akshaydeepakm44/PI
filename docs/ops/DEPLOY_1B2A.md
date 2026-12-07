@@ -15,11 +15,12 @@
    *Rollback:* `git checkout <previous-sha>`.
 
 ## 2. Mandatory Compose Config Check (Run Before Every Recreate)
+Works with **no** `DOMAIN`, `ACME_EMAIL`, or `S3_*` variables set in `.env`:
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml config \
   | grep -Ev 'PASSWORD|SECRET|API_KEY|DSN'
 ```
-Verify `PRIVATE_DOCS_TO_LLM`, `STORAGE_BACKEND`, `AUTO_CREATE_TABLES` (absent/`false` on Postgres), and memory limits look right with no merged lines.
+Verify `PRIVATE_DOCS_TO_LLM`, `STORAGE_BACKEND`, `AUTO_CREATE_TABLES` (absent/`false` on Postgres), `pids_limit: 512`, and memory limits look right with no merged lines.
 
 ## 3. Scratch-DB Migration & Scratch API Verification
 1. Create scratch DB and run Alembic upgrade:
@@ -45,10 +46,13 @@ Verify `PRIVATE_DOCS_TO_LLM`, `STORAGE_BACKEND`, `AUTO_CREATE_TABLES` (absent/`f
 4. Once satisfied, copy files to MinIO (`STORAGE_BACKEND=local` still active), verify counts, then switch `STORAGE_BACKEND=s3` in `.env` and recreate `backend` and `worker`.
    *Rollback:* Set `STORAGE_BACKEND=local` in `.env` and recreate `backend` and `worker` (source files are never deleted).
 
-## 5. Live Stack Recreate & Health Checks
+## 5. Live Stack Recreate, SearXNG & Health Checks
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile backup up -d --build
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --force-recreate searxng
 docker compose ps
+docker inspect --format '{{.HostConfig.PidsLimit}}' pi-searxng
+docker compose exec searxng sh -c 'cat /sys/fs/cgroup/pids.current 2>/dev/null || cat /sys/fs/cgroup/pids/pids.current 2>/dev/null || true'
 docker compose exec backend python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/health/deep').read().decode())"
 ```
 Confirm `nginx -t` and public `/health/deep` returns `403`:
@@ -74,7 +78,7 @@ curl -i http://127.0.0.1/health/deep   # expect 403
    - `CORS_ALLOWED_ORIGINS=https://<your-domain>`
 4. **Start `https` profile & recreate `backend` + `frontend`:**
    ```bash
-   docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile backup --profile https up -d --force-recreate frontend backend caddy
+   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.https.yml --profile backup --profile https up -d --force-recreate frontend backend caddy
    ```
 5. **Verify TLS certificate & rate-limit IP isolation:**
    ```bash
@@ -83,4 +87,4 @@ curl -i http://127.0.0.1/health/deep   # expect 403
    docker compose logs --tail=30 caddy
    ```
 6. **Rollback to nginx-only on port 80:**
-   Stop `caddy` (`docker compose -f docker-compose.yml -f docker-compose.prod.yml stop caddy`), set `TRUSTED_PROXY_COUNT=1` in `.env`, and recreate `frontend` + `backend` without `docker-compose.prod.yml`'s `ports: !reset []` (or `docker compose up -d --force-recreate frontend backend`).
+   Stop `caddy` (`docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.https.yml stop caddy`), set `TRUSTED_PROXY_COUNT=1` in `.env`, and recreate `frontend` + `backend` without `docker-compose.https.yml` (`docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --force-recreate frontend backend`).

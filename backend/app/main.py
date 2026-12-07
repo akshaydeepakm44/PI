@@ -70,6 +70,17 @@ def validate_production_startup(app_instance: FastAPI, cfg=settings) -> None:
             "Production startup blocked: DATABASE_URL must not use default Postgres password 'hi_in_change_me'."
         )
 
+    if (getattr(cfg, "STORAGE_BACKEND", "local") or "local").strip().lower() == "s3":
+        if not (getattr(cfg, "S3_ACCESS_KEY", "") or "").strip() or not (getattr(cfg, "S3_SECRET_KEY", "") or "").strip():
+            raise RuntimeError(
+                "Production startup blocked: STORAGE_BACKEND=s3 requires S3_ACCESS_KEY and S3_SECRET_KEY."
+            )
+
+    if int(getattr(cfg, "UPLOAD_USER_QUOTA_MB", 100)) <= 0:
+        raise RuntimeError(
+            "Production startup blocked: UPLOAD_USER_QUOTA_MB must be positive."
+        )
+
     for path, _ in _iter_api_routes(app_instance.routes):
         if path.endswith("/demo-login"):
             raise RuntimeError(

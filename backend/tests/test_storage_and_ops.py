@@ -167,8 +167,10 @@ def test_health_endpoints_and_proxy_deny(admin_headers, monkeypatch):
 
 
 def test_sentry_noop_when_unset_and_pii_scrubber():
-    """Task D4: Sentry is a no-op when SENTRY_DSN is unset and scrubs sensitive fields."""
+    """Task D4 / E: Sentry is a no-op when SENTRY_DSN is unset or sentry-sdk is absent, and scrubs sensitive fields."""
     assert init_sentry_if_configured(SimpleNamespace(SENTRY_DSN="")) is False
+    # sentry-sdk is not in requirements.txt; ImportError must return False cleanly even when SENTRY_DSN is set
+    assert init_sentry_if_configured(SimpleNamespace(SENTRY_DSN="https://public@sentry.example/1")) is False
     scrubbed = _sentry_before_send(
         {
             "request": {"headers": {"Authorization": "Bearer abc", "User-Agent": "pytest"}},
@@ -193,3 +195,37 @@ def test_production_startup_rejects_default_postgres_password():
     )
     with pytest.raises(RuntimeError, match="hi_in_change_me"):
         validate_production_startup(app, cfg)
+
+
+def test_s3_requires_credentials_and_prod_rejects_zero_quota(monkeypatch):
+    """Tasks A & D: S3Storage/prod reject empty S3 keys, and prod rejects UPLOAD_USER_QUOTA_MB <= 0."""
+    monkeypatch.setattr(settings, "S3_ACCESS_KEY", "")
+    monkeypatch.setattr(settings, "S3_SECRET_KEY", "")
+    with pytest.raises(ValueError, match="S3_ACCESS_KEY"):
+        S3Storage(bucket="test-bucket")
+
+    cfg_s3 = SimpleNamespace(
+        APP_ENV="production",
+        SECRET_KEY="x" * 48,
+        DEMO_MODE=False,
+        CORS_ALLOWED_ORIGINS="https://example.com",
+        DATABASE_URL="postgresql+psycopg2://u:strongpass@postgres:5432/pi_db",
+        STORAGE_BACKEND="s3",
+        S3_ACCESS_KEY="",
+        S3_SECRET_KEY="",
+        UPLOAD_USER_QUOTA_MB=100,
+    )
+    with pytest.raises(RuntimeError, match="S3_ACCESS_KEY"):
+        validate_production_startup(app, cfg_s3)
+
+    cfg_quota = SimpleNamespace(
+        APP_ENV="production",
+        SECRET_KEY="x" * 48,
+        DEMO_MODE=False,
+        CORS_ALLOWED_ORIGINS="https://example.com",
+        DATABASE_URL="postgresql+psycopg2://u:strongpass@postgres:5432/pi_db",
+        STORAGE_BACKEND="local",
+        UPLOAD_USER_QUOTA_MB=0,
+    )
+    with pytest.raises(RuntimeError, match="UPLOAD_USER_QUOTA_MB"):
+        validate_production_startup(app, cfg_quota)

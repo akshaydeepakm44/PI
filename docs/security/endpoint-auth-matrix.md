@@ -43,7 +43,7 @@
 | `GET` | `/api/geocoding/reverse` | `none (public)` | public | n.a. | `geo` |
 | `GET` | `/api/geocoding/search` | `none (public)` | public | n.a. | `geo` |
 | `GET` | `/api/health` | `none (public)` | public | n.a. | `exempt` |
-| `GET` | `/api/health/deep` | `require_role` | admin | UNKNOWN | `default` |
+| `GET` | `/api/health/deep` | `require_role` | admin | n.a. (admin) | `default` |
 | `POST` | `/api/intelligence/compare` | `get_current_user_optional` | public (optional auth) | n.a. (budgeted) | `llm` |
 | `GET` | `/api/intelligence/properties/{property_id}` | `none (public)` | public | n.a. | `geo` |
 | `GET` | `/api/intelligence/properties/{property_id}/evidence` | `none (public)` | public | n.a. | `default` |
@@ -101,5 +101,5 @@
 | `DELETE` | `/api/wishlists/{property_id}` | `require_role` | buyer, admin | buyer_id | `default` |
 | `POST` | `/api/wishlists/{property_id}` | `require_role` | buyer, admin | buyer_id; published property only | `default` |
 | `GET` | `/health` | `none (public)` | public | n.a. | `exempt` |
-| `GET` | `/health/deep` | `require_role` | admin | UNKNOWN | `default` |
+| `GET` | `/health/deep` | `require_role` | admin | n.a. (admin) | `default` |
 | `GET` | `/uploads/photos/{filename}` | `get_current_user_optional` | public (optional auth) | published property photo or owner/admin | `default` |

@@ -157,12 +157,16 @@ class S3Storage(StorageBackend):
         if client is not None:
             self._client = client
         else:
+            ak = access_key or settings.S3_ACCESS_KEY
+            sk = secret_key or settings.S3_SECRET_KEY
+            if not ak or not sk:
+                raise ValueError("S3Storage requires S3_ACCESS_KEY and S3_SECRET_KEY.")
             import boto3
             self._client = boto3.client(
                 "s3",
                 endpoint_url=endpoint_url or settings.S3_ENDPOINT_URL or None,
-                aws_access_key_id=access_key or settings.S3_ACCESS_KEY or None,
-                aws_secret_access_key=secret_key or settings.S3_SECRET_KEY or None,
+                aws_access_key_id=ak,
+                aws_secret_access_key=sk,
                 region_name=region or settings.S3_REGION or "us-east-1",
             )
 

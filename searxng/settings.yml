@@ -29,18 +29,6 @@ engines:
     engine: google
     shortcut: g
     disabled: false
-  - name: startpage
-    engine: startpage
-    shortcut: sp
-    disabled: false
-  - name: qwant
-    engine: qwant
-    shortcut: qw
-    disabled: false
-  - name: brave
-    engine: brave
-    shortcut: br
-    disabled: false
   - name: duckduckgo
     engine: duckduckgo
     shortcut: ddg
@@ -49,21 +37,8 @@ engines:
     engine: bing
     shortcut: bi
     disabled: false
-  - name: mojeek
-    engine: mojeek
-    shortcut: mj
-    disabled: false
-  - name: bing news
-    engine: bing_news
-    shortcut: bn
-    categories: news
-    disabled: false
   - name: google news
     engine: google_news
     shortcut: gn
     categories: news
     disabled: false
-  - name: wikipedia
-    engine: wikipedia
-    shortcut: wp
-    disabled: true
