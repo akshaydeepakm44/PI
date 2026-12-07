@@ -272,17 +272,17 @@ def test_search_first_fallback_merges_two_sources_and_shows_conflicts(monkeypatc
         if "rera.telangana.gov.in" in url:
             return {
                 "total_price_range_inr": {"value": "₹85 L - ₹1.25 Cr", "quote": "Price: ₹85 L - ₹1.25 Cr."},
-                "rera_number": {"value": "P03280073150", "quote": "RERA No: P03280073150."},
+                "rera_id": {"value": "P03280073150", "quote": "RERA No: P03280073150."},
                 "possession_date": {"value": "Dec 2026", "quote": "Possession: Dec 2026."},
             }
         return {
             "total_price_range_inr": {"value": "₹92 L - ₹1.35 Cr", "quote": "Price: ₹92 L - ₹1.35 Cr."},
-            "rera_number": {"value": "P03280073150", "quote": "RERA No: P03280073150."},
+            "rera_id": {"value": "P03280073150", "quote": "RERA No: P03280073150."},
             "possession_date": {"value": "Mar 2027", "quote": "Possession: Mar 2027."},
         }
 
     allow_pol = lambda u: {
-        "domain": __import__("urllib.parse", fromlist=["urlparse"]).urlparse(u).hostname or "allowed-site.example",
+        "domain": (__import__("urllib.parse", fromlist=["urlparse"]).urlparse(u).hostname or "allowed-site.example").removeprefix("www."),
         "host": __import__("urllib.parse", fromlist=["urlparse"]).urlparse(u).hostname or "allowed-site.example",
         "policy": "allow",
         "terms_checked_date": "2026-01-01",
@@ -311,10 +311,36 @@ def test_search_first_fallback_merges_two_sources_and_shows_conflicts(monkeypatc
     assert body["status"] == "awaiting_confirmation"
     assert body["source_label"] == "from other sources (unverified)"
     price_field = body["extracted_fields"]["total_price_range_inr"]
-    assert price_field["value"] is not None
+    assert price_field["value"] == "₹85 L - ₹1.25 Cr"
     assert price_field["source_label"] == "from other sources (unverified)"
     assert price_field["source_domain"] == "rera.telangana.gov.in"
-    assert len(body["reconciliation"]["rows"]) >= 1
+
+    # Both source domains surfaced in sources_checked
+    checked_domains = {s["domain"] for s in body["sources_checked"] if s.get("status") == "read"}
+    assert {"rera.telangana.gov.in", "thehindu.com"}.issubset(checked_domains)
+
+    # Price conflict: both 85 L - 1.25 Cr and 92 L - 1.35 Cr + both source URLs surfaced in reconciliation
+    rows_by_field = {r["field"]: r for r in body["reconciliation"]["rows"]}
+    assert "total_price_range_inr" in rows_by_field
+    price_row = rows_by_field["total_price_range_inr"]
+    assert price_row["chosen_value"] == "₹85 L - ₹1.25 Cr"
+    price_alt_vals = {a["value"] for a in price_row["alternatives"]}
+    price_alt_urls = {a["source_url"] for a in price_row["alternatives"]}
+    assert {"₹85 L - ₹1.25 Cr", "₹92 L - ₹1.35 Cr"}.issubset(price_alt_vals)
+    assert {
+        "https://rera.telangana.gov.in/project/1",
+        "https://www.thehindu.com/real-estate/mvv-grand",
+    }.issubset(price_alt_urls)
+
+    # Possession-date conflict: Dec 2026 vs Mar 2027 surfaced
+    assert "possession_date" in rows_by_field
+    poss_row = rows_by_field["possession_date"]
+    assert poss_row["chosen_value"] == "Dec 2026"
+    assert {"Dec 2026", "Mar 2027"}.issubset({a["value"] for a in poss_row["alternatives"]})
+
+    # Agreed field (rera_id) is NOT reported as a conflict
+    assert body["extracted_fields"]["rera_id"]["value"] == "P03280073150"
+    assert "rera_id" not in rows_by_field
 
 
 def test_paste_pdf_and_screenshot_pass_quote_gate_and_confirm(monkeypatch, buyer_headers):
