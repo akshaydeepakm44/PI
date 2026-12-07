@@ -33,17 +33,20 @@ Verify `PRIVATE_DOCS_TO_LLM`, `STORAGE_BACKEND`, `AUTO_CREATE_TABLES` (absent/`f
    docker compose exec postgres psql -U "${POSTGRES_USER:-hi_in_user}" -d postgres -c "DROP DATABASE hi_in_scratch;"
    ```
 
-## 4. Enable `backup` & `storage` Profiles (Dry-Run First)
-1. Ensure `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET` are set in `.env` (via `bash scripts/gen_secrets.sh` + editor).
-2. Start `backup` and `storage` profiles (keeping `STORAGE_BACKEND=local` first):
+## 4. Enable `backup` Profile & Optional Hosted S3-Compatible Storage
+> **Note:** Self-hosted MinIO (`minio`/`minio-init`) has been moved to `docker-compose.minio.yml.disabled` because official MinIO images fail to pull from Docker Hub / `quay.io` (`pull denied / 401`). Keep `STORAGE_BACKEND=local` (default) or configure a hosted S3-compatible provider (Cloudflare R2, AWS S3, Backblaze B2).
+
+1. Start the `backup` profile (keeping `STORAGE_BACKEND=local` first):
    ```bash
-   docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile backup --profile storage up -d
+   docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile backup up -d
    ```
-3. Run migration script in `--dry-run` mode:
+2. *(Optional — only if migrating to hosted S3-compatible storage)* Set `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`, and `S3_ENDPOINT_URL` in `.env` (`https://<account-id>.r2.cloudflarestorage.com` for R2, empty for AWS S3, `https://s3.<region>.backblazeb2.com` for Backblaze B2), then run the migration script in `--dry-run` mode from the host using the bind-mount pattern:
    ```bash
-   docker compose exec backend python /app/scripts/migrate_uploads_to_s3.py --dry-run || python3 scripts/migrate_uploads_to_s3.py --dry-run
+   docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm --no-deps \
+     -v "$PWD/scripts":/scripts:ro backend \
+     python /scripts/migrate_uploads_to_s3.py --dry-run
    ```
-4. Once satisfied, copy files to MinIO (`STORAGE_BACKEND=local` still active), verify counts, then switch `STORAGE_BACKEND=s3` in `.env` and recreate `backend` and `worker`.
+3. Once satisfied, run without `--dry-run` (`STORAGE_BACKEND=local` still active), verify counts, then switch `STORAGE_BACKEND=s3` in `.env` and recreate `backend` and `worker`.
    *Rollback:* Set `STORAGE_BACKEND=local` in `.env` and recreate `backend` and `worker` (source files are never deleted).
 
 ## 5. Live Stack Recreate, SearXNG & Health Checks

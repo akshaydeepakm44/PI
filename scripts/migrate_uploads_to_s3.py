@@ -1,13 +1,25 @@
 """
-Idempotent migration script: copy existing files from local UPLOAD_DIR to S3/MinIO bucket.
+Idempotent migration script: copy existing files from local UPLOAD_DIR to an S3-compatible bucket
+(Cloudflare R2, AWS S3, Backblaze B2, etc.).
 Supports --dry-run, verifies size and MD5/ETag checksum, and never deletes source files.
+
+Run from the host against the Compose `backend` container (mounts repo `./scripts` at `/scripts:ro`):
+    docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm --no-deps \\
+      -v "$PWD/scripts":/scripts:ro backend \\
+      python /scripts/migrate_uploads_to_s3.py --dry-run
 """
 import argparse
 import hashlib
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backend"))
+# Support both host execution (<repo>/backend) and container bind-mount (/app in backend image).
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+_REPO_BACKEND = os.path.join(os.path.dirname(_SCRIPT_DIR), "backend")
+for _candidate in (_REPO_BACKEND, "/app", os.getcwd()):
+    if os.path.isdir(os.path.join(_candidate, "app")) and _candidate not in sys.path:
+        sys.path.insert(0, _candidate)
+        break
 
 from app.config import settings
 from app.services.storage import S3Storage

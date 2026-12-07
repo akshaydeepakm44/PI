@@ -110,7 +110,7 @@ def validate_file(rel_path: str) -> list[str]:
         if not any(isinstance(e, str) and e.startswith("PRIVATE_DOCS_TO_LLM=") for e in backend_env):
             errors.append(f"{rel_path}: backend.environment missing PRIVATE_DOCS_TO_LLM")
     elif rel_path == "docker-compose.prod.yml":
-        for req in ("caddy", "minio", "minio-init", "backup", "frontend", "backend", "worker"):
+        for req in ("caddy", "backup", "frontend", "backend", "worker"):
             if req not in data["services"]:
                 errors.append(f"{rel_path}: missing required service '{req}'")
 
