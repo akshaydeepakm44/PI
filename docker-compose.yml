@@ -12,7 +12,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hi_in_user} -d ${POSTGRES_DB:-pi_db}"]
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hi_in_user} -d ${POSTGRES_DB:-pi_db}" ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -26,7 +26,7 @@ services:
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -46,13 +46,13 @@ services:
     networks:
       - default
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- 'http://127.0.0.1:8080/search?q=test&format=json' >/dev/null 2>&1 || exit 1"]
+      test: [ "CMD-SHELL", "wget -qO- 'http://127.0.0.1:8080/search?q=test&format=json' >/dev/null 2>&1 || exit 1" ]
       interval: 15s
       timeout: 5s
       retries: 5
 
   crawl4ai:
-    profiles: ["js-render"]
+    profiles: [ "js-render" ]
     image: unclecode/crawl4ai:0.9.6
     container_name: pi-crawl4ai
     restart: unless-stopped
@@ -86,7 +86,7 @@ services:
       - DEEPSEEK_ENABLE_THINKING_FOR_AGENT=${DEEPSEEK_ENABLE_THINKING_FOR_AGENT:-true}
       - DEEPSEEK_TEMPERATURE=${DEEPSEEK_TEMPERATURE:-0.1}
       - ENABLE_DEEPSEEK_SERVER_TOOLS=${ENABLE_DEEPSEEK_SERVER_TOOLS:-false}
-      - PRIVATE_DOCS_TO_LLM=${PRIVATE_DOCS_TO_LLM:-false}
+      - TRUSTED_PROXY_COUNT=${TRUSTED_PROXY_COUNT:-0}
       - SIMILARITY_THRESHOLD=${SIMILARITY_THRESHOLD:-0.85}
       - PROPERTY_ANALYSIS_MODE=${PROPERTY_ANALYSIS_MODE:-live}
       - SEARXNG_URL=${DOCKER_SEARXNG_URL:-http://searxng:8080}
@@ -98,7 +98,7 @@ services:
     expose:
       - "8000"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -116,7 +116,7 @@ services:
       dockerfile: Dockerfile
     container_name: pi-worker
     restart: unless-stopped
-    command: ["python", "-m", "app.worker"]
+    command: [ "python", "-m", "app.worker" ]
     environment:
       - APP_ENV=${APP_ENV:-staging}
       - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg2://${POSTGRES_USER:-hi_in_user}:${POSTGRES_PASSWORD:-hi_in_change_me}@postgres:5432/${POSTGRES_DB:-pi_db}}
@@ -163,10 +163,10 @@ services:
       - backend
 
   frontend-dev:
-    profiles: ["dev"]
+    profiles: [ "dev" ]
     image: node:20-alpine
     working_dir: /app
-    command: ["sh", "-c", "npm ci && npm run dev -- --host 0.0.0.0"]
+    command: [ "sh", "-c", "npm ci && npm run dev -- --host 0.0.0.0" ]
     volumes:
       - ./frontend:/app
     ports:
@@ -178,10 +178,10 @@ services:
       - backend
 
   staging-backup:
-    profiles: ["staging"]
+    profiles: [ "staging" ]
     image: postgres:16-alpine
     restart: unless-stopped
-    entrypoint: ["sh", "-c", "while true; do pg_dump -h postgres -U ${POSTGRES_USER:-hi_in_user} -d ${POSTGRES_DB:-pi_db} > /backups/nightly_$(date +%Y%m%d).sql; sleep 86400; done"]
+    entrypoint: [ "sh", "-c", "while true; do pg_dump -h postgres -U ${POSTGRES_USER:-hi_in_user} -d ${POSTGRES_DB:-pi_db} > /backups/nightly_$(date +%Y%m%d).sql; sleep 86400; done" ]
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD:-hi_in_change_me}
     volumes:
