@@ -59,10 +59,15 @@ def validate_production_startup(app_instance: FastAPI, cfg=settings) -> None:
             "Production startup blocked: CORS_ALLOWED_ORIGINS must be non-empty and must not contain '*'."
         )
 
-    db_url = (getattr(cfg, "DATABASE_URL", "") or "").strip().lower()
-    if db_url.startswith("sqlite"):
+    db_url = (getattr(cfg, "DATABASE_URL", "") or "").strip()
+    db_url_lower = db_url.lower()
+    if db_url_lower.startswith("sqlite"):
         raise RuntimeError(
             "Production startup blocked: DATABASE_URL must not point to SQLite in production."
+        )
+    if "hi_in_change_me" in db_url:
+        raise RuntimeError(
+            "Production startup blocked: DATABASE_URL must not use default Postgres password 'hi_in_change_me'."
         )
 
     for path, _ in _iter_api_routes(app_instance.routes):
@@ -167,7 +172,45 @@ app.include_router(feature_intelligence.router, prefix="/api/v1")
 app.include_router(documents.router, prefix=settings.API_V1_PREFIX)
 app.include_router(property_analysis.router, prefix=settings.API_V1_PREFIX)
 
+_SENSITIVE_SENTRY_KEYS = ("authorization", "cookie", "x-api-key", "password", "token", "secret", "api_key", "document", "raw_text")
+
+
+def _scrub_sentry_dict(obj):
+    if isinstance(obj, dict):
+        return {
+            k: ("[Filtered]" if any(s in str(k).lower() for s in _SENSITIVE_SENTRY_KEYS) else _scrub_sentry_dict(v))
+            for k, v in obj.items()
+        }
+    if isinstance(obj, list):
+        return [_scrub_sentry_dict(i) for i in obj]
+    return obj
+
+
+def _sentry_before_send(event, hint):
+    return _scrub_sentry_dict(event)
+
+
+def init_sentry_if_configured(cfg=settings) -> bool:
+    """Initialize Sentry only when SENTRY_DSN is non-empty; strips PII/secrets via before_send."""
+    dsn = (getattr(cfg, "SENTRY_DSN", "") or "").strip()
+    if not dsn:
+        return False
+    try:
+        import sentry_sdk
+        sentry_sdk.init(
+            dsn=dsn,
+            environment=getattr(cfg, "APP_ENV", "dev"),
+            send_default_pii=False,
+            before_send=_sentry_before_send,
+        )
+        return True
+    except ImportError:
+        return False
+
+
 validate_production_startup(app, settings)
+init_sentry_if_configured(settings)
+
 
 @app.get("/health")
 @app.get("/api/health")
@@ -203,5 +246,76 @@ def health_check():
         "model_reachable": "yes" if model_reachable else "no",
         "providers": circuit_breaker.status_snapshot(),
         "demo_mode": settings.DEMO_MODE,
+    }
+
+
+from fastapi import Depends as _FastApiDepends
+from app import models as _models
+from app.auth import require_role as _require_role
+
+
+@app.get("/health/deep")
+@app.get("/api/health/deep")
+def health_deep(
+    request: Request,
+    admin: _models.User = _FastApiDepends(_require_role(["admin"])),
+):
+    """Internal-only deep health check (DB, Redis, Storage, Alembic head). Blocked on public proxies."""
+    if settings.APP_ENV == "production" and (
+        request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip")
+    ):
+        return JSONResponse(status_code=403, content={"detail": "Deep health endpoint is internal-only"})
+
+    from sqlalchemy import text
+    from app.database import SessionLocal
+    from app import models
+    from app.services.storage import get_storage_backend
+
+    db_ok = False
+    queue_depth = 0
+    dead_letter_count = 0
+    migration_status = "unknown"
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT 1"))
+        db_ok = True
+        queue_depth = db.query(models.AnalysisJob).filter(models.AnalysisJob.status.in_(["queued", "running"])).count()
+        dead_letter_count = db.query(models.AnalysisJob).filter(models.AnalysisJob.status == "dead_letter").count()
+        try:
+            row = db.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).fetchone()
+            migration_status = row[0] if row else "uninitialized"
+        except Exception:
+            migration_status = "unavailable"
+    except Exception:
+        db_ok = False
+    finally:
+        db.close()
+
+    redis_ok = False
+    try:
+        import redis as redis_lib
+        r = redis_lib.Redis.from_url(settings.REDIS_URL, socket_connect_timeout=1.5, socket_timeout=1.5)
+        redis_ok = bool(r.ping())
+    except Exception:
+        redis_ok = False
+
+    storage_ok = False
+    storage_kind = (getattr(settings, "STORAGE_BACKEND", "local") or "local").lower()
+    try:
+        st = get_storage_backend()
+        probe_key = "photos/.health_probe"
+        st.save_bytes(probe_key, b"ok", content_type="text/plain")
+        storage_ok = st.exists(probe_key)
+        st.delete(probe_key)
+    except Exception:
+        storage_ok = False
+
+    return {
+        "status": "healthy" if db_ok else "degraded",
+        "db": "ok" if db_ok else "error",
+        "redis": "ok" if redis_ok else "error",
+        "storage": {"backend": storage_kind, "status": "ok" if storage_ok else "error"},
+        "migration": migration_status,
+        "queue": {"depth": queue_depth, "dead_letter": dead_letter_count},
     }
 

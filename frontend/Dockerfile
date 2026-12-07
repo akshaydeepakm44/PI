@@ -8,12 +8,16 @@ RUN npm ci
 
 COPY . .
 
-ARG VITE_AI_ANALYSIS_MODE=demo
-ARG VITE_PROPERTY_ANALYSIS_DEMO=true
+ARG VITE_AI_ANALYSIS_MODE=live
+ARG VITE_PROPERTY_ANALYSIS_DEMO=false
 ENV VITE_AI_ANALYSIS_MODE=$VITE_AI_ANALYSIS_MODE
 ENV VITE_PROPERTY_ANALYSIS_DEMO=$VITE_PROPERTY_ANALYSIS_DEMO
 
-RUN npm run build
+RUN if [ "$VITE_AI_ANALYSIS_MODE" = "demo" ] || [ "$VITE_PROPERTY_ANALYSIS_DEMO" = "true" ]; then \
+      echo "ERROR: Production frontend build refused with demo flags enabled." >&2; exit 1; \
+    fi && \
+    npm run build && \
+    ! grep -rq "Lakeview Residency (Sample)" /app/dist/assets/
 
 # Stage 2: Nginx static server + reverse proxy
 FROM nginx:alpine

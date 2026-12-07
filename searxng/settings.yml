@@ -8,6 +8,7 @@ server:
   secret_key: "${SEARXNG_SECRET}"
   limiter: false
   image_proxy: false
+  bind_address: "0.0.0.0"
 
 search:
   safe_search: 1
@@ -18,8 +19,8 @@ search:
     - json
 
 outgoing:
-  request_timeout: 8.0
-  max_request_timeout: 12.0
+  request_timeout: 5.0
+  max_request_timeout: 8.0
   pool_connections: 20
   pool_maxsize: 10
 

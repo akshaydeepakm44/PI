@@ -7,7 +7,6 @@ import uuid
 from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile, status
-from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -21,6 +20,7 @@ from app.services.document_pipeline import (
     run_virus_scan_if_configured,
     validate_magic_bytes,
 )
+from app.services.storage import get_storage_backend
 
 router = APIRouter(tags=["Documents & Provenance"])
 
@@ -63,13 +63,13 @@ async def upload_property_document(
     content_hash = compute_sha256(raw)
     ext = ".pdf" if mime_or_err == "application/pdf" else (".png" if mime_or_err == "image/png" else ".jpg")
     safe_name = f"{property_id}_{content_hash[:12]}_{uuid.uuid4().hex[:6]}{ext}"
-    dest_path = os.path.join(settings.UPLOAD_DIR, "documents", safe_name)
-    with open(dest_path, "wb") as f:
-        f.write(raw)
+    storage = get_storage_backend()
+    dest_path = storage.save_bytes(f"documents/{safe_name}", raw, content_type=mime_or_err)
 
-    clean, scan_err = run_virus_scan_if_configured(dest_path)
+    with storage.local_path_for_read(dest_path) as local_p:
+        clean, scan_err = run_virus_scan_if_configured(local_p)
     if not clean:
-        os.remove(dest_path)
+        storage.delete(dest_path)
         raise HTTPException(status_code=400, detail=scan_err or "File failed security scan")
 
     doc = models.Document(
@@ -176,9 +176,10 @@ def download_document(
         raise HTTPException(status_code=403, detail="Property documents are not publicly visible")
     if not doc.is_public and not is_owner:
         raise HTTPException(status_code=403, detail="Document is private")
-    if not os.path.exists(doc.storage_path):
+    storage = get_storage_backend()
+    if not storage.exists(doc.storage_path):
         raise HTTPException(status_code=404, detail="Document file missing from storage")
-    return FileResponse(doc.storage_path, media_type=doc.mime_type, filename=doc.filename)
+    return storage.serve_response(doc.storage_path, media_type=doc.mime_type, filename=doc.filename)
 
 
 @router.post("/documents/{document_id}/retry")

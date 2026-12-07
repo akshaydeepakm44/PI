@@ -1,10 +1,14 @@
 """Background worker process for document extraction and AI analysis jobs."""
+import os
+import tempfile
 import time
 import signal
 import logging
 import datetime
 from app.database import SessionLocal
 from app import models
+
+HEARTBEAT_PATH = os.path.join(tempfile.gettempdir(), "worker_heartbeat")
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s [worker] %(message)s")
 logger = logging.getLogger(__name__)
@@ -51,9 +55,18 @@ def process_pending_once() -> int:
     return processed
 
 
+def _touch_heartbeat() -> None:
+    try:
+        with open(HEARTBEAT_PATH, "w", encoding="utf-8") as f:
+            f.write(str(time.time()))
+    except Exception:
+        pass
+
+
 def main():
     logger.info("Worker started and polling PostgreSQL job queue...")
     while _running:
+        _touch_heartbeat()
         did_work = process_pending_once()
         if not did_work:
             time.sleep(2.0)

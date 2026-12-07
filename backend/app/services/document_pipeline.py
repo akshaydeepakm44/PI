@@ -328,7 +328,13 @@ def process_document(db: Session, document_id: int) -> models.Document:
     doc.extraction_error = None
     db.commit()
 
-    pages, err = extract_pages_from_file(doc.storage_path, doc.mime_type)
+    import os
+    if os.path.isabs(doc.storage_path) and os.path.exists(doc.storage_path):
+        pages, err = extract_pages_from_file(doc.storage_path, doc.mime_type)
+    else:
+        from app.services.storage import get_storage_backend
+        with get_storage_backend().local_path_for_read(doc.storage_path) as local_path:
+            pages, err = extract_pages_from_file(local_path, doc.mime_type)
     doc.page_count = len(pages)
     if err and not pages:
         doc.extraction_status = "failed"

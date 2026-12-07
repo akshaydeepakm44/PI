@@ -514,3 +514,82 @@ def test_real_llm_evaluation_if_available():
     assert result["generation_source"] in ["remote_llm", "deterministic_analyst_engine"]
     assert "executive_assessment" in result["report"]
     assert "evidence_citations_audit" in result["report"]
+
+
+def test_narrative_ai_report_network_boundary_and_citation_repair(monkeypatch):
+    """
+    Task H3: Mock LLM only at the httpx network boundary so clean_json_response,
+    validate_and_repair_citations, and personalized scoring execute on a full narrative report.
+    """
+    import asyncio
+    import json
+    from unittest.mock import MagicMock
+    from app.config import settings
+
+    db = TestingSessionLocal()
+    prop = db.query(Property).filter(Property.name == "Seaside Pearl Residences").first()
+    research = db.query(PropertyResearch).filter(PropertyResearch.property_id == prop.id).first()
+    evidence = build_property_evidence_layer(prop, research, db)
+    db.close()
+
+    narrative_payload = {
+        "executive_assessment": {
+            "summary": "Evidence-backed assessment of Seaside Pearl Residences.",
+            "evidence_backed_advantages": [
+                {"point": "Asking price documented", "evidence_ids": ["EVID-SELLER-TOTAL-PRICE", "EVID-FAKE-999"]}
+            ],
+            "disadvantages_and_tradeoffs": [
+                {"point": "Regional AQI grid estimate", "evidence_ids": ["EVID-ENV-AQI"]}
+            ],
+            "ideal_buyer_summary": "Long-term coastal families.",
+            "critical_unresolved_questions": ["Verify OC status."]
+        },
+        "buyer_suitability_profiles": [
+            {"profile_name": "Family Buyer", "fit_score": 80, "fit_level": "High", "fit_rationale": "Test", "key_tradeoffs": [], "evidence_ids": ["EVID-SELLER-TOTAL-PRICE"]},
+            {"profile_name": "Investor", "fit_score": 65, "fit_level": "Medium", "fit_rationale": "Test", "key_tradeoffs": [], "evidence_ids": ["EVID-SELLER-TOTAL-PRICE"]},
+            {"profile_name": "Commuter", "fit_score": 60, "fit_level": "Medium", "fit_rationale": "Test", "key_tradeoffs": [], "evidence_ids": ["EVID-SELLER-TOTAL-PRICE"]},
+        ],
+        "due_diligence_checklist": [
+            {"topic": "RERA", "question_to_ask_seller": "Share RERA cert", "verification_source": "AP RERA", "evidence_gap_id": "EVID-GAP-RERA"}
+        ],
+        "missing_evidence_audit": [
+            {"item_name": "RERA", "impact": "high", "why_it_matters": "Legal title", "evidence_gap_id": "EVID-GAP-RERA"}
+        ],
+        "environmental_assessment": {"aqi_reading": 999, "aqi_category": "Fake"},
+    }
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {
+        "choices": [{"message": {"content": "```json\n" + json.dumps(narrative_payload) + "\n```"}}],
+        "usage": {"prompt_tokens": 100, "completion_tokens": 200, "total_tokens": 300},
+    }
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            return False
+        async def post(self, *args, **kwargs):
+            return mock_resp
+
+    monkeypatch.setattr(settings, "DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
+    monkeypatch.setattr(settings, "DEEPSEEK_API_KEY", "test-only-key")
+    monkeypatch.setattr(settings, "DEEPSEEK_MODEL_FAST", "deepseek-chat")
+    monkeypatch.setattr(settings, "DEEPSEEK_MAX_TOKENS", 2000)
+    monkeypatch.setattr(settings, "DEEPSEEK_TIMEOUT_SECONDS", 10.0)
+    monkeypatch.setattr("app.services.ai_analyst.httpx.AsyncClient", FakeAsyncClient)
+
+    result = asyncio.run(generate_property_intelligence_report(evidence, {"budget_max": 10000000.0}))
+    assert result["generation_source"] == "remote_llm"
+    report = result["report"]
+    assert "executive_assessment" in report
+    assert "personalized_buyer_assessment" in report
+    audit = report["evidence_citations_audit"]
+    assert audit["hallucinated_citations_pruned"] >= 1
+    assert "EVID-FAKE-999" in audit["pruned_id_sample"]
+    kept_ids = report["executive_assessment"]["evidence_backed_advantages"][0]["evidence_ids"]
+    assert "EVID-SELLER-TOTAL-PRICE" in kept_ids
+    assert "EVID-FAKE-999" not in kept_ids
