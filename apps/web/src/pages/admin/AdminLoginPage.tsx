@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ShieldCheck, Lock, AlertCircle } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ShieldCheck, Lock, AlertCircle, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { GoogleSignInButton } from '../../components/auth/GoogleSignInButton';
 
@@ -32,14 +32,25 @@ export const AdminLoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-950 px-4 py-12">
-      <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl p-8 space-y-6">
+    <div className="min-h-screen flex items-center justify-center bg-[#fcfcfc] px-4 py-12">
+      <div className="w-full max-w-md bg-[#ffffff] rounded-[16px] border border-[#e6e6e6] shadow-xs p-8 space-y-6">
+        <div className="flex items-center justify-between">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#666666] hover:text-[#111111] transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Home</span>
+          </Link>
+          <span className="font-heading text-sm text-[#111111]">PORTAL</span>
+        </div>
+
         <div className="text-center space-y-1">
-          <div className="w-11 h-11 rounded-xl bg-amber-600 text-white flex items-center justify-center mx-auto mb-3">
+          <div className="w-11 h-11 rounded-xl bg-[#111111] text-[#fcfcfc] flex items-center justify-center mx-auto mb-3">
             <ShieldCheck className="w-6 h-6" />
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">Admin Portal Sign In</h1>
-          <p className="text-xs text-slate-500">Authorised platform administrators only. No public registration.</p>
+          <h1 className="text-2xl font-heading font-normal text-[#111111]">Admin Portal Sign In</h1>
+          <p className="text-xs text-[#666666]">Authorised platform administrators only. No public registration.</p>
         </div>
 
         {error && (
