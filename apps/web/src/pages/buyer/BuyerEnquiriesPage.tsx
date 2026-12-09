@@ -54,8 +54,8 @@ export const BuyerEnquiriesPage: React.FC = () => {
                 <div className="flex items-center gap-3 text-slate-400 font-mono text-[11px]">
                   <span>Sent: {new Date(enq.created_at).toLocaleDateString()}</span>
                   <Link
-                    to={`/properties/${enq.property_id}`}
-                    className="text-blue-600 hover:text-blue-800 font-semibold"
+                    to={`/customer/properties/${enq.property_id}`}
+                    className="text-[#1e6b3a] hover:underline font-semibold"
                   >
                     View Property →
                   </Link>

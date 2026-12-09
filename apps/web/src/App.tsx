@@ -8,6 +8,7 @@ import { LoadingSpinner } from './components/common/LoadingSpinner';
 // Layouts
 import { PublicLayout } from './components/layout/PublicLayout';
 import { AppLayout } from './components/layout/AppLayout';
+import { CustomerLayout } from './components/layout/CustomerLayout';
 
 // Public Pages
 import { LandingPage } from './pages/public/LandingPage';
@@ -19,6 +20,8 @@ import { RegisterPage } from './pages/public/RegisterPage';
 import { CustomerLoginPage } from './pages/customer/CustomerLoginPage';
 import { CustomerRegisterPage } from './pages/customer/CustomerRegisterPage';
 import { CustomerDashboardPage } from './pages/customer/CustomerDashboardPage';
+import { CustomerPropertiesPage } from './pages/customer/CustomerPropertiesPage';
+import { CustomerPropertyDetailPage } from './pages/customer/CustomerPropertyDetailPage';
 import { CustomerProfilePage } from './pages/customer/CustomerProfilePage';
 import { NotificationsPage } from './pages/common/NotificationsPage';
 
@@ -178,115 +181,37 @@ export const App: React.FC = () => {
                 <Route path="/customer/register" element={<CustomerRegisterPage />} />
                 <Route path="/builder/login" element={<BuilderLoginPage />} />
                 <Route path="/builder/register" element={<BuilderRegisterPage />} />
+              </Route>
 
-                {/* Customer Portal (matches portal.css / public editorial theme) */}
-                <Route
-                  path="/customer/dashboard"
-                  element={
-                    <RoleGuard allowedRoles={['buyer', 'admin']} loginPath="/customer/login">
-                      <CustomerDashboardPage />
-                    </RoleGuard>
-                  }
-                />
-                <Route
-                  path="/customer/properties"
-                  element={
-                    <RoleGuard allowedRoles={['buyer', 'admin']} loginPath="/customer/login">
-                      <DirectoryPage />
-                    </RoleGuard>
-                  }
-                />
-                <Route
-                  path="/customer/saved"
-                  element={
-                    <RoleGuard allowedRoles={['buyer', 'admin']} loginPath="/customer/login">
-                      <WishlistPage />
-                    </RoleGuard>
-                  }
-                />
-                <Route
-                  path="/customer/notifications"
-                  element={
-                    <RoleGuard allowedRoles={['buyer', 'admin']} loginPath="/customer/login">
-                      <NotificationsPage title="Customer Notifications" />
-                    </RoleGuard>
-                  }
-                />
-                <Route
-                  path="/customer/profile"
-                  element={
-                    <RoleGuard allowedRoles={['buyer', 'admin']} loginPath="/customer/login">
-                      <CustomerProfilePage />
-                    </RoleGuard>
-                  }
-                />
-                <Route
-                  path="/dashboard"
-                  element={
-                    <RoleGuard allowedRoles={['buyer', 'admin']} loginPath="/customer/login">
-                      <CustomerDashboardPage />
-                    </RoleGuard>
-                  }
-                />
+              {/* Dedicated Authenticated Customer Portal Layout */}
+              <Route
+                element={
+                  <RoleGuard allowedRoles={['buyer', 'admin']} loginPath="/customer/login">
+                    <CustomerLayout />
+                  </RoleGuard>
+                }
+              >
+                <Route path="/customer/dashboard" element={<CustomerDashboardPage />} />
+                <Route path="/customer/properties" element={<CustomerPropertiesPage />} />
+                <Route path="/customer/properties/:propertyId" element={<CustomerPropertyDetailPage />} />
+                <Route path="/customer/saved" element={<WishlistPage />} />
+                <Route path="/customer/compare" element={<ComparePropertiesPage />} />
+                <Route path="/customer/enquiries" element={<BuyerEnquiriesPage />} />
+                <Route path="/customer/notifications" element={<NotificationsPage title="Customer Notifications" />} />
+                <Route path="/customer/profile" element={<CustomerProfilePage />} />
+
+                {/* Legacy & Convenience Customer/Buyer Aliases */}
+                <Route path="/dashboard" element={<CustomerDashboardPage />} />
                 <Route path="/wishlist" element={<Navigate to="/customer/saved" replace />} />
                 <Route path="/shortlists" element={<Navigate to="/customer/saved" replace />} />
                 <Route path="/buyer" element={<Navigate to="/customer/dashboard" replace />} />
-                <Route
-                  path="/buyer/assistant"
-                  element={
-                    <RoleGuard allowedRoles={['buyer', 'admin']} loginPath="/customer/login">
-                      <AIAssistantPage />
-                    </RoleGuard>
-                  }
-                />
-                <Route
-                  path="/buyer/properties/:id"
-                  element={
-                    <RoleGuard allowedRoles={['buyer', 'seller', 'admin']} loginPath="/customer/login">
-                      <PropertyDetailPage />
-                    </RoleGuard>
-                  }
-                />
-                <Route
-                  path="/buyer/map"
-                  element={
-                    <RoleGuard allowedRoles={['buyer', 'admin']} loginPath="/customer/login">
-                      <InteractiveMapPage />
-                    </RoleGuard>
-                  }
-                />
-                <Route
-                  path="/buyer/wishlist"
-                  element={
-                    <RoleGuard allowedRoles={['buyer', 'admin']} loginPath="/customer/login">
-                      <WishlistPage />
-                    </RoleGuard>
-                  }
-                />
-                <Route
-                  path="/buyer/compare"
-                  element={
-                    <RoleGuard allowedRoles={['buyer', 'admin']} loginPath="/customer/login">
-                      <ComparePropertiesPage />
-                    </RoleGuard>
-                  }
-                />
-                <Route
-                  path="/buyer/commute"
-                  element={
-                    <RoleGuard allowedRoles={['buyer', 'admin']} loginPath="/customer/login">
-                      <MyCommutePage />
-                    </RoleGuard>
-                  }
-                />
-                <Route
-                  path="/buyer/enquiries"
-                  element={
-                    <RoleGuard allowedRoles={['buyer', 'admin']} loginPath="/customer/login">
-                      <BuyerEnquiriesPage />
-                    </RoleGuard>
-                  }
-                />
+                <Route path="/buyer/assistant" element={<AIAssistantPage />} />
+                <Route path="/buyer/properties/:id" element={<CustomerPropertyDetailPage />} />
+                <Route path="/buyer/map" element={<InteractiveMapPage />} />
+                <Route path="/buyer/wishlist" element={<WishlistPage />} />
+                <Route path="/buyer/compare" element={<ComparePropertiesPage />} />
+                <Route path="/buyer/commute" element={<MyCommutePage />} />
+                <Route path="/buyer/enquiries" element={<BuyerEnquiriesPage />} />
               </Route>
 
               {/* Dedicated Admin Login (isolated from public layout) */}

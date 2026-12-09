@@ -92,7 +92,7 @@ export const WishlistPage: React.FC = () => {
 
                   <div className="p-4">
                     <div className="flex items-start justify-between gap-2">
-                      <Link to={`/properties/${p.id}`} className="hover:text-blue-700">
+                      <Link to={`/customer/properties/${p.id}`} className="hover:text-[#1e6b3a]">
                         <h3 className="font-bold text-sm text-slate-900 line-clamp-1">{p.name}</h3>
                       </Link>
                       <span className="font-bold text-sm text-slate-900 whitespace-nowrap">{p.asking_price}</span>
@@ -113,17 +113,17 @@ export const WishlistPage: React.FC = () => {
 
                 <div className="p-3 bg-slate-50 border-t border-brand-border flex items-center justify-between text-xs">
                   <Link
-                    to={`/buyer/compare?add=${p.id}`}
+                    to={`/customer/compare?add=${p.id}`}
                     className="text-slate-600 hover:text-black font-medium flex items-center gap-1"
                   >
                     <Scale size={13} />
                     <span>Compare</span>
                   </Link>
                   <Link
-                    to={`/properties/${p.id}`}
-                    className="font-semibold text-brand-primary hover:underline flex items-center gap-1"
+                    to={`/customer/properties/${p.id}`}
+                    className="font-semibold text-[#1e6b3a] hover:underline flex items-center gap-1"
                   >
-                    <span>View Dossier</span>
+                    <span>View Details</span>
                     <ArrowRight size={12} />
                   </Link>
                 </div>
