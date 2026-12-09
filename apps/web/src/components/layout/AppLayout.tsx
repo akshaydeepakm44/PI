@@ -100,29 +100,26 @@ export const AppLayout: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen bg-brand-canvas overflow-hidden">
-      {/* --- DESKTOP SIDEBAR --- */}
+    <div className="flex h-screen bg-[#fcfcfc] text-[#111111] overflow-hidden font-sans antialiased">
+      {/* --- DESKTOP LIGHT EDITORIAL SIDEBAR --- */}
       <aside
-        className={`hidden md:flex flex-col bg-brand-sidebar text-white transition-all duration-300 relative z-30 select-none ${
+        className={`hidden md:flex flex-col bg-[#f7f7f7] text-[#111111] border-r border-[#e6e6e6] transition-all duration-300 relative z-30 select-none ${
           isCollapsed ? 'w-20' : 'w-64'
         }`}
       >
         {/* Brand Header */}
-        <div className="h-16 flex items-center justify-between px-4 border-b border-slate-800">
-          <Link to="/" className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded bg-[#8bcaa0] text-[#10261a] font-extrabold flex items-center justify-center text-sm font-heading tracking-tighter shadow-xs">
-              HiiN
-            </div>
+        <div className="h-16 flex items-center justify-between px-4 border-b border-[#e6e6e6] bg-[#fcfcfc]">
+          <Link to="/" className="flex items-center gap-2.5">
+            <span className="font-heading text-lg tracking-tight text-[#111111]">PORTAL</span>
             {!isCollapsed && (
-              <div>
-                <span className="font-bold text-base tracking-tight text-white block leading-tight font-heading">HiiN</span>
-                <span className="text-[10px] text-brand-mint font-mono tracking-widest uppercase block">Property Intelligence</span>
-              </div>
+              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-[#eaf5ee] border border-[#bfddc9] text-[#1e6b3a] uppercase tracking-wider">
+                {role === 'admin' ? 'Admin' : 'Builder'}
+              </span>
             )}
           </Link>
           <button
             onClick={() => setIsCollapsed(!isCollapsed)}
-            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition-colors"
+            className="p-1.5 text-[#666666] hover:text-[#111111] hover:bg-[#eeeeee] rounded-md transition-colors cursor-pointer"
             title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             {isCollapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
@@ -130,22 +127,24 @@ export const AppLayout: React.FC = () => {
         </div>
 
         {/* Current Active Workspace Role Pill */}
-        <div className="p-4 border-b border-slate-800/80">
+        <div className="p-3.5 border-b border-[#e6e6e6]">
           {!isCollapsed ? (
-            <div className="bg-slate-900/90 rounded-lg p-2.5 border border-slate-800 flex items-center justify-between">
+            <div className="bg-[#ffffff] rounded-[10px] p-2.5 border border-[#e6e6e6] flex items-center justify-between">
               <div>
-                <span className="text-[10px] uppercase font-mono tracking-wider text-slate-400 block">Workspace</span>
-                <span className="text-xs font-semibold text-white capitalize">{role || 'Guest'} Mode</span>
+                <span className="text-[10px] uppercase font-mono tracking-wider text-[#767676] block">Workspace</span>
+                <span className="text-xs font-semibold text-[#111111] capitalize">
+                  {role === 'seller' ? 'Builder Portal' : role === 'admin' ? 'Admin Portal' : `${role || 'Guest'} Mode`}
+                </span>
               </div>
               {import.meta.env.VITE_PROPERTY_ANALYSIS_DEMO === 'true' ? (
-                <Badge variant="demo" className="text-[10px]">Demo mode</Badge>
+                <Badge variant="demo" className="text-[10px]">Demo</Badge>
               ) : (
                 <Badge variant="verified" className="text-[10px]">Live</Badge>
               )}
             </div>
           ) : (
             <div className="flex justify-center" title={`${role || 'Guest'} Workspace`}>
-              <div className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-xs font-bold text-amber-300">
+              <div className="w-8 h-8 rounded-full bg-[#111111] flex items-center justify-center text-xs font-bold text-[#fcfcfc]">
                 {role ? role[0].toUpperCase() : 'G'}
               </div>
             </div>
@@ -161,14 +160,14 @@ export const AppLayout: React.FC = () => {
               <Link
                 key={item.path}
                 to={item.path}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-all ${
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-[8px] text-sm transition-all ${
                   isActive
-                    ? 'bg-slate-800 text-white shadow-sm border border-slate-700'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                    ? 'bg-[#111111] text-[#fcfcfc] font-medium shadow-2xs'
+                    : 'text-[#666666] hover:text-[#111111] hover:bg-[#eeeeee]/80 font-normal'
                 }`}
                 title={isCollapsed ? item.label : undefined}
               >
-                <Icon size={18} strokeWidth={isActive ? 2.25 : 1.75} className="flex-shrink-0" />
+                <Icon size={17} strokeWidth={isActive ? 2 : 1.75} className="flex-shrink-0" />
                 {!isCollapsed && <span className="truncate">{item.label}</span>}
               </Link>
             );
@@ -177,15 +176,15 @@ export const AppLayout: React.FC = () => {
 
         {/* Quick Role Switcher Panel in Sidebar (Demo mode only) */}
         {!isCollapsed && import.meta.env.VITE_PROPERTY_ANALYSIS_DEMO === 'true' && (
-          <div className="p-3 border-t border-slate-800 text-xs">
-            <span className="text-[10px] uppercase tracking-wider text-slate-400 block mb-2 font-mono flex items-center gap-1.5">
+          <div className="p-3 border-t border-[#e6e6e6] text-xs">
+            <span className="text-[10px] uppercase tracking-wider text-[#767676] block mb-2 font-mono flex items-center gap-1.5">
               <ArrowRightLeft size={11} /> Switch Role:
             </span>
             <div className="grid grid-cols-3 gap-1">
               <button
                 onClick={() => handleRoleSwitch('seller')}
                 className={`px-2 py-1.5 rounded text-[11px] font-medium text-center border transition-colors ${
-                  role === 'seller' ? 'bg-amber-500/20 text-amber-300 border-amber-500/50' : 'bg-slate-800/50 text-slate-300 border-slate-700 hover:bg-slate-800'
+                  role === 'seller' ? 'bg-[#111111] text-white border-[#111111]' : 'bg-white text-[#333333] border-[#e6e6e6] hover:bg-[#f2f2f2]'
                 }`}
               >
                 Seller
@@ -193,7 +192,7 @@ export const AppLayout: React.FC = () => {
               <button
                 onClick={() => handleRoleSwitch('buyer')}
                 className={`px-2 py-1.5 rounded text-[11px] font-medium text-center border transition-colors ${
-                  role === 'buyer' ? 'bg-blue-500/20 text-blue-300 border-blue-500/50' : 'bg-slate-800/50 text-slate-300 border-slate-700 hover:bg-slate-800'
+                  role === 'buyer' ? 'bg-[#111111] text-white border-[#111111]' : 'bg-white text-[#333333] border-[#e6e6e6] hover:bg-[#f2f2f2]'
                 }`}
               >
                 Buyer
@@ -201,7 +200,7 @@ export const AppLayout: React.FC = () => {
               <button
                 onClick={() => handleRoleSwitch('admin')}
                 className={`px-2 py-1.5 rounded text-[11px] font-medium text-center border transition-colors ${
-                  role === 'admin' ? 'bg-rose-500/20 text-rose-300 border-rose-500/50' : 'bg-slate-800/50 text-slate-300 border-slate-700 hover:bg-slate-800'
+                  role === 'admin' ? 'bg-[#111111] text-white border-[#111111]' : 'bg-white text-[#333333] border-[#e6e6e6] hover:bg-[#f2f2f2]'
                 }`}
               >
                 Admin
@@ -211,21 +210,21 @@ export const AppLayout: React.FC = () => {
         )}
 
         {/* User Footer */}
-        <div className="p-3 border-t border-slate-800 flex items-center justify-between">
+        <div className="p-3 border-t border-[#e6e6e6] bg-[#fcfcfc] flex items-center justify-between">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-full bg-slate-700 flex items-center justify-center text-xs font-bold text-white flex-shrink-0">
-              {user?.full_name ? user.full_name[0] : 'U'}
+            <div className="w-8 h-8 rounded-full bg-[#111111] flex items-center justify-center text-xs font-semibold text-[#fcfcfc] flex-shrink-0">
+              {user?.full_name ? user.full_name[0].toUpperCase() : 'U'}
             </div>
             {!isCollapsed && (
               <div className="min-w-0">
-                <span className="text-xs font-medium text-white block truncate">{user?.full_name || 'Guest'}</span>
-                <span className="text-[10px] text-slate-400 block truncate">{user?.email || 'Not logged in'}</span>
+                <span className="text-xs font-medium text-[#111111] block truncate">{user?.full_name || 'Guest'}</span>
+                <span className="text-[10px] text-[#666666] block truncate">{user?.email || 'Not logged in'}</span>
               </div>
             )}
           </div>
           <button
             onClick={() => { logout(); navigate('/'); }}
-            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition-colors"
+            className="p-1.5 text-[#666666] hover:text-[#111111] hover:bg-[#eeeeee] rounded transition-colors cursor-pointer"
             title="Log out"
           >
             <LogOut size={16} />
@@ -234,20 +233,23 @@ export const AppLayout: React.FC = () => {
       </aside>
 
       {/* --- MAIN CONTENT AREA --- */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#fcfcfc]">
         {/* Top Navbar */}
-        <header className="h-16 bg-white border-b border-brand-border px-4 sm:px-6 flex items-center justify-between flex-shrink-0 z-20">
+        <header className="h-16 bg-[#fcfcfc] border-b border-[#e6e6e6] px-4 sm:px-6 flex items-center justify-between flex-shrink-0 z-20">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden p-2 text-slate-600 hover:bg-slate-100 rounded-md"
+              className="md:hidden p-2 text-[#333333] hover:bg-[#f2f2f2] rounded-md"
             >
               <Menu size={20} />
             </button>
             <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-slate-900 tracking-tight">HI IN Property Directory</span>
-              <span className="text-slate-300">/</span>
-              <span className="text-xs text-slate-500 font-medium capitalize">{role || 'Public'} Workspace</span>
+              <Link to="/" className="md:hidden font-heading text-base text-[#111111]">PORTAL</Link>
+              <span className="hidden md:inline text-sm font-medium text-[#111111] tracking-tight">PORTAL</span>
+              <span className="text-[#dddddd]">/</span>
+              <span className="text-xs text-[#666666] font-medium capitalize">
+                {role === 'seller' ? 'Builder Portal' : role === 'admin' ? 'Admin Portal' : `${role || 'Public'} Workspace`}
+              </span>
             </div>
           </div>
 
@@ -259,53 +261,53 @@ export const AppLayout: React.FC = () => {
             <div className="relative">
               <button
                 onClick={() => setUserDropdownOpen(!userDropdownOpen)}
-                className="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full hover:bg-slate-100 border border-slate-200 transition-colors"
+                className="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full bg-[#ffffff] hover:bg-[#f7f7f7] border border-[#e6e6e6] transition-colors cursor-pointer"
               >
-                <div className="w-6 h-6 rounded-full bg-brand-primary text-white flex items-center justify-center text-xs font-bold">
+                <div className="w-6 h-6 rounded-full bg-[#111111] text-[#fcfcfc] flex items-center justify-center text-xs font-semibold">
                   {user?.full_name ? user.full_name[0].toUpperCase() : 'U'}
                 </div>
-                <span className="text-xs font-medium text-slate-700 hidden sm:inline">{user?.full_name || 'Guest'}</span>
+                <span className="text-xs font-medium text-[#111111] hidden sm:inline">{user?.full_name || 'Guest'}</span>
               </button>
 
               {userDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white rounded-lg shadow-lg border border-slate-200 py-1.5 z-50 text-xs">
-                  <div className="px-3 py-2 border-b border-slate-100">
-                    <span className="font-semibold text-slate-800 block">{user?.full_name}</span>
-                    <span className="text-slate-500 block text-[11px]">{user?.email}</span>
+                <div className="absolute right-0 mt-2 w-56 bg-[#ffffff] rounded-[12px] shadow-lg border border-[#e6e6e6] py-1.5 z-50 text-xs">
+                  <div className="px-3 py-2 border-b border-[#eeeeee]">
+                    <span className="font-semibold text-[#111111] block">{user?.full_name}</span>
+                    <span className="text-[#666666] block text-[11px]">{user?.email}</span>
                     <Badge variant="verified" className="mt-1.5 text-[10px]">
                       Role: {role === 'seller' ? 'Builder' : role === 'buyer' ? 'Customer' : role}
                     </Badge>
                   </div>
                   {import.meta.env.VITE_PROPERTY_ANALYSIS_DEMO === 'true' && (
-                    <div className="py-1 border-b border-slate-100">
-                      <div className="px-3 py-1 text-[10px] uppercase font-mono text-slate-400">Switch Demo Role</div>
+                    <div className="py-1 border-b border-[#eeeeee]">
+                      <div className="px-3 py-1 text-[10px] uppercase font-mono text-[#767676]">Switch Demo Role</div>
                       <button
                         onClick={() => handleRoleSwitch('seller')}
-                        className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center justify-between"
+                        className="w-full text-left px-3 py-1.5 hover:bg-[#f7f7f7] flex items-center justify-between"
                       >
                         <span>Seller / Builder</span>
-                        {role === 'seller' && <span className="text-emerald-600 font-bold">✓</span>}
+                        {role === 'seller' && <span className="text-[#1e6b3a] font-bold">✓</span>}
                       </button>
                       <button
                         onClick={() => handleRoleSwitch('buyer')}
-                        className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center justify-between"
+                        className="w-full text-left px-3 py-1.5 hover:bg-[#f7f7f7] flex items-center justify-between"
                       >
                         <span>Customer</span>
-                        {role === 'buyer' && <span className="text-emerald-600 font-bold">✓</span>}
+                        {role === 'buyer' && <span className="text-[#1e6b3a] font-bold">✓</span>}
                       </button>
                       <button
                         onClick={() => handleRoleSwitch('admin')}
-                        className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center justify-between"
+                        className="w-full text-left px-3 py-1.5 hover:bg-[#f7f7f7] flex items-center justify-between"
                       >
                         <span>Platform Admin</span>
-                        {role === 'admin' && <span className="text-emerald-600 font-bold">✓</span>}
+                        {role === 'admin' && <span className="text-[#1e6b3a] font-bold">✓</span>}
                       </button>
                     </div>
                   )}
                   <div className="pt-1">
                     <button
                       onClick={() => { logout(); navigate('/'); }}
-                      className="w-full text-left px-3 py-1.5 text-rose-600 hover:bg-rose-50 flex items-center gap-2"
+                      className="w-full text-left px-3 py-1.5 text-[#b42318] hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
                     >
                       <LogOut size={13} />
                       <span>Log Out</span>
@@ -319,15 +321,18 @@ export const AppLayout: React.FC = () => {
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden bg-brand-sidebar text-white p-3 space-y-1 border-b border-slate-800">
+          <div className="md:hidden bg-[#f7f7f7] text-[#111111] p-3 space-y-1 border-b border-[#e6e6e6]">
             {navItems.map((item) => {
               const Icon = item.icon;
+              const isActive = location.pathname === item.path;
               return (
                 <Link
                   key={item.path}
                   to={item.path}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3 px-3 py-2 rounded-md text-sm text-slate-200 hover:bg-slate-800"
+                  className={`flex items-center gap-3 px-3 py-2 rounded-[8px] text-sm ${
+                    isActive ? 'bg-[#111111] text-[#fcfcfc] font-medium' : 'text-[#333333] hover:bg-[#eeeeee]'
+                  }`}
                 >
                   <Icon size={16} />
                   <span>{item.label}</span>
@@ -338,7 +343,7 @@ export const AppLayout: React.FC = () => {
         )}
 
         {/* Body Canvas */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 overflow-y-auto bg-[#fcfcfc] p-4 sm:p-6 lg:p-8">
           <Outlet />
         </main>
       </div>

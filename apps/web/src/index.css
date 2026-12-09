@@ -22,12 +22,16 @@
 
 @layer base {
   body {
-    @apply bg-brand-canvas text-brand-dark font-sans antialiased;
+    @apply bg-[#fcfcfc] text-[#111111] font-sans antialiased;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
   
   h1, h2, h3, h4, h5, h6 {
-    @apply tracking-tight text-brand-dark;
+    font-family: var(--font-heading, "Cal Sans", Inter, sans-serif);
+    font-weight: 400;
+    font-synthesis-weight: none;
+    letter-spacing: -0.02em;
+    color: #111111;
   }
 }
 
