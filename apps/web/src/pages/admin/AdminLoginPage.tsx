@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldCheck, Lock, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { GoogleSignInButton } from '../../components/auth/GoogleSignInButton';
 
 export const AdminLoginPage: React.FC = () => {
   const { login, logout } = useAuth();
@@ -80,6 +81,8 @@ export const AdminLoginPage: React.FC = () => {
             <span>{loading ? 'Verifying...' : 'Sign In to Admin Portal'}</span>
           </button>
         </form>
+
+        <GoogleSignInButton portal="admin" onError={setError} />
       </div>
     </div>
   );

@@ -83,6 +83,7 @@ class Settings(BaseSettings):
     # Property Analysis (Web Search & Extraction)
     PROPERTY_ANALYSIS_MODE: str = os.getenv("PROPERTY_ANALYSIS_MODE", "live")  # live | demo | off
     SEARXNG_URL: str = os.getenv("SEARXNG_URL", "")
+    GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "")
     RENDER_JS_PAGES: bool = os.getenv("RENDER_JS_PAGES", "false").lower() in ("true", "1", "yes")
     CRAWL4AI_URL: str = os.getenv("CRAWL4AI_URL", "")
     ALLOW_USER_PAGE_SUBMIT: bool = os.getenv("ALLOW_USER_PAGE_SUBMIT", "false").lower() in ("true", "1", "yes")

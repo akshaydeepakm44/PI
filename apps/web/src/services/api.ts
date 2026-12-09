@@ -101,6 +101,10 @@ export const authApi = {
   forgotPassword: async (email: string): Promise<any> => {
     const res = await api.post('/auth/forgot-password', { email });
     return res.data;
+  },
+  googleLogin: async (credential: string, portal: 'customer' | 'builder' | 'admin' = 'customer'): Promise<AuthResponse> => {
+    const res = await api.post<AuthResponse>('/auth/google', { credential, portal });
+    return res.data;
   }
 };
 
@@ -111,6 +115,10 @@ export const builderApi = {
   },
   getApplicationStatus: async () => {
     const res = await api.get('/builder/application-status');
+    return res.data;
+  },
+  createApplication: async (data: Record<string, any>) => {
+    const res = await api.post('/builder/application', data);
     return res.data;
   },
   resubmitApplication: async (data: Record<string, any>) => {

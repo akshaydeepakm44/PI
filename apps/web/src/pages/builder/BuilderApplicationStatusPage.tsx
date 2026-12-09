@@ -69,22 +69,28 @@ export const BuilderApplicationStatusPage: React.FC = () => {
     setSaving(true);
     setError(null);
     setMessage(null);
+    const payload = {
+      company_name: companyName.trim(),
+      website: website.trim() || null,
+      address: address.trim(),
+      gstin_cin: gstinCin.trim() || null,
+      rera_registration: reraRegistration.trim() || null,
+      authorized_rep_name: repName.trim(),
+      authorized_rep_phone: repPhone.trim(),
+      documents,
+    };
     try {
-      await builderApi.resubmitApplication({
-        company_name: companyName.trim(),
-        website: website.trim() || null,
-        address: address.trim(),
-        gstin_cin: gstinCin.trim() || null,
-        rera_registration: reraRegistration.trim() || null,
-        authorized_rep_name: repName.trim(),
-        authorized_rep_phone: repPhone.trim(),
-        documents,
-      });
+      if (!app) {
+        await builderApi.createApplication(payload);
+        setMessage('Builder onboarding application submitted for admin review.');
+      } else {
+        await builderApi.resubmitApplication(payload);
+        setMessage('Application updated and resubmitted for admin review.');
+      }
       await refreshUser();
       queryClient.invalidateQueries({ queryKey: ['builder-application-status'] });
-      setMessage('Application updated and resubmitted for admin review.');
     } catch (err: any) {
-      setError(err?.response?.data?.detail || 'Could not resubmit application.');
+      setError(err?.response?.data?.detail || 'Could not submit application.');
     } finally {
       setSaving(false);
     }
@@ -146,10 +152,14 @@ export const BuilderApplicationStatusPage: React.FC = () => {
         )}
       </div>
 
-      {app && status !== 'suspended' && (
+      {status !== 'suspended' && (
         <form onSubmit={handleResubmit} className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
           <h2 className="text-base font-bold text-slate-900">
-            {status === 'rejected' || app.admin_feedback ? 'Update & Resubmit Application' : 'Submitted Details'}
+            {!app
+              ? 'Complete Your Builder Onboarding Application'
+              : status === 'rejected' || app.admin_feedback
+              ? 'Update & Resubmit Application'
+              : 'Submitted Details'}
           </h2>
           {message && <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">{message}</div>}
           {error && <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">{error}</div>}

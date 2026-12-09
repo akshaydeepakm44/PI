@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { UserPlus, AlertCircle } from 'lucide-react';
 import { authApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { GoogleSignInButton } from '../../components/auth/GoogleSignInButton';
 
 export const CustomerRegisterPage: React.FC = () => {
   const { setSession } = useAuth();
@@ -146,6 +147,8 @@ export const CustomerRegisterPage: React.FC = () => {
             {loading ? 'Creating Account...' : 'Create Customer Account'}
           </button>
         </form>
+
+        <GoogleSignInButton portal="customer" onError={setError} />
 
         <div className="pt-4 border-t border-slate-100 text-center text-xs text-slate-600 space-y-1">
           <p>

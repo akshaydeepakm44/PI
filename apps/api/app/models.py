@@ -21,6 +21,8 @@ class User(Base):
     builder_status = Column(String(50), nullable=True, index=True) # None | pending | approved | rejected | suspended
     email_verified = Column(Boolean, default=True, nullable=False)
     must_change_password = Column(Boolean, default=False, nullable=False)
+    auth_provider = Column(String(30), default="local", nullable=False)
+    google_sub = Column(String(255), nullable=True, index=True)
     is_active = Column(Boolean, default=True)
     is_test = Column(Boolean, default=False, index=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)

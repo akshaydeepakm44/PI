@@ -1,3 +1,5 @@
+import os
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from app.database import get_db
@@ -173,6 +175,107 @@ def refresh_token(current_user: models.User = Depends(get_current_user)):
 @router.post("/logout")
 def logout(current_user: models.User = Depends(get_current_user)):
     return {"ok": True, "message": "Signed out"}
+
+
+def _verify_google_id_token(credential: str) -> dict:
+    """Verify Google ID token via Google's tokeninfo endpoint against GOOGLE_CLIENT_ID."""
+    client_id = (settings.GOOGLE_CLIENT_ID or "").strip()
+    if not client_id:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail="Google authentication is not configured on this server (GOOGLE_CLIENT_ID missing).",
+        )
+    try:
+        resp = httpx.get(
+            "https://oauth2.googleapis.com/tokeninfo",
+            params={"id_token": credential},
+            timeout=5.0,
+        )
+    except Exception:
+        raise HTTPException(status_code=503, detail="Could not reach Google authentication service")
+    if resp.status_code != 200:
+        raise HTTPException(status_code=401, detail="Invalid Google ID token")
+    info = resp.json()
+    if info.get("aud") != client_id:
+        raise HTTPException(status_code=401, detail="Google token audience mismatch")
+    ev = str(info.get("email_verified", "")).lower()
+    if ev not in ("true", "1"):
+        raise HTTPException(status_code=401, detail="Google email is not verified")
+    iss = info.get("iss")
+    if iss and iss not in ("accounts.google.com", "https://accounts.google.com"):
+        raise HTTPException(status_code=401, detail="Invalid Google token issuer")
+    if not info.get("email") or not info.get("sub"):
+        raise HTTPException(status_code=401, detail="Incomplete Google token payload")
+    return info
+
+
+@router.post("/google", response_model=schemas.Token, dependencies=[Depends(rate_limit_dep("auth"))])
+def google_auth(payload: schemas.GoogleAuthRequest, db: Session = Depends(get_db)):
+    info = _verify_google_id_token(payload.credential)
+    email = str(info["email"]).strip().lower()
+    sub = str(info["sub"]).strip()
+    full_name = str(info.get("name") or email.split("@")[0]).strip()
+
+    user = db.query(models.User).filter(models.User.email == email).first()
+    if user:
+        if not user.is_active:
+            raise HTTPException(status_code=401, detail="Account is inactive")
+        if payload.portal == "admin" and user.role != "admin":
+            raise HTTPException(status_code=403, detail="Administrator account required")
+        if not user.google_sub:
+            user.google_sub = sub
+            db.commit()
+        db.add(models.AuditLog(
+            user_id=user.id,
+            action="USER_GOOGLE_LOGIN",
+            target_type="User",
+            target_id=user.id,
+            details=f"Google sign-in for {user.email} (portal={payload.portal})",
+        ))
+        db.commit()
+    else:
+        if payload.portal == "admin":
+            raise HTTPException(
+                status_code=403,
+                detail="Admin accounts cannot be created via Google Sign-In. Contact an administrator.",
+            )
+        is_builder = payload.portal == "builder"
+        user = models.User(
+            email=email,
+            hashed_password=hash_password(os.urandom(24).hex()),
+            full_name=full_name,
+            role="seller" if is_builder else "buyer",
+            builder_status="pending" if is_builder else None,
+            email_verified=True,
+            auth_provider="google",
+            google_sub=sub,
+            is_active=True,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+        if is_builder:
+            db.add(models.Notification(
+                user_id=None,
+                role_target="admin",
+                event_type="BUILDER_GOOGLE_SIGNUP",
+                title="New Builder Google Sign-Up",
+                message=f"{user.full_name} ({user.email}) signed up as a Builder via Google (pending onboarding).",
+                link_path="/admin/builders",
+            ))
+
+        db.add(models.AuditLog(
+            user_id=user.id,
+            action="USER_GOOGLE_REGISTERED",
+            target_type="User",
+            target_id=user.id,
+            details=f"Google registration for {user.email} with role {user.role}",
+        ))
+        db.commit()
+
+    token = create_access_token(data={"sub": user.id, "email": user.email, "role": user.role})
+    return schemas.Token(access_token=token, token_type="bearer", user=schemas.UserOut.model_validate(user))
 
 
 @router.post("/forgot-password", dependencies=[Depends(rate_limit_dep("auth"))])

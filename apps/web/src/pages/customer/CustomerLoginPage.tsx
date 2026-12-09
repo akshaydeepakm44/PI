@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { User, Lock, AlertCircle, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { authApi } from '../../services/api';
+import { GoogleSignInButton } from '../../components/auth/GoogleSignInButton';
 
 export const CustomerLoginPage: React.FC = () => {
   const { login, logout } = useAuth();
@@ -119,6 +120,8 @@ export const CustomerLoginPage: React.FC = () => {
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
+
+        <GoogleSignInButton portal="customer" onError={setError} />
 
         {showForgot && (
           <form onSubmit={handleForgot} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">

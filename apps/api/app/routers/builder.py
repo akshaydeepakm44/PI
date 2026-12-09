@@ -79,6 +79,54 @@ def get_builder_application_status(
     }
 
 
+@router.post("/application")
+def create_builder_application(
+    payload: schemas.BuilderApplicationUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_role(["seller", "admin"])),
+):
+    existing = db.query(models.BuilderApplication).filter(models.BuilderApplication.user_id == current_user.id).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="Builder application already exists; use PUT /api/builder/application")
+    if not payload.company_name or not payload.address or not payload.authorized_rep_name or not payload.authorized_rep_phone:
+        raise HTTPException(status_code=422, detail="company_name, address, authorized_rep_name, and authorized_rep_phone are required")
+
+    app_rec = models.BuilderApplication(
+        user_id=current_user.id,
+        company_name=payload.company_name.strip(),
+        website=(payload.website or "").strip() or None,
+        address=payload.address.strip(),
+        gstin_cin=(payload.gstin_cin or "").strip() or None,
+        rera_registration=(payload.rera_registration or "").strip() or None,
+        authorized_rep_name=payload.authorized_rep_name.strip(),
+        authorized_rep_phone=payload.authorized_rep_phone.strip(),
+        documents=payload.documents or [],
+        status="pending",
+    )
+    current_user.builder_status = "pending"
+    db.add(app_rec)
+    db.commit()
+    db.refresh(app_rec)
+
+    db.add(models.Notification(
+        user_id=None,
+        role_target="admin",
+        event_type="BUILDER_APPLICATION_SUBMITTED",
+        title="New Builder Application",
+        message=f"{app_rec.company_name} ({current_user.full_name}) submitted a builder registration request.",
+        link_path=f"/admin/builders/{app_rec.id}",
+    ))
+    db.add(models.AuditLog(
+        user_id=current_user.id,
+        action="BUILDER_APPLICATION_SUBMITTED",
+        target_type="BuilderApplication",
+        target_id=app_rec.id,
+        details=f"Builder application created for {app_rec.company_name}",
+    ))
+    db.commit()
+    return _serialize_app(app_rec, current_user)
+
+
 @router.put("/application")
 def resubmit_builder_application(
     payload: schemas.BuilderApplicationUpdate,

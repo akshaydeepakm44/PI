@@ -94,6 +94,7 @@ services:
       - SEARXNG_URL=${DOCKER_SEARXNG_URL:-http://searxng:8080}
       - RENDER_JS_PAGES=${RENDER_JS_PAGES:-false}
       - CRAWL4AI_URL=${CRAWL4AI_URL:-http://crawl4ai:11235}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
     volumes:
       - backend_uploads:/app/uploads
       - backend_backups:/app/backups
@@ -139,6 +140,7 @@ services:
       - SEARXNG_URL=${DOCKER_SEARXNG_URL:-http://searxng:8080}
       - RENDER_JS_PAGES=${RENDER_JS_PAGES:-false}
       - CRAWL4AI_URL=${CRAWL4AI_URL:-http://crawl4ai:11235}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
     volumes:
       - backend_uploads:/app/uploads
       - backend_backups:/app/backups
@@ -157,6 +159,7 @@ services:
       args:
         VITE_AI_ANALYSIS_MODE: ${VITE_AI_ANALYSIS_MODE:-live}
         VITE_PROPERTY_ANALYSIS_DEMO: ${VITE_PROPERTY_ANALYSIS_DEMO:-false}
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
     container_name: pi-frontend-proxy
     restart: unless-stopped
     ports:

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Building2, AlertCircle } from 'lucide-react';
 import { authApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { GoogleSignInButton } from '../../components/auth/GoogleSignInButton';
 
 export const BuilderRegisterPage: React.FC = () => {
   const { setSession } = useAuth();
@@ -217,6 +218,8 @@ export const BuilderRegisterPage: React.FC = () => {
             {loading ? 'Submitting Application...' : 'Submit Builder Application'}
           </button>
         </form>
+
+        <GoogleSignInButton portal="builder" onError={setError} />
 
         <div className="pt-3 border-t border-slate-100 text-center text-xs text-slate-600">
           Already applied?{' '}

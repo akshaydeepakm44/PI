@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Building2, Lock, AlertCircle, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { GoogleSignInButton } from '../../components/auth/GoogleSignInButton';
 
 export const BuilderLoginPage: React.FC = () => {
   const { login } = useAuth();
@@ -84,6 +85,8 @@ export const BuilderLoginPage: React.FC = () => {
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
+
+        <GoogleSignInButton portal="builder" onError={setError} />
 
         <div className="pt-4 border-t border-slate-100 text-center text-xs text-slate-600 space-y-1">
           <p>

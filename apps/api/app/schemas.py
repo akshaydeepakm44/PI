@@ -95,6 +95,11 @@ class ForgotPasswordRequest(BaseModel):
     email: EmailStr
 
 
+class GoogleAuthRequest(BaseModel):
+    credential: str = Field(..., min_length=10)
+    portal: str = Field(default="customer", pattern="^(customer|builder|admin)$")
+
+
 class NotificationOut(BaseModel):
     id: int
     user_id: Optional[int] = None

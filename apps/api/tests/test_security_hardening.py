@@ -24,6 +24,7 @@ ALLOWLIST_PUBLIC = {
     ("POST", "/api/auth/customer/register"): "Public customer registration endpoint (rate-limited)",
     ("POST", "/api/auth/builder/register"): "Public builder registration endpoint (rate-limited; starts pending)",
     ("POST", "/api/auth/forgot-password"): "Public password-reset request endpoint (rate-limited)",
+    ("POST", "/api/auth/google"): "Public Google ID token sign-in/registration endpoint (rate-limited)",
     ("GET", "/api/notifications/stream"): "SSE notification stream (authenticates Bearer or query token inside handler)",
     ("POST", "/api/auth/login"): "Public credential login endpoint (rate-limited + throttled)",
     ("POST", "/api/auth/demo-login"): "Dev-only demo login endpoint (disabled in production)",

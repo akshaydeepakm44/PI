@@ -1,3 +1,4 @@
+import uuid
 from fastapi.testclient import TestClient
 from app.main import app
 from app.database import SessionLocal
@@ -8,10 +9,10 @@ from app.auth import hash_password, create_access_token
 def _create_admin_headers():
     db = SessionLocal()
     try:
-        u = db.query(models.User).filter(models.User.email == "portal_admin@hi-in.test").first()
+        u = db.query(models.User).filter(models.User.email == "portal_admin@hi-in.example").first()
         if not u:
             u = models.User(
-                email="portal_admin@hi-in.test",
+                email="portal_admin@hi-in.example",
                 hashed_password=hash_password("AdminPass123!"),
                 full_name="Portal Admin",
                 role="admin",
@@ -29,11 +30,12 @@ def _create_admin_headers():
 
 def test_customer_register_and_rbacs():
     client = TestClient(app)
+    suffix = uuid.uuid4().hex[:8]
     r = client.post(
         "/api/auth/customer/register",
         json={
             "full_name": "Priya Nair",
-            "email": "priya.nair@example.com",
+            "email": f"priya.{suffix}@example.com",
             "phone": "9876543210",
             "password": "Password123!",
             "confirm_password": "Password123!",
@@ -54,13 +56,14 @@ def test_customer_register_and_rbacs():
 def test_builder_approval_workflow_and_notifications():
     client = TestClient(app)
     admin_headers = _create_admin_headers()
+    suffix = uuid.uuid4().hex[:8]
 
     # 1. Builder registers -> starts as pending
     reg = client.post(
         "/api/auth/builder/register",
         json={
             "full_name": "Vikram Reddy",
-            "email": "vikram@sunriseinfra.example",
+            "email": f"vikram.{suffix}@sunriseinfra.example",
             "phone": "9848012345",
             "password": "BuilderPass123!",
             "company_name": "Sunrise Infra Developers",
@@ -191,3 +194,46 @@ def test_builder_approval_workflow_and_notifications():
         },
     )
     assert prop_blocked.status_code == 403
+
+
+def test_google_auth_customer_builder_and_admin_guard(monkeypatch):
+    client = TestClient(app)
+
+    def _fake_verify(cred: str):
+        if cred == "bad-token-value":
+            from fastapi import HTTPException
+            raise HTTPException(status_code=401, detail="Invalid Google ID token")
+        if cred.startswith("builder-"):
+            return {"email": "google.builder@example.com", "sub": "g-sub-b1", "name": "Google Builder", "email_verified": True}
+        if cred.startswith("admin-"):
+            return {"email": "portal_admin@hi-in.example", "sub": "g-sub-a1", "name": "Portal Admin", "email_verified": True}
+        if cred.startswith("newadmin-"):
+            return {"email": "stranger@example.com", "sub": "g-sub-s1", "name": "Stranger", "email_verified": True}
+        return {"email": "google.customer@example.com", "sub": "g-sub-c1", "name": "Google Customer", "email_verified": True}
+
+    monkeypatch.setattr("app.routers.auth._verify_google_id_token", _fake_verify)
+
+    # 1. Invalid token -> 401
+    r_bad = client.post("/api/auth/google", json={"credential": "bad-token-value", "portal": "customer"})
+    assert r_bad.status_code == 401
+
+    # 2. Customer Google sign-up -> active buyer
+    r_cust = client.post("/api/auth/google", json={"credential": "customer-id-token-12345", "portal": "customer"})
+    assert r_cust.status_code == 200
+    assert r_cust.json()["user"]["role"] == "buyer"
+
+    # 3. Builder Google sign-up -> pending seller, cannot create listing yet
+    r_bld = client.post("/api/auth/google", json={"credential": "builder-id-token-12345", "portal": "builder"})
+    assert r_bld.status_code == 200
+    assert r_bld.json()["user"]["role"] == "seller"
+    assert r_bld.json()["user"]["builder_status"] == "pending"
+
+    # 4. New unknown user cannot sign into admin portal via Google -> 403
+    r_stranger = client.post("/api/auth/google", json={"credential": "newadmin-id-token-12345", "portal": "admin"})
+    assert r_stranger.status_code == 403
+
+    # 5. Pre-existing admin user CAN sign in via Google
+    _create_admin_headers()
+    r_adm = client.post("/api/auth/google", json={"credential": "admin-id-token-12345", "portal": "admin"})
+    assert r_adm.status_code == 200
+    assert r_adm.json()["user"]["role"] == "admin"

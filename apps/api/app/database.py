@@ -42,6 +42,10 @@ def ensure_property_columns(target_engine=None):
                         conn.execute(text("ALTER TABLE users ADD COLUMN email_verified BOOLEAN NOT NULL DEFAULT 1"))
                     if "must_change_password" not in u_cols:
                         conn.execute(text("ALTER TABLE users ADD COLUMN must_change_password BOOLEAN NOT NULL DEFAULT 0"))
+                    if "auth_provider" not in u_cols:
+                        conn.execute(text("ALTER TABLE users ADD COLUMN auth_provider VARCHAR(30) NOT NULL DEFAULT 'local'"))
+                    if "google_sub" not in u_cols:
+                        conn.execute(text("ALTER TABLE users ADD COLUMN google_sub VARCHAR(255)"))
             else:
                 conn.execute(text("ALTER TABLE properties ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1"))
                 conn.execute(text("ALTER TABLE properties ADD COLUMN IF NOT EXISTS has_unpublished_changes BOOLEAN NOT NULL DEFAULT FALSE"))
@@ -50,6 +54,8 @@ def ensure_property_columns(target_engine=None):
                 conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS builder_status VARCHAR(50)"))
                 conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT TRUE"))
                 conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE"))
+                conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider VARCHAR(30) NOT NULL DEFAULT 'local'"))
+                conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub VARCHAR(255)"))
     except Exception:
         pass
 
@@ -86,5 +92,9 @@ def _on_after_create(target, connection, **kw):
                     connection.execute(text("ALTER TABLE users ADD COLUMN email_verified BOOLEAN NOT NULL DEFAULT 1"))
                 if "must_change_password" not in u_cols:
                     connection.execute(text("ALTER TABLE users ADD COLUMN must_change_password BOOLEAN NOT NULL DEFAULT 0"))
+                if "auth_provider" not in u_cols:
+                    connection.execute(text("ALTER TABLE users ADD COLUMN auth_provider VARCHAR(30) NOT NULL DEFAULT 'local'"))
+                if "google_sub" not in u_cols:
+                    connection.execute(text("ALTER TABLE users ADD COLUMN google_sub VARCHAR(255)"))
     except Exception:
         pass
