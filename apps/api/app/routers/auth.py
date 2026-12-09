@@ -55,7 +55,10 @@ def register(user_in: schemas.UserCreate, db: Session = Depends(get_db)):
 def login(credentials: schemas.UserLogin, request: Request, db: Session = Depends(get_db)):
     check_login_throttle(credentials.email, request)
     user = db.query(models.User).filter(models.User.email == credentials.email.lower()).first()
-    if not user or not verify_password(credentials.password, user.hashed_password):
+    if not user:
+        record_login_failure(credentials.email, request)
+        raise HTTPException(status_code=404, detail="User is not registered. Please register first.")
+    if not verify_password(credentials.password, user.hashed_password):
         record_login_failure(credentials.email, request)
         raise HTTPException(status_code=401, detail="Invalid email or password")
 

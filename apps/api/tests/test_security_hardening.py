@@ -363,18 +363,19 @@ def test_rate_limiter_returns_429_and_respects_trusted_proxy(monkeypatch, client
     assert get_client_ip(fake_req) == "203.0.113.9"
 
 
-# 8. Task F: Login throttling & uniform error message
+# 8. Task F: Login throttling & unregistered-user check
 def test_login_throttling_and_uniform_error(monkeypatch, client_and_users):
     client, users, _ = client_and_users
     monkeypatch.setattr(settings, "RATE_LIMIT_AUTH", "100/minute")
     monkeypatch.setattr(settings, "LOGIN_FAILURE_LIMIT", 3)
 
-    # Unknown email and wrong password produce identical 401 message
+    # Unknown email reports user is not registered; wrong password returns 401
     r_unknown = client.post("/api/auth/login", json={"email": "nobody@example.com", "password": "wrong"})
     r_wrong = client.post("/api/auth/login", json={"email": users["buyer"].email, "password": "wrong"})
-    assert r_unknown.status_code == 401
+    assert r_unknown.status_code == 404
+    assert "not registered" in r_unknown.json()["detail"].lower()
     assert r_wrong.status_code == 401
-    assert r_unknown.json()["detail"] == r_wrong.json()["detail"]
+    assert r_wrong.json()["detail"] == "Invalid email or password"
 
     # After 3 failures for buyer email, 4th attempt is throttled with 429
     client.post("/api/auth/login", json={"email": users["buyer"].email, "password": "wrong"})
