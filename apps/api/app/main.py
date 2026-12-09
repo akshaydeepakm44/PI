@@ -21,6 +21,8 @@ from app.routers import (
     feature_intelligence,
     documents,
     property_analysis,
+    builder,
+    notifications,
 )
 
 DEFAULT_INSECURE_SECRET = "hi_in_dev_only_secret_key_change_in_prod"
@@ -182,6 +184,8 @@ app.include_router(feature_intelligence.router, prefix=settings.API_V1_PREFIX)
 app.include_router(feature_intelligence.router, prefix="/api/v1")
 app.include_router(documents.router, prefix=settings.API_V1_PREFIX)
 app.include_router(property_analysis.router, prefix=settings.API_V1_PREFIX)
+app.include_router(builder.router, prefix=settings.API_V1_PREFIX)
+app.include_router(notifications.router, prefix=settings.API_V1_PREFIX)
 
 _SENSITIVE_SENTRY_KEYS = ("authorization", "cookie", "x-api-key", "password", "token", "secret", "api_key", "document", "raw_text")
 

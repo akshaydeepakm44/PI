@@ -1,6 +1,6 @@
 import datetime
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
@@ -58,8 +58,11 @@ def admin_update_listing_status(
     db: Session = Depends(get_db),
     admin: models.User = Depends(require_role(["admin"]))
 ):
-    if payload.status not in ("draft", "pending_review", "published", "suspended"):
-        raise HTTPException(status_code=400, detail="Invalid status. Must be draft, pending_review, published, or suspended")
+    if payload.status not in ("draft", "pending_review", "published", "suspended", "rejected", "archived"):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid status. Must be draft, pending_review, published, suspended, rejected, or archived",
+        )
 
     prop = db.query(models.Property).filter(models.Property.id == property_id).first()
     if not prop:
@@ -91,6 +94,15 @@ def admin_update_listing_status(
         details=f"Admin changed status of '{prop.name}' from {old_status} to {prop.status}. Reason: {payload.reason or 'Administrative review'}"
     )
     db.add(audit)
+    if prop.seller_id:
+        db.add(models.Notification(
+            user_id=prop.seller_id,
+            role_target=None,
+            event_type=f"LISTING_{prop.status.upper()}",
+            title=f"Listing {prop.status.replace('_', ' ').title()}",
+            message=f"'{prop.name}' status changed to {prop.status}. Reason: {payload.reason or 'Administrative review'}",
+            link_path="/builder/properties",
+        ))
     db.commit()
 
     return prop
@@ -613,3 +625,300 @@ async def get_domain_review_shortcut(
             "current_policy": dp_entry.get("policy") or "user_content_only",
         })
     return {"count": len(items), "domains": items}
+
+
+# --- ADMIN PORTAL DASHBOARD, BUILDER APPROVALS & CUSTOMERS ---
+
+def _serialize_builder_app(app_rec: models.BuilderApplication) -> dict:
+    u = app_rec.applicant
+    return {
+        "id": app_rec.id,
+        "user_id": app_rec.user_id,
+        "applicant_name": u.full_name if u else None,
+        "applicant_email": u.email if u else None,
+        "applicant_phone": u.phone if u else None,
+        "company_name": app_rec.company_name,
+        "website": app_rec.website,
+        "address": app_rec.address,
+        "gstin_cin": app_rec.gstin_cin,
+        "rera_registration": app_rec.rera_registration,
+        "authorized_rep_name": app_rec.authorized_rep_name,
+        "authorized_rep_phone": app_rec.authorized_rep_phone,
+        "documents": app_rec.documents or [],
+        "status": app_rec.status,
+        "admin_feedback": app_rec.admin_feedback,
+        "rejection_reason": app_rec.rejection_reason,
+        "reviewed_by": app_rec.reviewed_by,
+        "reviewed_at": app_rec.reviewed_at.isoformat() if app_rec.reviewed_at else None,
+        "created_at": app_rec.created_at.isoformat() if app_rec.created_at else None,
+        "updated_at": app_rec.updated_at.isoformat() if app_rec.updated_at else None,
+    }
+
+
+@router.get("/dashboard")
+def get_admin_dashboard(
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_role(["admin"])),
+):
+    total_customers = db.query(models.User).filter(models.User.role == "buyer").count()
+    total_builders = db.query(models.User).filter(models.User.role == "seller").count()
+    pending_builders = db.query(models.BuilderApplication).filter(models.BuilderApplication.status == "pending").count()
+    approved_builders = db.query(models.BuilderApplication).filter(models.BuilderApplication.status == "approved").count()
+    rejected_suspended_builders = (
+        db.query(models.BuilderApplication)
+        .filter(models.BuilderApplication.status.in_(["rejected", "suspended"]))
+        .count()
+    )
+    total_properties = db.query(models.Property).count()
+    published_properties = db.query(models.Property).filter(models.Property.status == "published").count()
+    pending_property_reviews = db.query(models.Property).filter(models.Property.status == "pending_review").count()
+    rejected_properties = db.query(models.Property).filter(models.Property.status.in_(["rejected", "suspended"])).count()
+    return {
+        "total_customers": total_customers,
+        "total_builders": total_builders,
+        "pending_builder_applications": pending_builders,
+        "approved_builders": approved_builders,
+        "rejected_suspended_builders": rejected_suspended_builders,
+        "total_properties": total_properties,
+        "published_properties": published_properties,
+        "pending_property_reviews": pending_property_reviews,
+        "rejected_properties": rejected_properties,
+    }
+
+
+@router.get("/builders")
+def admin_list_builders(
+    status_filter: Optional[str] = Query(default=None, alias="status"),
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_role(["admin"])),
+):
+    q = db.query(models.BuilderApplication)
+    if status_filter and status_filter != "all":
+        q = q.filter(models.BuilderApplication.status == status_filter)
+    apps = q.order_by(models.BuilderApplication.created_at.desc()).all()
+    return [_serialize_builder_app(a) for a in apps]
+
+
+@router.get("/builders/pending")
+def admin_list_pending_builders(
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_role(["admin"])),
+):
+    apps = (
+        db.query(models.BuilderApplication)
+        .filter(models.BuilderApplication.status == "pending")
+        .order_by(models.BuilderApplication.created_at.desc())
+        .all()
+    )
+    return [_serialize_builder_app(a) for a in apps]
+
+
+@router.get("/builders/{app_id}")
+def admin_get_builder_detail(
+    app_id: int,
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_role(["admin"])),
+):
+    app_rec = db.query(models.BuilderApplication).filter(models.BuilderApplication.id == app_id).first()
+    if not app_rec:
+        raise HTTPException(status_code=404, detail="Builder application not found")
+    return _serialize_builder_app(app_rec)
+
+
+@router.patch("/builders/{app_id}/approve")
+def admin_approve_builder(
+    app_id: int,
+    payload: Optional[schemas.BuilderActionRequest] = Body(default=None),
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_role(["admin"])),
+):
+    app_rec = db.query(models.BuilderApplication).filter(models.BuilderApplication.id == app_id).first()
+    if not app_rec:
+        raise HTTPException(status_code=404, detail="Builder application not found")
+    user = db.query(models.User).filter(models.User.id == app_rec.user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Applicant user not found")
+
+    app_rec.status = "approved"
+    app_rec.rejection_reason = None
+    if payload and payload.reason.strip():
+        app_rec.admin_feedback = payload.reason.strip()
+    app_rec.reviewed_by = admin.id
+    app_rec.reviewed_at = datetime.datetime.utcnow()
+    user.builder_status = "approved"
+    user.is_active = True
+
+    if not user.builder_profile:
+        db.add(models.Builder(
+            user_id=user.id,
+            name=app_rec.company_name,
+            registration_id=app_rec.rera_registration,
+            website=app_rec.website,
+            contact_email=user.email,
+            contact_phone=app_rec.authorized_rep_phone,
+        ))
+
+    db.add(models.Notification(
+        user_id=user.id,
+        role_target=None,
+        event_type="BUILDER_APPROVED",
+        title="Builder Application Approved",
+        message=f"Your builder account for {app_rec.company_name} has been approved. You can now create and submit property listings.",
+        link_path="/builder/dashboard",
+    ))
+    db.add(models.AuditLog(
+        user_id=admin.id,
+        action="BUILDER_APPROVED",
+        target_type="BuilderApplication",
+        target_id=app_rec.id,
+        details=f"Approved builder {app_rec.company_name}. Reason: {(payload.reason if payload else '') or 'Approved'}",
+    ))
+    db.commit()
+    db.refresh(app_rec)
+    return _serialize_builder_app(app_rec)
+
+
+@router.patch("/builders/{app_id}/reject")
+def admin_reject_builder(
+    app_id: int,
+    payload: schemas.BuilderActionRequest,
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_role(["admin"])),
+):
+    reason = (payload.reason or "").strip()
+    if len(reason) < 3:
+        raise HTTPException(status_code=422, detail="A rejection reason (min 3 characters) is required")
+    app_rec = db.query(models.BuilderApplication).filter(models.BuilderApplication.id == app_id).first()
+    if not app_rec:
+        raise HTTPException(status_code=404, detail="Builder application not found")
+    user = db.query(models.User).filter(models.User.id == app_rec.user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Applicant user not found")
+
+    app_rec.status = "rejected"
+    app_rec.rejection_reason = reason
+    app_rec.reviewed_by = admin.id
+    app_rec.reviewed_at = datetime.datetime.utcnow()
+    user.builder_status = "rejected"
+
+    db.add(models.Notification(
+        user_id=user.id,
+        role_target=None,
+        event_type="BUILDER_REJECTED",
+        title="Builder Application Rejected",
+        message=f"Your builder application for {app_rec.company_name} was rejected: {reason}",
+        link_path="/builder/application-status",
+    ))
+    db.add(models.AuditLog(
+        user_id=admin.id,
+        action="BUILDER_REJECTED",
+        target_type="BuilderApplication",
+        target_id=app_rec.id,
+        details=f"Rejected builder {app_rec.company_name}. Reason: {reason}",
+    ))
+    db.commit()
+    db.refresh(app_rec)
+    return _serialize_builder_app(app_rec)
+
+
+@router.patch("/builders/{app_id}/suspend")
+def admin_suspend_builder(
+    app_id: int,
+    payload: schemas.BuilderActionRequest,
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_role(["admin"])),
+):
+    reason = (payload.reason or "").strip()
+    if len(reason) < 3:
+        raise HTTPException(status_code=422, detail="A suspension reason (min 3 characters) is required")
+    app_rec = db.query(models.BuilderApplication).filter(models.BuilderApplication.id == app_id).first()
+    if not app_rec:
+        raise HTTPException(status_code=404, detail="Builder application not found")
+    user = db.query(models.User).filter(models.User.id == app_rec.user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Applicant user not found")
+
+    app_rec.status = "suspended"
+    app_rec.rejection_reason = reason
+    app_rec.reviewed_by = admin.id
+    app_rec.reviewed_at = datetime.datetime.utcnow()
+    user.builder_status = "suspended"
+
+    db.add(models.Notification(
+        user_id=user.id,
+        role_target=None,
+        event_type="BUILDER_SUSPENDED",
+        title="Builder Account Suspended",
+        message=f"Your builder account for {app_rec.company_name} was suspended: {reason}",
+        link_path="/builder/application-status",
+    ))
+    db.add(models.AuditLog(
+        user_id=admin.id,
+        action="BUILDER_SUSPENDED",
+        target_type="BuilderApplication",
+        target_id=app_rec.id,
+        details=f"Suspended builder {app_rec.company_name}. Reason: {reason}",
+    ))
+    db.commit()
+    db.refresh(app_rec)
+    return _serialize_builder_app(app_rec)
+
+
+@router.patch("/builders/{app_id}/request-info")
+def admin_request_builder_info(
+    app_id: int,
+    payload: schemas.BuilderActionRequest,
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_role(["admin"])),
+):
+    feedback = (payload.reason or "").strip()
+    if len(feedback) < 3:
+        raise HTTPException(status_code=422, detail="Feedback message (min 3 characters) is required")
+    app_rec = db.query(models.BuilderApplication).filter(models.BuilderApplication.id == app_id).first()
+    if not app_rec:
+        raise HTTPException(status_code=404, detail="Builder application not found")
+    user = db.query(models.User).filter(models.User.id == app_rec.user_id).first()
+
+    app_rec.admin_feedback = feedback
+    app_rec.reviewed_by = admin.id
+    app_rec.reviewed_at = datetime.datetime.utcnow()
+
+    if user:
+        db.add(models.Notification(
+            user_id=user.id,
+            role_target=None,
+            event_type="BUILDER_INFO_REQUESTED",
+            title="Additional Information Requested",
+            message=f"Admin requested more details for {app_rec.company_name}: {feedback}",
+            link_path="/builder/application-status",
+        ))
+    db.add(models.AuditLog(
+        user_id=admin.id,
+        action="BUILDER_INFO_REQUESTED",
+        target_type="BuilderApplication",
+        target_id=app_rec.id,
+        details=f"Requested info from {app_rec.company_name}: {feedback}",
+    ))
+    db.commit()
+    db.refresh(app_rec)
+    return _serialize_builder_app(app_rec)
+
+
+@router.get("/customers")
+def admin_list_customers(
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_role(["admin"])),
+):
+    customers = db.query(models.User).filter(models.User.role == "buyer").order_by(models.User.created_at.desc()).all()
+    return [
+        {
+            "id": c.id,
+            "full_name": c.full_name,
+            "email": c.email,
+            "phone": c.phone,
+            "is_active": c.is_active,
+            "email_verified": c.email_verified,
+            "created_at": c.created_at.isoformat() if c.created_at else None,
+        }
+        for c in customers
+    ]

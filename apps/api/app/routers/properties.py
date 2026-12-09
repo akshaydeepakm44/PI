@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_, desc, asc
 from app.database import get_db
 from app import models, schemas
-from app.auth import get_current_user, require_role, get_current_user_optional
+from app.auth import get_current_user, require_role, require_approved_builder, get_current_user_optional
 from app.services.pipeline import run_property_research
 from app.routers.feature_intelligence import async_precompute_property_intelligence, db_feature_cache
 from app.routers.uploads import invalidate_published_photo_cache
@@ -229,7 +229,7 @@ def create_property(
     prop_in: schemas.PropertyCreate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    seller: models.User = Depends(require_role(["seller", "admin"]))
+    seller: models.User = Depends(require_approved_builder)
 ):
     # Enforce seller provided / unverified rule
     new_prop = models.Property(
@@ -313,7 +313,7 @@ def update_property(
     prop_in: schemas.PropertyUpdate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    seller: models.User = Depends(require_role(["seller", "admin"]))
+    seller: models.User = Depends(require_approved_builder)
 ):
     prop = db.query(models.Property).filter(models.Property.id == property_id).first()
     if not prop:
@@ -404,7 +404,7 @@ def publish_property(
     property_id: int,
     payload: Optional[Dict[str, Any]] = Body(default=None),
     db: Session = Depends(get_db),
-    seller: models.User = Depends(require_role(["seller", "admin"])),
+    seller: models.User = Depends(require_approved_builder),
 ):
     prop = db.query(models.Property).filter(models.Property.id == property_id).first()
     if not prop:
@@ -461,7 +461,7 @@ def publish_property(
 def unpublish_property(
     property_id: int,
     db: Session = Depends(get_db),
-    seller: models.User = Depends(require_role(["seller", "admin"])),
+    seller: models.User = Depends(require_approved_builder),
 ):
     prop = db.query(models.Property).filter(models.Property.id == property_id).first()
     if not prop:
@@ -506,7 +506,7 @@ def get_seller_property_detail(
 def delete_property(
     property_id: int,
     db: Session = Depends(get_db),
-    seller: models.User = Depends(require_role(["seller", "admin"]))
+    seller: models.User = Depends(require_approved_builder)
 ):
     prop = db.query(models.Property).filter(models.Property.id == property_id).first()
     if not prop:

@@ -17,7 +17,93 @@ class UserLogin(BaseModel):
 
 class UserOut(UserBase):
     id: int
+    phone: Optional[str] = None
+    builder_status: Optional[str] = None
+    email_verified: bool = True
+    must_change_password: bool = False
     is_active: bool
+    created_at: datetime.datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class CustomerRegister(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=255)
+    email: EmailStr
+    phone: str = Field(..., min_length=7, max_length=30)
+    password: str = Field(..., min_length=6, max_length=128)
+    confirm_password: Optional[str] = None
+    accepted_terms: bool = True
+
+
+class BuilderRegister(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=255)
+    email: EmailStr
+    phone: str = Field(..., min_length=7, max_length=30)
+    password: str = Field(..., min_length=6, max_length=128)
+    company_name: str = Field(..., min_length=2, max_length=255)
+    website: Optional[str] = Field(default=None, max_length=255)
+    address: str = Field(..., min_length=4, max_length=1000)
+    gstin_cin: Optional[str] = Field(default=None, max_length=100)
+    rera_registration: Optional[str] = Field(default=None, max_length=120)
+    authorized_rep_name: str = Field(..., min_length=2, max_length=255)
+    authorized_rep_phone: str = Field(..., min_length=7, max_length=50)
+    documents: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class BuilderApplicationUpdate(BaseModel):
+    company_name: Optional[str] = Field(default=None, min_length=2, max_length=255)
+    website: Optional[str] = Field(default=None, max_length=255)
+    address: Optional[str] = Field(default=None, min_length=4, max_length=1000)
+    gstin_cin: Optional[str] = Field(default=None, max_length=100)
+    rera_registration: Optional[str] = Field(default=None, max_length=120)
+    authorized_rep_name: Optional[str] = Field(default=None, min_length=2, max_length=255)
+    authorized_rep_phone: Optional[str] = Field(default=None, min_length=7, max_length=50)
+    documents: Optional[List[Dict[str, Any]]] = None
+
+
+class BuilderApplicationOut(BaseModel):
+    id: int
+    user_id: int
+    applicant_name: Optional[str] = None
+    applicant_email: Optional[str] = None
+    applicant_phone: Optional[str] = None
+    company_name: str
+    website: Optional[str] = None
+    address: str
+    gstin_cin: Optional[str] = None
+    rera_registration: Optional[str] = None
+    authorized_rep_name: str
+    authorized_rep_phone: str
+    documents: List[Dict[str, Any]] = Field(default_factory=list)
+    status: str
+    admin_feedback: Optional[str] = None
+    rejection_reason: Optional[str] = None
+    reviewed_by: Optional[int] = None
+    reviewed_at: Optional[datetime.datetime] = None
+    created_at: datetime.datetime
+    updated_at: datetime.datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class BuilderActionRequest(BaseModel):
+    reason: str = Field(default="", max_length=1000)
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class NotificationOut(BaseModel):
+    id: int
+    user_id: Optional[int] = None
+    role_target: Optional[str] = None
+    event_type: str
+    title: str
+    message: str
+    link_path: Optional[str] = None
+    is_read: bool
     created_at: datetime.datetime
 
     model_config = ConfigDict(from_attributes=True)

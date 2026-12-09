@@ -10,15 +10,19 @@ import {
   Moon,
   Sun,
   Building2,
-  ShieldCheck
+  ShieldCheck,
+  UserPlus,
+  LogIn
 } from 'lucide-react';
+import { NotificationBell } from '../common/NotificationBell';
 
 export const PublicLayout: React.FC = () => {
-  const { user } = useAuth();
+  const { user, role, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [authChoiceMode, setAuthChoiceMode] = useState<'signin' | 'register' | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isDarkMode, setIsDarkMode] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -28,6 +32,7 @@ export const PublicLayout: React.FC = () => {
     const handleClickOutside = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
+        setAuthChoiceMode(null);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -45,44 +50,53 @@ export const PublicLayout: React.FC = () => {
 
   const isHome = location.pathname === '/';
   const isListings = location.pathname.startsWith('/directory') || location.pathname.startsWith('/projects');
-  const isBuilder = location.pathname.startsWith('/builder');
+  const isMap = location.pathname.startsWith('/map');
   const isPropertyAnalysis = location.pathname.startsWith('/property-analysis');
+
+  const initials = (user?.full_name || 'U')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((s) => s[0].toUpperCase())
+    .join('');
+
+  const dashboardPath =
+    role === 'admin'
+      ? '/admin/dashboard'
+      : role === 'seller'
+      ? user?.builder_status && user.builder_status !== 'approved'
+        ? '/builder/application-status'
+        : '/builder/dashboard'
+      : '/customer/dashboard';
+
+  const profilePath =
+    role === 'admin' ? '/admin/settings' : role === 'seller' ? '/builder/profile' : '/customer/profile';
 
   return (
     <div className="min-h-screen flex flex-col bg-[#fcfcfc] text-[#111111] antialiased font-sans">
-      {/* Top Navbar matching Image 1 (.portal-header) */}
+      {/* Top Navbar (.portal-header) */}
       <header className="portal-header">
-        {/* Brand Logo matching Image 1 */}
         <Link
           to="/"
           className="portal-logo"
-          onClick={() => setMenuOpen(false)}
+          onClick={() => {
+            setMenuOpen(false);
+            setAuthChoiceMode(null);
+          }}
         >
           PORTAL
         </Link>
 
-        {/* Primary Navigation matching Image 1 */}
+        {/* Primary Navigation */}
         <nav className="portal-primary-nav" aria-label="Main navigation">
-          <Link
-            to="/"
-            aria-current={isHome ? 'page' : undefined}
-            onClick={() => setMenuOpen(false)}
-          >
+          <Link to="/" aria-current={isHome ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
             Home
           </Link>
-          <Link
-            to="/directory"
-            aria-current={isListings ? 'page' : undefined}
-            onClick={() => setMenuOpen(false)}
-          >
-            Listings
+          <Link to="/directory" aria-current={isListings ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
+            Explore Properties
           </Link>
-          <Link
-            to="/builder"
-            aria-current={isBuilder ? 'page' : undefined}
-            onClick={() => setMenuOpen(false)}
-          >
-            Builder
+          <Link to="/map" aria-current={isMap ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
+            Locations
           </Link>
           <Link
             to="/property-analysis"
@@ -93,7 +107,7 @@ export const PublicLayout: React.FC = () => {
           </Link>
         </nav>
 
-        {/* Search Input in Top Bar matching Image 1 */}
+        {/* Search Input in Top Bar */}
         <form className="header-search" role="search" onSubmit={handleSearchSubmit}>
           <Search size={16} />
           <input
@@ -104,85 +118,147 @@ export const PublicLayout: React.FC = () => {
           />
         </form>
 
-        {/* User Account Trigger matching Image 1 & Dropdown matching Image 4 */}
-        <div className="header-actions" ref={menuRef} style={{ position: 'relative' }}>
-          <button
-            type="button"
-            className="account-trigger cursor-pointer"
-            aria-label="User account menu"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen(!menuOpen)}
-          >
-            <span className="account-avatar font-bold font-mono">
-              AR
-            </span>
-            <span className="account-copy">
-              <strong>Ananya Rao</strong>
-              <small>ananya.rao@example.com</small>
-            </span>
-            <ChevronDown size={14} className="text-[#5c5c5c]" />
-          </button>
-
-          {/* User Profile Dropdown Menu matching Image 4 */}
-          {menuOpen && (
-            <div className="account-menu">
-              <strong>Ananya Rao</strong>
-              <small>ananya.rao@example.com</small>
-
+        {/* Auth Actions / User Account Menu */}
+        <div className="header-actions flex items-center gap-2" ref={menuRef} style={{ position: 'relative' }}>
+          {isAuthenticated && user ? (
+            <>
+              <NotificationBell />
               <button
                 type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  navigate('/dashboard');
-                }}
+                className="account-trigger cursor-pointer"
+                aria-label="User account menu"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen(!menuOpen)}
               >
-                <Columns size={16} className="text-[#5c5c5c]" />
-                <span>Dashboard</span>
+                <span className="account-avatar font-bold font-mono">{initials}</span>
+                <span className="account-copy">
+                  <strong>{user.full_name}</strong>
+                  <small>{user.email}</small>
+                </span>
+                <ChevronDown size={14} className="text-[#5c5c5c]" />
               </button>
 
+              {menuOpen && (
+                <div className="account-menu">
+                  <strong>{user.full_name}</strong>
+                  <small>{user.email}</small>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      navigate(dashboardPath);
+                    }}
+                  >
+                    <Columns size={16} className="text-[#5c5c5c]" />
+                    <span>Dashboard</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      navigate(profilePath);
+                    }}
+                  >
+                    <User size={16} className="text-[#5c5c5c]" />
+                    <span>Profile</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      logout();
+                      navigate('/');
+                    }}
+                  >
+                    <LogOut size={16} className="text-[#5c5c5c]" />
+                    <span>Sign out</span>
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  navigate('/builder');
-                }}
+                onClick={() => setAuthChoiceMode(authChoiceMode === 'signin' ? null : 'signin')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold text-slate-800 border border-slate-300 bg-white hover:bg-slate-50 transition-colors"
               >
-                <Building2 size={16} className="text-[#5c5c5c]" />
-                <span>Builder Portal</span>
+                <LogIn size={15} />
+                <span>Sign In</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuthChoiceMode(authChoiceMode === 'register' ? null : 'register')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold text-white bg-[#10261a] hover:bg-[#193b28] transition-colors"
+              >
+                <UserPlus size={15} />
+                <span>Register</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  navigate('/admin');
-                }}
-              >
-                <ShieldCheck size={16} className="text-[#5c5c5c]" />
-                <span>Admin</span>
-              </button>
+              {authChoiceMode === 'signin' && (
+                <div className="account-menu" style={{ minWidth: '220px' }}>
+                  <strong className="text-xs uppercase tracking-wider text-slate-500">Sign In As</strong>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthChoiceMode(null);
+                      navigate('/customer/login');
+                    }}
+                  >
+                    <User size={16} className="text-[#5c5c5c]" />
+                    <span>Customer</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthChoiceMode(null);
+                      navigate('/builder/login');
+                    }}
+                  >
+                    <Building2 size={16} className="text-[#5c5c5c]" />
+                    <span>Builder</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthChoiceMode(null);
+                      navigate('/admin/login');
+                    }}
+                  >
+                    <ShieldCheck size={16} className="text-[#5c5c5c]" />
+                    <span>Admin</span>
+                  </button>
+                </div>
+              )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  navigate('/dashboard?tab=settings');
-                }}
-              >
-                <User size={16} className="text-[#5c5c5c]" />
-                <span>Account</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  navigate('/');
-                }}
-              >
-                <LogOut size={16} className="text-[#5c5c5c]" />
-                <span>Sign out</span>
-              </button>
+              {authChoiceMode === 'register' && (
+                <div className="account-menu" style={{ minWidth: '230px' }}>
+                  <strong className="text-xs uppercase tracking-wider text-slate-500">Create Account</strong>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthChoiceMode(null);
+                      navigate('/customer/register');
+                    }}
+                  >
+                    <User size={16} className="text-[#5c5c5c]" />
+                    <span>Register as Customer</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthChoiceMode(null);
+                      navigate('/builder/register');
+                    }}
+                  >
+                    <Building2 size={16} className="text-[#5c5c5c]" />
+                    <span>Register as Builder</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

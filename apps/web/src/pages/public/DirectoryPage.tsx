@@ -72,25 +72,43 @@ export const DirectoryPage: React.FC = () => {
     queryFn: () => propertyApi.getProperties()
   });
 
-  const liveProjects: ProjectListItem[] = useMemo(() => apiProperties.map((prop) => ({
-    id: prop.id,
-    slug: String(prop.id),
-    name: prop.name,
-    city: prop.city || 'Not provided',
-    location: prop.locality || 'Not provided',
-    builder: prop.seller_name || 'Not provided',
-    possession: prop.possession_date ? `Possession ${prop.possession_date}` : 'Not provided',
-    status: prop.construction_status || 'Published',
-    bhk: prop.property_type || 'Apartment',
-    acres: prop.area ? `${prop.area} ${prop.area_unit || 'sq ft'}` : 'Not provided',
-    homes: prop.unit_count ? prop.unit_count.toLocaleString() : 'Not provided',
-    floors: prop.floors ? String(prop.floors) : 'Not provided',
-    towers: prop.towers ? String(prop.towers) : 'Not provided',
-    price: prop.asking_price || 'Not provided',
-    rate: prop.total_price && prop.area ? `₹${Math.round(prop.total_price / prop.area).toLocaleString('en-IN')} / sq ft` : 'Not provided',
-    gallery: (prop.photos && prop.photos.length > 0) ? prop.photos.map((ph: any) => typeof ph === 'string' ? ph : ph.url) : ['/design/buyer-1.jpeg'],
-    configs: []
-  })), [apiProperties]);
+  const liveProjects: ProjectListItem[] = useMemo(() => apiProperties.map((prop) => {
+    const unitConfigs = Array.isArray(prop.modules_data?.unit_configurations)
+      ? prop.modules_data.unit_configurations
+      : [];
+    const configs = unitConfigs
+      .map((u: any) => {
+        const match = String(u?.bhk || '').match(/(\d+)/);
+        const bhk = match ? parseInt(match[1], 10) : 0;
+        return bhk > 0
+          ? {
+              bhk,
+              price: String(u?.price || prop.asking_price || 'Price on request'),
+              size: String(u?.area || prop.area || ''),
+            }
+          : null;
+      })
+      .filter((c): c is { bhk: number; price: string; size: string } => c !== null);
+    return {
+      id: prop.id,
+      slug: String(prop.id),
+      name: prop.name,
+      city: prop.city || 'Not provided',
+      location: prop.locality || 'Not provided',
+      builder: prop.seller_name || 'Not provided',
+      possession: prop.possession_date ? `Possession ${prop.possession_date}` : 'Not provided',
+      status: prop.construction_status || 'Published',
+      bhk: prop.property_type || 'Apartment',
+      acres: prop.area ? `${prop.area} ${prop.area_unit || 'sq ft'}` : 'Not provided',
+      homes: prop.unit_count ? prop.unit_count.toLocaleString() : 'Not provided',
+      floors: prop.floors ? String(prop.floors) : 'Not provided',
+      towers: prop.towers ? String(prop.towers) : 'Not provided',
+      price: prop.asking_price || 'Not provided',
+      rate: prop.total_price && prop.area ? `₹${Math.round(prop.total_price / prop.area).toLocaleString('en-IN')} / sq ft` : 'Not provided',
+      gallery: (prop.photos && prop.photos.length > 0) ? prop.photos.map((ph: any) => typeof ph === 'string' ? ph : ph.url) : ['/design/buyer-1.jpeg'],
+      configs,
+    };
+  }), [apiProperties]);
 
   const filteredProjects = useMemo(() => {
     return liveProjects.filter(project => {

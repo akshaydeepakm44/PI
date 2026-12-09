@@ -64,7 +64,7 @@ export const AIAssistantPage: React.FC = () => {
             </span>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight">AI Property Assistant</h1>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-              Interactive Mockup
+              Live Evidence Assistant
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">

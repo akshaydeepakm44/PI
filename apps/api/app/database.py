@@ -23,19 +23,33 @@ def ensure_property_columns(target_engine=None):
         with eng.begin() as conn:
             if str(eng.url).startswith("sqlite"):
                 rows = conn.execute(text("PRAGMA table_info(properties)")).fetchall()
-                if not rows:
-                    return
-                cols = {r[1] for r in rows}
-                if "version" not in cols:
-                    conn.execute(text("ALTER TABLE properties ADD COLUMN version INTEGER NOT NULL DEFAULT 1"))
-                if "has_unpublished_changes" not in cols:
-                    conn.execute(text("ALTER TABLE properties ADD COLUMN has_unpublished_changes BOOLEAN NOT NULL DEFAULT 0"))
-                if "published_snapshot" not in cols:
-                    conn.execute(text("ALTER TABLE properties ADD COLUMN published_snapshot JSON"))
+                if rows:
+                    cols = {r[1] for r in rows}
+                    if "version" not in cols:
+                        conn.execute(text("ALTER TABLE properties ADD COLUMN version INTEGER NOT NULL DEFAULT 1"))
+                    if "has_unpublished_changes" not in cols:
+                        conn.execute(text("ALTER TABLE properties ADD COLUMN has_unpublished_changes BOOLEAN NOT NULL DEFAULT 0"))
+                    if "published_snapshot" not in cols:
+                        conn.execute(text("ALTER TABLE properties ADD COLUMN published_snapshot JSON"))
+                u_rows = conn.execute(text("PRAGMA table_info(users)")).fetchall()
+                if u_rows:
+                    u_cols = {r[1] for r in u_rows}
+                    if "phone" not in u_cols:
+                        conn.execute(text("ALTER TABLE users ADD COLUMN phone VARCHAR(50)"))
+                    if "builder_status" not in u_cols:
+                        conn.execute(text("ALTER TABLE users ADD COLUMN builder_status VARCHAR(50)"))
+                    if "email_verified" not in u_cols:
+                        conn.execute(text("ALTER TABLE users ADD COLUMN email_verified BOOLEAN NOT NULL DEFAULT 1"))
+                    if "must_change_password" not in u_cols:
+                        conn.execute(text("ALTER TABLE users ADD COLUMN must_change_password BOOLEAN NOT NULL DEFAULT 0"))
             else:
                 conn.execute(text("ALTER TABLE properties ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1"))
                 conn.execute(text("ALTER TABLE properties ADD COLUMN IF NOT EXISTS has_unpublished_changes BOOLEAN NOT NULL DEFAULT FALSE"))
                 conn.execute(text("ALTER TABLE properties ADD COLUMN IF NOT EXISTS published_snapshot JSONB"))
+                conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(50)"))
+                conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS builder_status VARCHAR(50)"))
+                conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT TRUE"))
+                conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE"))
     except Exception:
         pass
 
@@ -61,5 +75,16 @@ def _on_after_create(target, connection, **kw):
                     connection.execute(text("ALTER TABLE properties ADD COLUMN has_unpublished_changes BOOLEAN NOT NULL DEFAULT 0"))
                 if "published_snapshot" not in cols:
                     connection.execute(text("ALTER TABLE properties ADD COLUMN published_snapshot JSON"))
+            u_rows = connection.execute(text("PRAGMA table_info(users)")).fetchall()
+            if u_rows:
+                u_cols = {r[1] for r in u_rows}
+                if "phone" not in u_cols:
+                    connection.execute(text("ALTER TABLE users ADD COLUMN phone VARCHAR(50)"))
+                if "builder_status" not in u_cols:
+                    connection.execute(text("ALTER TABLE users ADD COLUMN builder_status VARCHAR(50)"))
+                if "email_verified" not in u_cols:
+                    connection.execute(text("ALTER TABLE users ADD COLUMN email_verified BOOLEAN NOT NULL DEFAULT 1"))
+                if "must_change_password" not in u_cols:
+                    connection.execute(text("ALTER TABLE users ADD COLUMN must_change_password BOOLEAN NOT NULL DEFAULT 0"))
     except Exception:
         pass

@@ -43,18 +43,24 @@ export const LoginPage: React.FC = () => {
   // Handle Role-Based Login Execution
   const handleRoleLogin = async () => {
     setError(null);
+    if (import.meta.env.VITE_PROPERTY_ANALYSIS_DEMO !== 'true') {
+      if (selectedRole === 'seller') navigate('/builder/login');
+      else if (selectedRole === 'admin') navigate('/admin/login');
+      else navigate('/customer/login');
+      return;
+    }
     setLoading(true);
     try {
       await demoLogin(selectedRole);
       if (selectedRole === 'seller') {
-        navigate('/seller');
+        navigate('/builder/dashboard');
       } else if (selectedRole === 'admin') {
-        navigate('/admin');
+        navigate('/admin/dashboard');
       } else {
-        navigate('/buyer');
+        navigate('/customer/dashboard');
       }
     } catch (err: any) {
-      setError('Authentication failed. Please verify that the backend server is running.');
+      setError('Demo authentication failed. Please sign in with your email and password below.');
     } finally {
       setLoading(false);
     }
@@ -74,9 +80,11 @@ export const LoginPage: React.FC = () => {
         savedRole = '';
       }
       if (savedRole === 'admin') {
-        navigate('/admin/sources');
+        navigate('/admin/dashboard');
+      } else if (savedRole === 'seller') {
+        navigate('/builder/dashboard');
       } else {
-        navigate('/');
+        navigate('/customer/dashboard');
       }
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Invalid email or password. Please try again.');

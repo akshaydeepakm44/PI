@@ -69,6 +69,119 @@ def login(credentials: schemas.UserLogin, request: Request, db: Session = Depend
 def get_me(current_user: models.User = Depends(get_current_user)):
     return schemas.UserOut.model_validate(current_user)
 
+
+@router.post("/customer/register", response_model=schemas.Token, dependencies=[Depends(rate_limit_dep("auth"))])
+def customer_register(user_in: schemas.CustomerRegister, db: Session = Depends(get_db)):
+    if not user_in.accepted_terms:
+        raise HTTPException(status_code=400, detail="Terms and privacy consent is required")
+    if user_in.confirm_password is not None and user_in.password != user_in.confirm_password:
+        raise HTTPException(status_code=400, detail="Passwords do not match")
+
+    existing = db.query(models.User).filter(models.User.email == user_in.email.lower()).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="An account with this email already exists")
+
+    user = models.User(
+        email=user_in.email.lower(),
+        hashed_password=hash_password(user_in.password),
+        full_name=user_in.full_name.strip(),
+        phone=user_in.phone.strip(),
+        role="buyer",
+        email_verified=True,
+        is_active=True,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    db.add(models.AuditLog(
+        user_id=user.id,
+        action="CUSTOMER_REGISTERED",
+        target_type="User",
+        target_id=user.id,
+        details=f"Customer registered ({user.email})",
+    ))
+    db.commit()
+
+    token = create_access_token(data={"sub": user.id, "email": user.email, "role": user.role})
+    return schemas.Token(access_token=token, token_type="bearer", user=schemas.UserOut.model_validate(user))
+
+
+@router.post("/builder/register", response_model=schemas.Token, dependencies=[Depends(rate_limit_dep("auth"))])
+def builder_register(payload: schemas.BuilderRegister, db: Session = Depends(get_db)):
+    existing = db.query(models.User).filter(models.User.email == payload.email.lower()).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="An account with this email already exists")
+
+    user = models.User(
+        email=payload.email.lower(),
+        hashed_password=hash_password(payload.password),
+        full_name=payload.full_name.strip(),
+        phone=payload.phone.strip(),
+        role="seller",
+        builder_status="pending",
+        email_verified=True,
+        is_active=True,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    app_rec = models.BuilderApplication(
+        user_id=user.id,
+        company_name=payload.company_name.strip(),
+        website=(payload.website or "").strip() or None,
+        address=payload.address.strip(),
+        gstin_cin=(payload.gstin_cin or "").strip() or None,
+        rera_registration=(payload.rera_registration or "").strip() or None,
+        authorized_rep_name=payload.authorized_rep_name.strip(),
+        authorized_rep_phone=payload.authorized_rep_phone.strip(),
+        documents=payload.documents or [],
+        status="pending",
+    )
+    db.add(app_rec)
+    db.commit()
+    db.refresh(app_rec)
+
+    db.add(models.Notification(
+        user_id=None,
+        role_target="admin",
+        event_type="BUILDER_APPLICATION_SUBMITTED",
+        title="New Builder Application",
+        message=f"{app_rec.company_name} ({user.full_name}) submitted a builder registration request.",
+        link_path=f"/admin/builders/{app_rec.id}",
+    ))
+    db.add(models.AuditLog(
+        user_id=user.id,
+        action="BUILDER_APPLICATION_SUBMITTED",
+        target_type="BuilderApplication",
+        target_id=app_rec.id,
+        details=f"Builder application submitted for {app_rec.company_name} (status=pending)",
+    ))
+    db.commit()
+
+    token = create_access_token(data={"sub": user.id, "email": user.email, "role": user.role})
+    return schemas.Token(access_token=token, token_type="bearer", user=schemas.UserOut.model_validate(user))
+
+
+@router.post("/refresh", response_model=schemas.Token, dependencies=[Depends(rate_limit_dep("auth"))])
+def refresh_token(current_user: models.User = Depends(get_current_user)):
+    token = create_access_token(data={"sub": current_user.id, "email": current_user.email, "role": current_user.role})
+    return schemas.Token(access_token=token, token_type="bearer", user=schemas.UserOut.model_validate(current_user))
+
+
+@router.post("/logout")
+def logout(current_user: models.User = Depends(get_current_user)):
+    return {"ok": True, "message": "Signed out"}
+
+
+@router.post("/forgot-password", dependencies=[Depends(rate_limit_dep("auth"))])
+def forgot_password(payload: schemas.ForgotPasswordRequest):
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail="Automated password-reset email delivery is not configured yet (SMTP provider not set). Please contact platform support.",
+    )
+
 if settings.APP_ENV != "production":
     @router.post("/demo-login", response_model=schemas.Token, dependencies=[Depends(rate_limit_dep("auth"))])
     def demo_login(req: schemas.DemoLoginRequest, db: Session = Depends(get_db)):

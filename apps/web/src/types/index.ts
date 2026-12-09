@@ -1,11 +1,51 @@
 export type UserRole = 'seller' | 'buyer' | 'admin';
+export type BuilderStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 
 export interface User {
   id: number;
   email: string;
   full_name: string;
   role: UserRole;
+  phone?: string | null;
+  builder_status?: BuilderStatus | null;
+  email_verified?: boolean;
+  must_change_password?: boolean;
   is_active: boolean;
+  created_at: string;
+}
+
+export interface BuilderApplication {
+  id: number;
+  user_id: number;
+  applicant_name?: string | null;
+  applicant_email?: string | null;
+  applicant_phone?: string | null;
+  company_name: string;
+  website?: string | null;
+  address: string;
+  gstin_cin?: string | null;
+  rera_registration?: string | null;
+  authorized_rep_name: string;
+  authorized_rep_phone: string;
+  documents: Array<{ name: string; url: string; size?: number }>;
+  status: BuilderStatus;
+  admin_feedback?: string | null;
+  rejection_reason?: string | null;
+  reviewed_by?: number | null;
+  reviewed_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NotificationItem {
+  id: number;
+  user_id?: number | null;
+  role_target?: string | null;
+  event_type: string;
+  title: string;
+  message: string;
+  link_path?: string | null;
+  is_read: boolean;
   created_at: string;
 }
 
@@ -71,7 +111,8 @@ export interface Property {
   developer_profile?: string | null;
   modules_data?: Record<string, any> | null;
   verification_status: string;
-  status: 'draft' | 'published' | 'suspended';
+  status: 'draft' | 'pending_review' | 'published' | 'rejected' | 'suspended' | 'archived';
+  rera_number?: string | null;
   is_demo: boolean;
   views_count: number;
   created_at: string;

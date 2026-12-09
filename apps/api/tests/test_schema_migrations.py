@@ -22,7 +22,7 @@ def test_alembic_single_linear_head():
     script = ScriptDirectory.from_config(cfg)
     heads = script.get_heads()
     assert len(heads) == 1, f"Expected 1 Alembic head, found {heads}"
-    assert heads[0] == "d4e5f6a7b8c9"
+    assert heads[0] == "e5f6a7b8c9d0"
 
 
 def test_alembic_upgrade_head_schema_parity(tmp_path):

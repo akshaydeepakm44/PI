@@ -11,8 +11,12 @@ export const AdminListingsPage: React.FC = () => {
   const [modalProperty, setModalProperty] = useState<any>(null);
   const [targetStatus, setTargetStatus] = useState<string>('suspended');
   const [reason, setReason] = useState<string>('');
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [cityFilter, setCityFilter] = useState('all');
 
-  const { data: properties, isLoading } = useQuery({
+  const { data: properties = [], isLoading } = useQuery({
     queryKey: ['admin-properties'],
     queryFn: () => adminApi.getProperties()
   });
@@ -23,30 +27,99 @@ export const AdminListingsPage: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-properties'] });
       queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard-stats'] });
       queryClient.invalidateQueries({ queryKey: ['admin-audit-logs'] });
       setModalProperty(null);
       setReason('');
+      setModalError(null);
+    },
+    onError: (err: any) => {
+      const detail = err?.response?.data?.detail;
+      if (typeof detail === 'string') setModalError(detail);
+      else if (detail?.message) {
+        const miss = Array.isArray(detail.missing) ? ` Missing: ${detail.missing.map((m: any) => m.label || m.key || m).join(', ')}` : '';
+        setModalError(`${detail.message}${miss}`);
+      } else {
+        setModalError('Failed to update listing status.');
+      }
     }
   });
 
   const handleOpenModal = (prop: any, newStatus: string) => {
     setModalProperty(prop);
     setTargetStatus(newStatus);
-    setReason(newStatus === 'suspended' ? 'Suspicious pricing or incomplete documentation.' : 'Approved after verification.');
+    setModalError(null);
+    const defaultReasons: Record<string, string> = {
+      published: 'Approved after verification.',
+      rejected: 'Listing rejected due to incomplete or inaccurate details.',
+      suspended: 'Suspicious pricing or incomplete documentation.',
+      archived: 'Archived by administrator.',
+    };
+    setReason(defaultReasons[newStatus] || '');
   };
 
   if (isLoading) {
     return <LoadingSpinner message="Loading all platform properties..." />;
   }
 
+  const cities = Array.from(new Set(properties.map((p) => p.city).filter(Boolean)));
+  const filtered = properties.filter((p) => {
+    if (statusFilter !== 'all' && p.status !== statusFilter) return false;
+    if (cityFilter !== 'all' && p.city !== cityFilter) return false;
+    if (searchTerm.trim()) {
+      const q = searchTerm.toLowerCase();
+      const hit =
+        p.name?.toLowerCase().includes(q) ||
+        p.seller_name?.toLowerCase().includes(q) ||
+        (p.rera_number || '').toLowerCase().includes(q) ||
+        p.locality?.toLowerCase().includes(q);
+      if (!hit) return false;
+    }
+    return true;
+  });
+
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="bg-white p-6 rounded-lg border border-brand-border">
-        <h1 className="text-xl font-bold text-slate-900 tracking-tight">Listings Moderation & Hygiene</h1>
-        <p className="text-xs text-slate-500 mt-1">
-          Review all submitted listings, approve published properties, or suspend listings with audit documentation.
-        </p>
+      {/* Header + Filters */}
+      <div className="bg-white p-6 rounded-lg border border-brand-border space-y-4">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Listings Moderation & Hygiene</h1>
+          <p className="text-xs text-slate-500 mt-1">
+            Review submitted listings, approve for publication, or reject/suspend/archive with audit documentation.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-3 text-xs">
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search property, builder, locality, or RERA..."
+            className="flex-1 min-w-[220px] px-3 py-2 rounded-lg border border-slate-300"
+          />
+          <select
+            value={cityFilter}
+            onChange={(e) => setCityFilter(e.target.value)}
+            className="px-3 py-2 rounded-lg border border-slate-300 bg-white"
+          >
+            <option value="all">All Cities</option>
+            {cities.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="px-3 py-2 rounded-lg border border-slate-300 bg-white"
+          >
+            <option value="all">All Statuses</option>
+            <option value="pending_review">Pending Review</option>
+            <option value="published">Published</option>
+            <option value="draft">Draft</option>
+            <option value="rejected">Rejected</option>
+            <option value="suspended">Suspended</option>
+            <option value="archived">Archived</option>
+          </select>
+        </div>
       </div>
 
       {/* Table */}
@@ -65,7 +138,7 @@ export const AdminListingsPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {properties?.map((p) => (
+              {filtered.map((p) => (
                 <tr key={p.id} className="hover:bg-slate-50/60">
                   <td className="py-3 px-4 font-semibold text-slate-900">
                     <div className="flex items-center gap-2">
@@ -100,19 +173,36 @@ export const AdminListingsPage: React.FC = () => {
                     >
                       View
                     </Link>
-                    {p.status === 'published' ? (
+                    {p.status !== 'published' && (
+                      <button
+                        onClick={() => handleOpenModal(p, 'published')}
+                        className="text-xs font-semibold text-emerald-600 hover:text-emerald-800 underline"
+                      >
+                        Approve
+                      </button>
+                    )}
+                    {p.status !== 'rejected' && (
+                      <button
+                        onClick={() => handleOpenModal(p, 'rejected')}
+                        className="text-xs font-semibold text-amber-700 hover:text-amber-900 underline"
+                      >
+                        Reject
+                      </button>
+                    )}
+                    {p.status !== 'suspended' && (
                       <button
                         onClick={() => handleOpenModal(p, 'suspended')}
                         className="text-xs font-semibold text-rose-600 hover:text-rose-800 underline"
                       >
                         Suspend
                       </button>
-                    ) : (
+                    )}
+                    {p.status !== 'archived' && (
                       <button
-                        onClick={() => handleOpenModal(p, 'published')}
-                        className="text-xs font-semibold text-emerald-600 hover:text-emerald-800 underline"
+                        onClick={() => handleOpenModal(p, 'archived')}
+                        className="text-xs font-semibold text-slate-500 hover:text-slate-800 underline"
                       >
-                        Approve
+                        Archive
                       </button>
                     )}
                   </td>
@@ -130,7 +220,7 @@ export const AdminListingsPage: React.FC = () => {
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 capitalize">
-                  {targetStatus === 'suspended' ? 'Suspend Listing' : 'Approve Listing'}
+                  {targetStatus === 'published' ? 'Approve Listing' : `${targetStatus} Listing`}
                 </h3>
                 <span className="text-slate-500 text-[11px]">{modalProperty.name}</span>
               </div>
@@ -138,6 +228,10 @@ export const AdminListingsPage: React.FC = () => {
                 <X size={16} />
               </button>
             </div>
+
+            {modalError && (
+              <div className="p-2.5 rounded bg-rose-50 border border-rose-200 text-rose-700 text-xs">{modalError}</div>
+            )}
 
             <div>
               <label className="block font-semibold text-slate-700 mb-1">Audit Reason / Justification *</label>

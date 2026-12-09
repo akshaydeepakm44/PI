@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { User, UserRole } from '../types';
 import { authApi } from '../services/api';
 
@@ -8,89 +8,152 @@ interface AuthContextType {
   token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, pass: string) => Promise<void>;
-  register: (data: { email: string; password: string; full_name: string; role: string }) => Promise<void>;
+  login: (email: string, pass: string) => Promise<User>;
+  register: (data: { email: string; password: string; full_name: string; role: string }) => Promise<User>;
+  setSession: (token: string, user: User) => void;
+  refreshUser: () => Promise<User | null>;
   demoLogin: (role: UserRole) => Promise<void>;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const DEFAULT_ACTIVE_USER: User = {
-  id: 1,
-  email: 'buyer@hiin.io',
-  full_name: 'Akshay',
-  role: 'buyer',
-  created_at: new Date().toISOString(),
-  is_active: true
-};
+function readStoredUser(): User | null {
+  try {
+    const raw = localStorage.getItem('hi_in_user');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed.id === 'number' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function readStoredToken(): string | null {
+  try {
+    const tok = localStorage.getItem('hi_in_token');
+    if (!tok || tok === 'hiin_public_token') return null;
+    return tok;
+  } catch {
+    return null;
+  }
+}
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User>(() => {
-    const stored = localStorage.getItem('hi_in_user');
-    if (stored) {
-      try { return JSON.parse(stored); } catch (e) { /* use default */ }
+  const [user, setUser] = useState<User | null>(() => readStoredUser());
+  const [token, setToken] = useState<string | null>(() => readStoredToken());
+  const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(readStoredToken()));
+
+  const clearSession = useCallback(() => {
+    setToken(null);
+    setUser(null);
+    try {
+      localStorage.removeItem('hi_in_token');
+      localStorage.removeItem('hi_in_user');
+    } catch {
+      /* ignore storage errors */
     }
-    return DEFAULT_ACTIVE_USER;
-  });
-  const [token, setToken] = useState<string | null>(localStorage.getItem('hi_in_token') || 'hiin_public_token');
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  }, []);
+
+  const setSession = useCallback((nextToken: string, nextUser: User) => {
+    setToken(nextToken);
+    setUser(nextUser);
+    try {
+      localStorage.setItem('hi_in_token', nextToken);
+      localStorage.setItem('hi_in_user', JSON.stringify(nextUser));
+    } catch {
+      /* ignore storage errors */
+    }
+  }, []);
+
+  const refreshUser = useCallback(async (): Promise<User | null> => {
+    const currentTok = readStoredToken();
+    if (!currentTok) {
+      clearSession();
+      return null;
+    }
+    try {
+      const me = await authApi.getMe();
+      setUser(me);
+      localStorage.setItem('hi_in_user', JSON.stringify(me));
+      return me;
+    } catch {
+      clearSession();
+      return null;
+    }
+  }, [clearSession]);
 
   useEffect(() => {
-    localStorage.setItem('hi_in_user', JSON.stringify(user));
-    localStorage.setItem('hi_in_token', token || 'hiin_public_token');
-  }, [user, token]);
-
-  const login = async (email: string, pass: string) => {
-    try {
-      const res = await authApi.login(email, pass);
-      setToken(res.access_token);
-      setUser(res.user);
-      localStorage.setItem('hi_in_token', res.access_token);
-      localStorage.setItem('hi_in_user', JSON.stringify(res.user));
-    } catch (e) {
-      console.warn('Login failed');
-      throw e;
+    let active = true;
+    const initialTok = readStoredToken();
+    if (!initialTok) {
+      setIsLoading(false);
+      return;
     }
+    authApi
+      .getMe()
+      .then((me) => {
+        if (!active) return;
+        setUser(me);
+        localStorage.setItem('hi_in_user', JSON.stringify(me));
+      })
+      .catch(() => {
+        if (!active) return;
+        clearSession();
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [clearSession]);
+
+  useEffect(() => {
+    const onExpired = () => clearSession();
+    window.addEventListener('auth-session-expired', onExpired);
+    return () => window.removeEventListener('auth-session-expired', onExpired);
+  }, [clearSession]);
+
+  const login = async (email: string, pass: string): Promise<User> => {
+    const res = await authApi.login(email, pass);
+    setSession(res.access_token, res.user);
+    return res.user;
   };
 
-  const register = async (data: { email: string; password: string; full_name: string; role: string }) => {
-    try {
-      const res = await authApi.register(data);
-      setToken(res.access_token);
-      setUser(res.user);
-    } catch (e) {
-      console.warn('Fallback register');
-    }
+  const register = async (data: { email: string; password: string; full_name: string; role: string }): Promise<User> => {
+    const res = await authApi.register(data);
+    setSession(res.access_token, res.user);
+    return res.user;
   };
 
   const demoLogin = async (targetRole: UserRole) => {
-    setUser({
-      id: 1,
-      email: `${targetRole}@hiin.io`,
-      full_name: targetRole.toUpperCase(),
-      role: targetRole,
-      created_at: new Date().toISOString(),
-      is_active: true
-    });
+    const res = await authApi.demoLogin(targetRole);
+    setSession(res.access_token, res.user);
   };
 
   const logout = () => {
-    setUser(DEFAULT_ACTIVE_USER);
+    const tok = readStoredToken();
+    if (tok) {
+      authApi.logout().catch(() => {});
+    }
+    clearSession();
   };
 
   return (
     <AuthContext.Provider
       value={{
         user,
-        role: user.role,
+        role: user?.role ?? null,
         token,
-        isAuthenticated: true,
-        isLoading: false,
+        isAuthenticated: Boolean(token && user),
+        isLoading,
         login,
         register,
+        setSession,
+        refreshUser,
         demoLogin,
-        logout
+        logout,
       }}
     >
       {children}

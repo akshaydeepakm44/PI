@@ -27,6 +27,7 @@ import {
   FlaskConical
 } from 'lucide-react';
 import { Badge } from '../common/Badge';
+import { NotificationBell } from '../common/NotificationBell';
 
 export const AppLayout: React.FC = () => {
   const { user, role, logout, demoLogin } = useAuth();
@@ -35,42 +36,58 @@ export const AppLayout: React.FC = () => {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
-  const [notificationOpen, setNotificationOpen] = useState(false);
+
+  const isBuilderApproved = !user?.builder_status || user.builder_status === 'approved';
 
   // Dynamic Navigation definitions based on active role
   const getNavItems = () => {
     if (role === 'seller') {
+      if (!isBuilderApproved) {
+        return [
+          { label: 'Application Status', path: '/builder/application-status', icon: ShieldAlert },
+          { label: 'Company Profile', path: '/builder/profile', icon: Building2 },
+        ];
+      }
       return [
-        { label: 'Dashboard', path: '/seller', icon: LayoutDashboard },
-        { label: 'New Listing', path: '/seller/new-listing', icon: PlusCircle },
-        { label: 'My Listings', path: '/seller/listings', icon: Building2 },
+        { label: 'Dashboard', path: '/builder/dashboard', icon: LayoutDashboard },
+        { label: 'My Listings', path: '/builder/properties', icon: Building2 },
+        { label: 'Create Listing', path: '/builder/properties/create', icon: PlusCircle },
+        { label: 'Documents', path: '/builder/documents', icon: FlaskConical },
         { label: 'Buyer Enquiries', path: '/seller/enquiries', icon: MessageSquare },
-        { label: 'Listing Analytics', path: '/seller/analytics', icon: BarChart3 }
+        { label: 'Listing Analytics', path: '/seller/analytics', icon: BarChart3 },
+        { label: 'Company Profile', path: '/builder/profile', icon: ShieldAlert },
       ];
     }
 
     if (role === 'admin') {
       return [
-        { label: 'Admin Overview', path: '/admin', icon: LayoutDashboard },
+        { label: 'Overview Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
+        { label: 'Builder Applications', path: '/admin/builders', icon: ShieldAlert },
+        { label: 'Listing Approvals', path: '/admin/properties', icon: Building2 },
+        { label: 'Customers', path: '/admin/customers', icon: Compass },
         { label: 'Analysis Review', path: '/admin/analysis-review', icon: Sparkles },
-        { label: 'All Listings', path: '/admin/listings', icon: Building2 },
-        { label: 'Research Jobs', path: '/admin/jobs', icon: Compass },
         { label: 'Data Sources', path: '/admin/sources', icon: Database },
+        { label: 'Research Jobs', path: '/admin/jobs', icon: Navigation },
         { label: 'Quality Issues', path: '/admin/issues', icon: AlertTriangle },
-        { label: 'Audit Log', path: '/admin/audit-log', icon: History }
+        { label: 'Notifications', path: '/admin/notifications', icon: Bell },
+        { label: 'Reports & Analytics', path: '/admin/reports', icon: BarChart3 },
+        { label: 'Audit Log', path: '/admin/audit-log', icon: History },
+        { label: 'Settings', path: '/admin/settings', icon: ArrowRightLeft },
       ];
     }
 
-    // Default: Buyer navigation
+    // Default: Customer navigation
     return [
-      { label: 'Property Discovery', path: '/buyer', icon: Compass },
-      { label: 'AI Assistant', path: '/buyer/assistant', icon: Bot },
-      { label: 'Interactive Map', path: '/buyer/map', icon: MapPin },
-      { label: 'My Wishlist', path: '/buyer/wishlist', icon: Heart },
+      { label: 'Dashboard', path: '/customer/dashboard', icon: LayoutDashboard },
+      { label: 'Explore Properties', path: '/customer/properties', icon: Compass },
+      { label: 'Saved Properties', path: '/customer/saved', icon: Heart },
       { label: 'Compare Properties', path: '/buyer/compare', icon: Scale },
       { label: 'My Commute', path: '/buyer/commute', icon: Navigation },
+      { label: 'Interactive Map', path: '/buyer/map', icon: MapPin },
       { label: 'My Enquiries', path: '/buyer/enquiries', icon: MessageSquare },
-      { label: 'Property analysis', path: '/property-analysis', icon: FlaskConical },
+      { label: 'Notifications', path: '/customer/notifications', icon: Bell },
+      { label: 'Property Analysis', path: '/property-analysis', icon: FlaskConical },
+      { label: 'My Profile', path: '/customer/profile', icon: Bot },
     ];
   };
 
@@ -238,35 +255,7 @@ export const AppLayout: React.FC = () => {
 
           {/* Top Actions */}
           <div className="flex items-center gap-3">
-
-
-            {/* Notification Icon */}
-            <div className="relative">
-              <button
-                onClick={() => setNotificationOpen(!notificationOpen)}
-                className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-full relative transition-colors"
-                title="Notifications"
-              >
-                <Bell size={18} />
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-emerald-500 rounded-full ring-2 ring-white"></span>
-              </button>
-
-              {notificationOpen && (
-                <div className="absolute right-0 mt-2 w-72 bg-white rounded-lg shadow-lg border border-slate-200 p-3 z-50 text-xs">
-                  <div className="font-semibold text-slate-800 border-b border-slate-100 pb-2 mb-2">Notifications</div>
-                  <div className="space-y-2">
-                    <div className="p-2 bg-slate-50 rounded border border-slate-100">
-                      <span className="font-medium text-slate-800 block">System Initialized</span>
-                      <span className="text-slate-500 text-[11px] block mt-0.5">Phase 1 database and test records ready.</span>
-                    </div>
-                    <div className="p-2 bg-blue-50/50 rounded border border-blue-100">
-                      <span className="font-medium text-blue-900 block">AI Assistance Placeholder</span>
-                      <span className="text-blue-700 text-[11px] block mt-0.5">Typed report interface ready for Phase 2 integration.</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
+            <NotificationBell />
 
             {/* User Profile Menu */}
             <div className="relative">
@@ -275,7 +264,7 @@ export const AppLayout: React.FC = () => {
                 className="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full hover:bg-slate-100 border border-slate-200 transition-colors"
               >
                 <div className="w-6 h-6 rounded-full bg-brand-primary text-white flex items-center justify-center text-xs font-bold">
-                  {user?.full_name ? user.full_name[0] : 'U'}
+                  {user?.full_name ? user.full_name[0].toUpperCase() : 'U'}
                 </div>
                 <span className="text-xs font-medium text-slate-700 hidden sm:inline">{user?.full_name || 'Guest'}</span>
               </button>
@@ -285,33 +274,37 @@ export const AppLayout: React.FC = () => {
                   <div className="px-3 py-2 border-b border-slate-100">
                     <span className="font-semibold text-slate-800 block">{user?.full_name}</span>
                     <span className="text-slate-500 block text-[11px]">{user?.email}</span>
-                    <Badge variant="demo" className="mt-1.5 text-[10px]">Role: {role}</Badge>
+                    <Badge variant="verified" className="mt-1.5 text-[10px]">
+                      Role: {role === 'seller' ? 'Builder' : role === 'buyer' ? 'Customer' : role}
+                    </Badge>
                   </div>
-                  <div className="py-1">
-                    <div className="px-3 py-1 text-[10px] uppercase font-mono text-slate-400">Switch Demo Role</div>
-                    <button
-                      onClick={() => handleRoleSwitch('seller')}
-                      className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center justify-between"
-                    >
-                      <span>Seller / Builder</span>
-                      {role === 'seller' && <span className="text-emerald-600 font-bold">✓</span>}
-                    </button>
-                    <button
-                      onClick={() => handleRoleSwitch('buyer')}
-                      className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center justify-between"
-                    >
-                      <span>Buyer</span>
-                      {role === 'buyer' && <span className="text-emerald-600 font-bold">✓</span>}
-                    </button>
-                    <button
-                      onClick={() => handleRoleSwitch('admin')}
-                      className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center justify-between"
-                    >
-                      <span>Platform Admin</span>
-                      {role === 'admin' && <span className="text-emerald-600 font-bold">✓</span>}
-                    </button>
-                  </div>
-                  <div className="border-t border-slate-100 pt-1">
+                  {import.meta.env.VITE_PROPERTY_ANALYSIS_DEMO === 'true' && (
+                    <div className="py-1 border-b border-slate-100">
+                      <div className="px-3 py-1 text-[10px] uppercase font-mono text-slate-400">Switch Demo Role</div>
+                      <button
+                        onClick={() => handleRoleSwitch('seller')}
+                        className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center justify-between"
+                      >
+                        <span>Seller / Builder</span>
+                        {role === 'seller' && <span className="text-emerald-600 font-bold">✓</span>}
+                      </button>
+                      <button
+                        onClick={() => handleRoleSwitch('buyer')}
+                        className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center justify-between"
+                      >
+                        <span>Customer</span>
+                        {role === 'buyer' && <span className="text-emerald-600 font-bold">✓</span>}
+                      </button>
+                      <button
+                        onClick={() => handleRoleSwitch('admin')}
+                        className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center justify-between"
+                      >
+                        <span>Platform Admin</span>
+                        {role === 'admin' && <span className="text-emerald-600 font-bold">✓</span>}
+                      </button>
+                    </div>
+                  )}
+                  <div className="pt-1">
                     <button
                       onClick={() => { logout(); navigate('/'); }}
                       className="w-full text-left px-3 py-1.5 text-rose-600 hover:bg-rose-50 flex items-center gap-2"
@@ -325,6 +318,26 @@ export const AppLayout: React.FC = () => {
             </div>
           </div>
         </header>
+
+        {/* Mobile Drawer */}
+        {mobileMenuOpen && (
+          <div className="md:hidden bg-brand-sidebar text-white p-3 space-y-1 border-b border-slate-800">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-3 px-3 py-2 rounded-md text-sm text-slate-200 hover:bg-slate-800"
+                >
+                  <Icon size={16} />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        )}
 
         {/* Body Canvas */}
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">

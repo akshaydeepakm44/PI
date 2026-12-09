@@ -279,12 +279,12 @@ export const AIAssistantChat: React.FC<AIAssistantChatProps> = ({
       .replace(/\*(.*?)\*/g, '<em class="text-slate-600">$1</em>');
   };
 
-  const sampleName = property?.name || 'Sea Breeze Tower Apartment';
-  const sampleLocality = property?.locality ? `${property.locality}, ${property.city || 'Visakhapatnam'}` : 'Madhurawada, Visakhapatnam';
-  const samplePrice = property?.asking_price || '₹85 lakh';
-  const sampleType = property?.property_type ? property.property_type.replace('_', ' ') : 'Apartment';
-  const sampleArea = property?.area ? `${property.area.toLocaleString()} ${property.area_unit || 'sq. ft.'}` : '1,450 sq. ft.';
-  const samplePhoto = property?.photos?.[0]?.url || '/assets/ramez_seapoint.jpg';
+  const sampleName = property?.name || 'Select a Property';
+  const sampleLocality = property?.locality ? `${property.locality}, ${property.city || ''}`.replace(/,\s*$/, '') : 'Location not selected';
+  const samplePrice = property?.asking_price || 'Price on request';
+  const sampleType = property?.property_type ? property.property_type.replace('_', ' ') : 'Property';
+  const sampleArea = property?.area ? `${property.area.toLocaleString()} ${property.area_unit || 'sq. ft.'}` : 'Area not specified';
+  const samplePhoto = property?.photos?.[0]?.url || '/design/buyer-1.jpeg';
 
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-xs flex flex-col h-[700px] max-h-[85vh] overflow-hidden">
@@ -547,7 +547,7 @@ export const AIAssistantChat: React.FC<AIAssistantChatProps> = ({
 
         <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400 px-1">
           <span>Press <kbd className="font-mono bg-slate-100 px-1 py-0.5 rounded border border-slate-200">Enter ↵</kbd> to send</span>
-          <span className="italic">Responses simulated for presentation purposes • Not legal advice</span>
+          <span className="italic">Evidence-backed AI responses • Not legal advice</span>
         </div>
       </div>
     </div>

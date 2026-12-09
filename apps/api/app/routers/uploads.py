@@ -13,7 +13,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import models
-from app.auth import get_current_user, get_current_user_optional, require_role
+from app.auth import get_current_user, get_current_user_optional, require_role, require_approved_builder
 from app.config import settings
 from app.database import get_db
 from app.services.document_pipeline import validate_magic_bytes
@@ -195,7 +195,7 @@ async def upload_photo(
     request: Request,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(require_role(["seller", "admin"])),
+    current_user: models.User = Depends(require_approved_builder),
 ):
     _check_rate_limit(request)
     ext = os.path.splitext(file.filename or "")[1].lower()
@@ -299,7 +299,7 @@ async def upload_document(
     request: Request,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(require_role(["seller", "admin"])),
+    current_user: models.User = Depends(require_approved_builder),
 ):
     _check_rate_limit(request)
     ext = os.path.splitext(file.filename or "")[1].lower()

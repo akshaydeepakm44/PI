@@ -65,7 +65,7 @@ export const PropertyDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const propertyId = parseInt(id || '1', 10);
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
 
   // Navigation and active section spy
@@ -75,14 +75,57 @@ export const PropertyDetailPage: React.FC = () => {
   const [amenityFilter, setAmenityFilter] = useState<'All' | 'Indoor' | 'Outdoor'>('All');
   const [viewAllAmenities, setViewAllAmenities] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+  const [saveBusy, setSaveBusy] = useState(false);
 
   // Modals state
   const [floorModalUnit, setFloorModalUnit] = useState<any | null>(null);
   const [galleryModalOpen, setGalleryModalOpen] = useState(false);
   const [masterPlanModalOpen, setMasterPlanModalOpen] = useState(false);
   const [contactModalOpen, setContactModalOpen] = useState(false);
+  const [contactName, setContactName] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
+  const [contactConfig, setContactConfig] = useState('');
+  const [contactMessage, setContactMessage] = useState('');
+  const [contactSubmitting, setContactSubmitting] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
+  const [contactSuccess, setContactSuccess] = useState<string | null>(null);
   const [aiAssistantOpen, setAiAssistantOpen] = useState(false);
   const [aiAssistantPrompt, setAiAssistantPrompt] = useState<string>('');
+
+  const { data: wishlistItems = [] } = useQuery({
+    queryKey: ['user-wishlist'],
+    queryFn: () => wishlistApi.getWishlist(),
+    enabled: isAuthenticated && propertyId > 0,
+  });
+
+  useEffect(() => {
+    if (Array.isArray(wishlistItems)) {
+      setIsSaved(wishlistItems.some((item: any) => item.property_id === propertyId || item.property?.id === propertyId));
+    }
+  }, [wishlistItems, propertyId]);
+
+  const handleToggleSave = async () => {
+    if (!isAuthenticated) {
+      navigate('/customer/login');
+      return;
+    }
+    if (saveBusy || propertyId <= 0) return;
+    setSaveBusy(true);
+    try {
+      if (isSaved) {
+        await wishlistApi.removeFromWishlist(propertyId);
+        setIsSaved(false);
+      } else {
+        await wishlistApi.addToWishlist(propertyId);
+        setIsSaved(true);
+      }
+      queryClient.invalidateQueries({ queryKey: ['user-wishlist'] });
+    } catch {
+      /* keep current state on error */
+    } finally {
+      setSaveBusy(false);
+    }
+  };
 
   const handleAskFollowUp = (context: string) => {
     setAiAssistantPrompt(context);
@@ -434,8 +477,9 @@ export const PropertyDetailPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setIsSaved(!isSaved)}
-              className="px-4 py-2 rounded-md border border-[#ddd] bg-white text-xs font-semibold text-[#111] hover:bg-[#f7f7f7] flex items-center gap-1.5 transition-colors cursor-pointer"
+              onClick={handleToggleSave}
+              disabled={saveBusy}
+              className="px-4 py-2 rounded-md border border-[#ddd] bg-white text-xs font-semibold text-[#111] hover:bg-[#f7f7f7] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
             >
               <Bookmark size={15} fill={isSaved ? '#10261a' : 'none'} />
               <span>{isSaved ? 'Saved' : 'Save project'}</span>
@@ -1242,8 +1286,9 @@ export const PropertyDetailPage: React.FC = () => {
 
                 <button
                   type="button"
-                  className="button button--secondary w-full"
-                  onClick={() => setIsSaved(!isSaved)}
+                  className="button button--secondary w-full disabled:opacity-60"
+                  onClick={handleToggleSave}
+                  disabled={saveBusy}
                 >
                   <Bookmark size={16} fill={isSaved ? 'currentColor' : 'none'} />
                   <span>{isSaved ? 'Project saved' : 'Save project'}</span>
@@ -1322,11 +1367,20 @@ export const PropertyDetailPage: React.FC = () => {
               </div>
               <div className="p-3 bg-[#eef7f1] rounded-lg">
                 <dt className="text-[10px] text-[#1e6b3a] uppercase font-mono font-bold">Efficiency ratio</dt>
-                <dd className="text-sm font-bold text-[#1e6b3a]">69.0%</dd>
+                <dd className="text-sm font-bold text-[#1e6b3a]">
+                  {(() => {
+                    const sba = Number(floorModalUnit.size);
+                    const carpet = Number(floorModalUnit.facts?.[0]);
+                    if (sba > 0 && carpet > 0 && carpet <= sba) {
+                      return `${((carpet / sba) * 100).toFixed(1)}%`;
+                    }
+                    return 'Not provided';
+                  })()}
+                </dd>
               </div>
               <div className="p-3 bg-[#f7f7f7] rounded-lg">
                 <dt className="text-[10px] text-[#767676] uppercase font-mono">Starting price</dt>
-                <dd className="text-sm font-bold text-[#111]">₹{floorModalUnit.price} Cr</dd>
+                <dd className="text-sm font-bold text-[#111]">{floorModalUnit.price}</dd>
               </div>
             </dl>
 
@@ -1468,18 +1522,55 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
 
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                // Contact request handled without fake alert
-                setContactModalOpen(false);
+                if (!isAuthenticated) {
+                  setContactModalOpen(false);
+                  navigate('/customer/login');
+                  return;
+                }
+                setContactError(null);
+                setContactSuccess(null);
+                setContactSubmitting(true);
+                try {
+                  const fullName = contactName.trim() || user?.full_name || 'Buyer';
+                  const msgPrefix = contactConfig ? `[Interested in: ${contactConfig}] ` : '';
+                  const msgBody =
+                    contactMessage.trim() ||
+                    (property?.name ? `Hi, I am interested in ${property.name}. Please share availability.` : 'Interested in this property.');
+                  await enquiryApi.submitEnquiry({
+                    property_id: propertyId,
+                    buyer_name: fullName,
+                    buyer_email: user?.email || '',
+                    buyer_phone: contactPhone.trim(),
+                    message: `${msgPrefix}${msgBody}`,
+                  });
+                  setContactSuccess('Enquiry sent to the builder.');
+                  queryClient.invalidateQueries({ queryKey: ['buyer-enquiries'] });
+                  window.setTimeout(() => {
+                    setContactModalOpen(false);
+                    setContactSuccess(null);
+                  }, 1200);
+                } catch (err: any) {
+                  setContactError(err?.response?.data?.detail || 'Could not send enquiry. Please sign in and try again.');
+                } finally {
+                  setContactSubmitting(false);
+                }
               }}
               className="space-y-3 text-xs"
             >
+              {contactError && (
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700">{contactError}</div>
+              )}
+              {contactSuccess && (
+                <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700">{contactSuccess}</div>
+              )}
               <div>
                 <label className="font-semibold block mb-1">Your Full Name</label>
                 <input
                   type="text"
-                  defaultValue={user?.full_name || ''}
+                  value={contactName || user?.full_name || ''}
+                  onChange={(e) => setContactName(e.target.value)}
                   placeholder="Enter your full name"
                   required
                   className="w-full p-2.5 rounded-lg border border-[#ddd] focus:outline-none focus:border-[#10261a]"
@@ -1489,7 +1580,8 @@ export const PropertyDetailPage: React.FC = () => {
                 <label className="font-semibold block mb-1">Mobile Number</label>
                 <input
                   type="tel"
-                  defaultValue=""
+                  value={contactPhone}
+                  onChange={(e) => setContactPhone(e.target.value)}
                   placeholder="Enter mobile number"
                   required
                   className="w-full p-2.5 rounded-lg border border-[#ddd] focus:outline-none focus:border-[#10261a]"
@@ -1497,11 +1589,15 @@ export const PropertyDetailPage: React.FC = () => {
               </div>
               <div>
                 <label className="font-semibold block mb-1">Interested Configuration</label>
-                <select className="w-full p-2.5 rounded-lg border border-[#ddd] focus:outline-none focus:border-[#10261a] bg-white">
+                <select
+                  value={contactConfig}
+                  onChange={(e) => setContactConfig(e.target.value)}
+                  className="w-full p-2.5 rounded-lg border border-[#ddd] focus:outline-none focus:border-[#10261a] bg-white"
+                >
                   {filteredUnits.length > 0 ? filteredUnits.map((u: any, idx: number) => (
-                    <option key={idx}>{u.bhk} BHK ({u.size} sq ft) — ₹{u.price} Cr</option>
+                    <option key={idx} value={`${u.bhk} BHK (${u.size} sq ft)`}>{u.bhk} BHK ({u.size} sq ft) — {u.price}</option>
                   )) : (
-                    <option>General inquiry / All available units</option>
+                    <option value="General inquiry">General inquiry / All available units</option>
                   )}
                 </select>
               </div>
@@ -1510,7 +1606,8 @@ export const PropertyDetailPage: React.FC = () => {
                 <textarea
                   rows={3}
                   placeholder="Ask for current floor rise offers, site visit or brochure..."
-                  defaultValue={property?.name ? `Hi, I am interested in ${property.name}. Please share availability.` : ''}
+                  value={contactMessage}
+                  onChange={(e) => setContactMessage(e.target.value)}
                   className="w-full p-2.5 rounded-lg border border-[#ddd] focus:outline-none focus:border-[#10261a]"
                 />
               </div>
@@ -1523,8 +1620,8 @@ export const PropertyDetailPage: React.FC = () => {
                 >
                   Cancel
                 </button>
-                <button type="submit" className="button button--primary">
-                  Submit Request
+                <button type="submit" disabled={contactSubmitting} className="button button--primary disabled:opacity-60">
+                  {contactSubmitting ? 'Sending...' : 'Submit Request'}
                 </button>
               </div>
             </form>

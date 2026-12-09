@@ -21,6 +21,10 @@ ALLOWLIST_PUBLIC = {
     ("GET", "/health"): "Public liveness/readiness health probe",
     ("GET", "/api/health"): "Public liveness/readiness health probe under /api",
     ("POST", "/api/auth/register"): "Public account registration endpoint",
+    ("POST", "/api/auth/customer/register"): "Public customer registration endpoint (rate-limited)",
+    ("POST", "/api/auth/builder/register"): "Public builder registration endpoint (rate-limited; starts pending)",
+    ("POST", "/api/auth/forgot-password"): "Public password-reset request endpoint (rate-limited)",
+    ("GET", "/api/notifications/stream"): "SSE notification stream (authenticates Bearer or query token inside handler)",
     ("POST", "/api/auth/login"): "Public credential login endpoint (rate-limited + throttled)",
     ("POST", "/api/auth/demo-login"): "Dev-only demo login endpoint (disabled in production)",
     ("GET", "/api/properties"): "Public published property directory listing",
@@ -57,7 +61,7 @@ ALLOWLIST_PUBLIC = {
 def _route_has_required_auth(route: APIRoute) -> bool:
     for dep in route.dependant.dependencies:
         name = getattr(dep.call, "__name__", "")
-        if name in ("get_current_user", "role_checker"):
+        if name in ("get_current_user", "role_checker", "require_approved_builder"):
             return True
     return False
 

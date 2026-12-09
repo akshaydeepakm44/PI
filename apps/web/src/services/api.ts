@@ -41,6 +41,9 @@ api.interceptors.response.use(
       // Clear token if expired or invalid
       localStorage.removeItem('hi_in_token');
       localStorage.removeItem('hi_in_user');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('auth-session-expired'));
+      }
     }
     return Promise.reject(error);
   }
@@ -63,7 +66,85 @@ export const authApi = {
   getMe: async (): Promise<User> => {
     const res = await api.get<User>('/auth/me');
     return res.data;
+  },
+  customerRegister: async (data: {
+    full_name: string;
+    email: string;
+    phone: string;
+    password: string;
+    confirm_password?: string;
+    accepted_terms: boolean;
+  }): Promise<AuthResponse> => {
+    const res = await api.post<AuthResponse>('/auth/customer/register', data);
+    return res.data;
+  },
+  builderRegister: async (data: {
+    full_name: string;
+    email: string;
+    phone: string;
+    password: string;
+    company_name: string;
+    website?: string;
+    address: string;
+    gstin_cin?: string;
+    rera_registration?: string;
+    authorized_rep_name: string;
+    authorized_rep_phone: string;
+    documents?: Array<{ name: string; url: string; size?: number }>;
+  }): Promise<AuthResponse> => {
+    const res = await api.post<AuthResponse>('/auth/builder/register', data);
+    return res.data;
+  },
+  logout: async (): Promise<void> => {
+    await api.post('/auth/logout');
+  },
+  forgotPassword: async (email: string): Promise<any> => {
+    const res = await api.post('/auth/forgot-password', { email });
+    return res.data;
   }
+};
+
+export const builderApi = {
+  getDashboard: async () => {
+    const res = await api.get('/builder/dashboard');
+    return res.data;
+  },
+  getApplicationStatus: async () => {
+    const res = await api.get('/builder/application-status');
+    return res.data;
+  },
+  resubmitApplication: async (data: Record<string, any>) => {
+    const res = await api.put('/builder/application', data);
+    return res.data;
+  },
+  uploadApplicationDocument: async (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    const res = await api.post('/builder/application-documents', form, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+    return res.data;
+  },
+  getProperties: async (): Promise<Property[]> => {
+    const res = await api.get<Property[]>('/builder/properties');
+    return res.data;
+  }
+};
+
+export const notificationsApi = {
+  list: async (limit = 50) => {
+    const res = await api.get(`/notifications`, { params: { limit } });
+    return res.data;
+  },
+  markRead: async (id: number) => {
+    const res = await api.patch(`/notifications/${id}/read`);
+    return res.data;
+  },
+  markAllRead: async () => {
+    const res = await api.post('/notifications/read-all');
+    return res.data;
+  },
+  streamUrl: (token: string) => `/api/notifications/stream?token=${encodeURIComponent(token)}`
 };
 
 // --- PROPERTY SERVICES ---
@@ -148,6 +229,42 @@ export const wishlistApi = {
 export const adminApi = {
   getOverview: async (): Promise<AdminOverview> => {
     const res = await api.get<AdminOverview>('/admin/overview');
+    return res.data;
+  },
+  getDashboard: async () => {
+    const res = await api.get('/admin/dashboard');
+    return res.data;
+  },
+  getBuilders: async (statusFilter?: string) => {
+    const res = await api.get('/admin/builders', { params: statusFilter ? { status: statusFilter } : undefined });
+    return res.data;
+  },
+  getPendingBuilders: async () => {
+    const res = await api.get('/admin/builders/pending');
+    return res.data;
+  },
+  getBuilderDetail: async (appId: number) => {
+    const res = await api.get(`/admin/builders/${appId}`);
+    return res.data;
+  },
+  approveBuilder: async (appId: number, reason = '') => {
+    const res = await api.patch(`/admin/builders/${appId}/approve`, { reason });
+    return res.data;
+  },
+  rejectBuilder: async (appId: number, reason: string) => {
+    const res = await api.patch(`/admin/builders/${appId}/reject`, { reason });
+    return res.data;
+  },
+  suspendBuilder: async (appId: number, reason: string) => {
+    const res = await api.patch(`/admin/builders/${appId}/suspend`, { reason });
+    return res.data;
+  },
+  requestBuilderInfo: async (appId: number, reason: string) => {
+    const res = await api.patch(`/admin/builders/${appId}/request-info`, { reason });
+    return res.data;
+  },
+  getCustomers: async () => {
+    const res = await api.get('/admin/customers');
     return res.data;
   },
   getProperties: async (): Promise<Property[]> => {

@@ -17,6 +17,10 @@ class User(Base):
     hashed_password = Column(String(255), nullable=False)
     full_name = Column(String(255), nullable=False)
     role = Column(String(50), nullable=False, default="buyer") # "seller", "buyer", "admin"
+    phone = Column(String(50), nullable=True)
+    builder_status = Column(String(50), nullable=True, index=True) # None | pending | approved | rejected | suspended
+    email_verified = Column(Boolean, default=True, nullable=False)
+    must_change_password = Column(Boolean, default=False, nullable=False)
     is_active = Column(Boolean, default=True)
     is_test = Column(Boolean, default=False, index=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
@@ -721,6 +725,45 @@ class UploadedFile(Base):
     size_bytes = Column(Integer, nullable=True)
     owner_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+
+
+class BuilderApplication(Base):
+    __tablename__ = "builder_applications"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False, index=True)
+    company_name = Column(String(255), nullable=False, index=True)
+    website = Column(String(255), nullable=True)
+    address = Column(Text, nullable=False)
+    gstin_cin = Column(String(100), nullable=True)
+    rera_registration = Column(String(120), nullable=True)
+    authorized_rep_name = Column(String(255), nullable=False)
+    authorized_rep_phone = Column(String(50), nullable=False)
+    documents = Column(JSONVariant, default=list, nullable=False)
+    status = Column(String(30), default="pending", nullable=False, index=True)  # pending | approved | rejected | suspended
+    admin_feedback = Column(Text, nullable=True)
+    rejection_reason = Column(Text, nullable=True)
+    reviewed_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
+
+    applicant = relationship("User", foreign_keys=[user_id])
+    reviewer = relationship("User", foreign_keys=[reviewed_by])
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    role_target = Column(String(50), nullable=True, index=True)  # e.g. "admin" for admin broadcast
+    event_type = Column(String(100), nullable=False, index=True)
+    title = Column(String(255), nullable=False)
+    message = Column(Text, nullable=False)
+    link_path = Column(String(500), nullable=True)
+    is_read = Column(Boolean, default=False, nullable=False, index=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False, index=True)
 
 
 

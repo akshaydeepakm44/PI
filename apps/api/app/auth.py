@@ -93,3 +93,18 @@ def require_role(allowed_roles: List[str]):
             )
         return current_user
     return role_checker
+
+
+def require_approved_builder(current_user: models.User = Depends(get_current_user)) -> models.User:
+    """Enforce that sellers with pending/rejected/suspended applications cannot manage listings."""
+    if current_user.role not in ("seller", "admin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Access forbidden: role '{current_user.role}' does not have required permissions (seller, admin)",
+        )
+    if current_user.role == "seller" and current_user.builder_status in ("pending", "rejected", "suspended"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Builder account is '{current_user.builder_status}'. Admin approval is required before managing listings.",
+        )
+    return current_user
