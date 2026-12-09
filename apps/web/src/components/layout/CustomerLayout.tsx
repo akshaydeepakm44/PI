@@ -13,7 +13,6 @@ import {
   Menu,
   X,
   Search,
-  MapPin,
   ExternalLink,
   Navigation
 } from 'lucide-react';
@@ -61,7 +60,6 @@ export const CustomerLayout: React.FC = () => {
     { label: 'Saved Properties', path: '/customer/saved', icon: Heart, badge: wishlist.length || undefined },
     { label: 'Compare Properties', path: '/customer/compare', icon: Scale },
     { label: 'My Commute', path: '/buyer/commute', icon: Navigation },
-    { label: 'Locations Map', path: '/buyer/map', icon: MapPin },
     { label: 'My Enquiries', path: '/customer/enquiries', icon: MessageSquare, badge: enquiries.length || undefined },
     {
       label: 'Notifications',
@@ -187,31 +185,9 @@ export const CustomerLayout: React.FC = () => {
             >
               {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
-
-            {/* Quick Mode Tabs (Desktop) */}
-            <div className="hidden md:flex items-center gap-1 text-xs">
-              {[
-                { label: 'Overview', to: '/customer/dashboard' },
-                { label: 'Explore Properties', to: '/customer/properties' },
-                { label: 'Saved', to: '/customer/saved' },
-                { label: 'Compare', to: '/customer/compare' },
-              ].map((tab) => {
-                const active = isNavActive(tab.to);
-                return (
-                  <Link
-                    key={tab.to}
-                    to={tab.to}
-                    className={`px-3 py-1.5 rounded-lg font-medium transition-colors ${
-                      active
-                        ? 'text-[#111111] bg-[#f2f2f2] font-semibold'
-                        : 'text-[#666666] hover:text-[#111111] hover:bg-[#f7f7f7]'
-                    }`}
-                  >
-                    {tab.label}
-                  </Link>
-                );
-              })}
-            </div>
+            <span className="hidden lg:inline text-xs font-medium text-[#666666]">
+              Customer Portal
+            </span>
           </div>
 
           {/* Search & User Controls */}

@@ -532,9 +532,6 @@ export const CustomerPropertiesPage: React.FC = () => {
             <section className="bg-white rounded-2xl border border-[#e6e6e6] overflow-hidden">
               <div className="px-4 py-3 border-b border-[#eeeeee] flex items-center justify-between">
                 <h2 className="text-sm font-heading font-normal text-[#111111]">Map View</h2>
-                <Link to="/buyer/map" className="text-[11px] font-semibold text-[#1e6b3a] hover:underline">
-                  Full map →
-                </Link>
               </div>
               <div ref={mapContainerRef} style={{ height: '320px', width: '100%' }} className="z-0" />
             </section>

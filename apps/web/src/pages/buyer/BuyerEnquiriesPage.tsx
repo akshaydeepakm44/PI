@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { enquiryApi } from '../../services/api';
 import { MessageSquare, Clock, CheckCircle2, Building, ArrowRight } from 'lucide-react';
@@ -8,6 +8,7 @@ import { EmptyState } from '../../components/common/EmptyState';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 
 export const BuyerEnquiriesPage: React.FC = () => {
+  const navigate = useNavigate();
   const { data: enquiries, isLoading } = useQuery({
     queryKey: ['buyer-enquiries'],
     queryFn: () => enquiryApi.getBuyerEnquiries()
@@ -32,8 +33,8 @@ export const BuyerEnquiriesPage: React.FC = () => {
           icon={MessageSquare}
           title="No Enquiries Submitted Yet"
           description="When you view a property and click 'Enquire Now' or 'Schedule Site Visit', your requests will appear here."
-          actionLabel="Browse Directory"
-          onAction={() => (window.location.href = '/directory')}
+          actionLabel="Explore Properties"
+          onAction={() => navigate('/customer/properties')}
         />
       ) : (
         <div className="space-y-4">

@@ -57,6 +57,55 @@ export const MyCommutePage: React.FC = () => {
 
   // Selected property for detailed routing preview
   const [selectedPropertyId, setSelectedPropertyId] = useState<number | null>(null);
+
+  // User GPS location & origin mode ('current' | 'property')
+  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [originMode, setOriginMode] = useState<'current' | 'property'>('property');
+  const [locationLoading, setLocationLoading] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [showLocationPrompt, setShowLocationPrompt] = useState<boolean>(() => {
+    try {
+      return !sessionStorage.getItem('hiin_commute_loc_dismissed');
+    } catch {
+      return true;
+    }
+  });
+
+  const dismissLocationPrompt = () => {
+    setShowLocationPrompt(false);
+    try {
+      sessionStorage.setItem('hiin_commute_loc_dismissed', '1');
+    } catch {
+      /* ignore storage errors */
+    }
+  };
+
+  const requestCurrentLocation = () => {
+    setLocationError(null);
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLocationError('Location access is not supported by your browser.');
+      return;
+    }
+    setLocationLoading(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setOriginMode('current');
+        setActiveMapRoute(null);
+        setLocationLoading(false);
+        dismissLocationPrompt();
+      },
+      (err) => {
+        setLocationLoading(false);
+        setLocationError(
+          err.code === 1
+            ? 'Location permission was denied. Please allow location access in your browser settings or use a property location.'
+            : 'Unable to detect your current location. Please try again or select a property.'
+        );
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
   
   // Real road routes state: key is `${propertyId}_${anchorId}`
   const [routeResults, setRouteResults] = useState<Record<string, RouteResult>>({});
@@ -206,6 +255,16 @@ export const MyCommutePage: React.FC = () => {
   };
 
   const selectedProperty = properties?.find((p) => p.id === selectedPropertyId);
+  const activeOrigin =
+    originMode === 'current' && userLocation
+      ? {
+          id: 'current_location',
+          name: 'My Current Location',
+          address: `Current GPS (${userLocation.lat.toFixed(4)}, ${userLocation.lng.toFixed(4)})`,
+          latitude: userLocation.lat,
+          longitude: userLocation.lng,
+        }
+      : selectedProperty;
 
   if (isPropertiesLoading) {
     return <LoadingSpinner message="Loading properties and commute matrix..." />;
@@ -378,21 +437,46 @@ export const MyCommutePage: React.FC = () => {
         </div>
       </div>
 
-      {/* Selected Property Route Analysis & Map Polyline */}
-      {selectedProperty && (
+      {/* Selected Origin (Current Location or Property) Route Analysis & Map Polyline */}
+      {activeOrigin && (
         <div className="bg-white p-6 rounded-lg border border-brand-border space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-4">
             <div>
-              <span className="text-[10px] text-slate-400 uppercase font-mono block">Active Property Context</span>
-              <h3 className="text-base font-bold text-slate-900">{selectedProperty.name}</h3>
-              <p className="text-xs text-slate-500">{selectedProperty.address}</p>
+              <span className="text-[10px] text-slate-400 uppercase font-mono block">
+                {originMode === 'current' && userLocation ? 'Active GPS Origin' : 'Active Property Context'}
+              </span>
+              <h3 className="text-base font-bold text-slate-900">{activeOrigin.name}</h3>
+              <p className="text-xs text-slate-500">{activeOrigin.address}</p>
             </div>
 
-            <div className="flex items-center gap-2">
-              <label className="text-xs font-semibold text-slate-600">Switch Property:</label>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={requestCurrentLocation}
+                disabled={locationLoading}
+                className={`px-3 py-1.5 rounded text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                  originMode === 'current' && userLocation
+                    ? 'bg-[#eaf5ee] border-[#bfddc9] text-[#1e6b3a]'
+                    : 'bg-[#111111] border-[#111111] text-white hover:bg-[#2a2a2a]'
+                }`}
+              >
+                {locationLoading ? <Loader2 size={12} className="animate-spin" /> : <MapPin size={12} />}
+                <span>
+                  {locationLoading
+                    ? 'Detecting...'
+                    : originMode === 'current' && userLocation
+                    ? 'Using My Location'
+                    : 'Use My Current Location'}
+                </span>
+              </button>
+
+              <label className="text-xs font-semibold text-slate-600 ml-1">Switch Property:</label>
               <select
                 value={selectedPropertyId || ''}
-                onChange={(e) => setSelectedPropertyId(Number(e.target.value))}
+                onChange={(e) => {
+                  setSelectedPropertyId(Number(e.target.value));
+                  setOriginMode('property');
+                }}
                 className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded text-xs font-medium text-slate-800"
               >
                 {properties?.map((p) => (
@@ -404,10 +488,17 @@ export const MyCommutePage: React.FC = () => {
             </div>
           </div>
 
-          {/* Commute Cards Matrix for this property */}
+          {locationError && (
+            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+              <AlertCircle size={14} className="shrink-0" />
+              <span>{locationError}</span>
+            </div>
+          )}
+
+          {/* Commute Cards Matrix for active origin */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {destinations.map((anchor) => {
-              const routeKey = `${selectedProperty.id}_${anchor.id}`;
+              const routeKey = `${activeOrigin.id}_${anchor.id}`;
               const route = routeResults[routeKey];
               const isLoading = loadingRoutes[routeKey];
 
@@ -443,9 +534,9 @@ export const MyCommutePage: React.FC = () => {
                             setActiveMapRoute({
                               geometry: route.route_geometry,
                               destinationName: anchor.name,
-                              propertyLat: selectedProperty.latitude,
-                              propertyLon: selectedProperty.longitude,
-                              propertyName: selectedProperty.name
+                              propertyLat: activeOrigin.latitude,
+                              propertyLon: activeOrigin.longitude,
+                              propertyName: activeOrigin.name
                             });
                           }
                         }}
@@ -459,7 +550,7 @@ export const MyCommutePage: React.FC = () => {
                     <div className="pt-2">
                       <button
                         type="button"
-                        onClick={() => handleCalculateRoadRoute(selectedProperty, anchor)}
+                        onClick={() => handleCalculateRoadRoute(activeOrigin, anchor)}
                         disabled={isLoading}
                         className="w-full py-2 bg-brand-primary hover:bg-brand-primaryHover text-white rounded text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50 transition-colors cursor-pointer"
                       >
@@ -494,6 +585,57 @@ export const MyCommutePage: React.FC = () => {
               />
             </div>
           )}
+        </div>
+      )}
+
+      {/* Location Access Permission Popup */}
+      {showLocationPrompt && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs px-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="commute-location-prompt-title"
+        >
+          <div className="w-full max-w-md bg-white rounded-2xl border border-[#e6e6e6] shadow-xl p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#eaf5ee] text-[#1e6b3a] flex items-center justify-center shrink-0">
+                <MapPin size={20} />
+              </div>
+              <div>
+                <h2 id="commute-location-prompt-title" className="text-lg font-heading font-normal text-[#111111]">
+                  Allow Location Access?
+                </h2>
+                <p className="text-xs text-[#666666] mt-1 leading-relaxed">
+                  Share your current browser location so we can calculate real driving distances and plot commute routes from where you are.
+                </p>
+              </div>
+            </div>
+
+            {locationError && (
+              <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                {locationError}
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row sm:justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={dismissLocationPrompt}
+                className="px-4 py-2 rounded-xl border border-[#e6e6e6] text-xs font-semibold text-[#666666] hover:text-[#111111] hover:bg-[#f7f7f7] cursor-pointer"
+              >
+                Use Property Location Instead
+              </button>
+              <button
+                type="button"
+                onClick={requestCurrentLocation}
+                disabled={locationLoading}
+                className="px-4 py-2 rounded-xl bg-[#111111] hover:bg-[#2a2a2a] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer"
+              >
+                {locationLoading ? <Loader2 size={13} className="animate-spin" /> : <Navigation size={13} />}
+                <span>{locationLoading ? 'Requesting...' : 'Allow Location Access'}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

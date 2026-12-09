@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { wishlistApi } from '../../services/api';
 import { Heart, Trash2, Scale, MapPin, Building2, ArrowRight } from 'lucide-react';
@@ -8,6 +8,7 @@ import { EmptyState } from '../../components/common/EmptyState';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 
 export const WishlistPage: React.FC = () => {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const { data: wishlist, isLoading } = useQuery({
@@ -53,8 +54,8 @@ export const WishlistPage: React.FC = () => {
           icon={Heart}
           title="Your Wishlist is Empty"
           description="Browse the property directory and click the heart icon on any listing to save it here for comparison."
-          actionLabel="Browse Directory"
-          onAction={() => (window.location.href = '/directory')}
+          actionLabel="Explore Properties"
+          onAction={() => navigate('/customer/properties')}
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
