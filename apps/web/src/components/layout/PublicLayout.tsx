@@ -51,7 +51,6 @@ export const PublicLayout: React.FC = () => {
   const isHome = location.pathname === '/';
   const isListings = location.pathname.startsWith('/directory') || location.pathname.startsWith('/projects');
   const isMap = location.pathname.startsWith('/map');
-  const isPropertyAnalysis = location.pathname.startsWith('/property-analysis');
 
   const initials = (user?.full_name || 'U')
     .split(' ')
@@ -97,13 +96,6 @@ export const PublicLayout: React.FC = () => {
           </Link>
           <Link to="/map" aria-current={isMap ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
             Locations
-          </Link>
-          <Link
-            to="/property-analysis"
-            aria-current={isPropertyAnalysis ? 'page' : undefined}
-            onClick={() => setMenuOpen(false)}
-          >
-            Property analysis
           </Link>
         </nav>
 

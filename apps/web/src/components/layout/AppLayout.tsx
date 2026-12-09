@@ -86,7 +86,6 @@ export const AppLayout: React.FC = () => {
       { label: 'Interactive Map', path: '/buyer/map', icon: MapPin },
       { label: 'My Enquiries', path: '/buyer/enquiries', icon: MessageSquare },
       { label: 'Notifications', path: '/customer/notifications', icon: Bell },
-      { label: 'Property Analysis', path: '/property-analysis', icon: FlaskConical },
       { label: 'My Profile', path: '/customer/profile', icon: Bot },
     ];
   };

@@ -30,7 +30,6 @@ import { MyCommutePage } from './pages/buyer/MyCommutePage';
 import { BuyerEnquiriesPage } from './pages/buyer/BuyerEnquiriesPage';
 import { InteractiveMapPage } from './pages/buyer/InteractiveMapPage';
 import { AIAssistantPage } from './pages/buyer/AIAssistantPage';
-import { PropertyAnalysisPage } from './pages/buyer/PropertyAnalysisPage';
 
 // Builder Portal Pages
 import { BuilderLoginPage } from './pages/builder/BuilderLoginPage';
@@ -144,7 +143,6 @@ export const App: React.FC = () => {
                 <Route path="/map" element={<InteractiveMapPage />} />
                 <Route path="/commute" element={<MyCommutePage />} />
                 <Route path="/assistant" element={<AIAssistantPage />} />
-                <Route path="/property-analysis" element={<PropertyAnalysisPage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
 

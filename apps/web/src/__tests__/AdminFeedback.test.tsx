@@ -94,18 +94,4 @@ describe('AdminFeedback & Demo Page Rules', () => {
     expect(await screen.findByRole('alert')).toBeDefined();
     expect(screen.queryByText(/Saved at/i)).toBeNull();
   });
-
-  it('non-demo PropertyAnalysisPage renders no fixture content', async () => {
-    vi.stubEnv('VITE_PROPERTY_ANALYSIS_DEMO', 'false');
-    vi.resetModules();
-    const { PropertyAnalysisPage: NonDemoPage } = await import('../pages/buyer/PropertyAnalysisPage');
-    render(
-      <MemoryRouter>
-        <NonDemoPage />
-      </MemoryRouter>
-    );
-    expect(screen.getByText(/Loading analysis workspace/i)).toBeDefined();
-    expect(screen.queryByText(/Sample A/i)).toBeNull();
-    vi.unstubAllEnvs();
-  });
 });
