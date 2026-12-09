@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Building2, Lock, AlertCircle, ArrowRight } from 'lucide-react';
+import { Building2, Lock, AlertCircle, ArrowRight, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { GoogleSignInButton } from '../../components/auth/GoogleSignInButton';
 
@@ -35,14 +35,25 @@ export const BuilderLoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-[calc(100vh-140px)] flex items-center justify-center bg-slate-50 px-4 py-12">
-      <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-sm p-8 space-y-6">
+    <div className="min-h-[calc(100vh-140px)] flex items-center justify-center bg-[#fcfcfc] px-4 py-12">
+      <div className="w-full max-w-md bg-[#ffffff] rounded-[16px] border border-[#e6e6e6] shadow-xs p-8 space-y-6">
+        <div className="flex items-center justify-between">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#666666] hover:text-[#111111] transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Home</span>
+          </Link>
+          <span className="font-heading text-sm text-[#111111]">PORTAL</span>
+        </div>
+
         <div className="text-center space-y-1">
-          <div className="w-11 h-11 rounded-xl bg-slate-900 text-white flex items-center justify-center mx-auto mb-3">
+          <div className="w-11 h-11 rounded-xl bg-[#111111] text-[#fcfcfc] flex items-center justify-center mx-auto mb-3">
             <Building2 className="w-5 h-5" />
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">Builder Sign In</h1>
-          <p className="text-sm text-slate-500">Sign in to check your approval status or manage property listings.</p>
+          <h1 className="text-2xl font-heading font-normal text-[#111111]">Builder Sign In</h1>
+          <p className="text-sm text-[#666666]">Sign in to check your approval status or manage property listings.</p>
         </div>
 
         {error && (

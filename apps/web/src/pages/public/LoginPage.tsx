@@ -11,7 +11,8 @@ import {
   Lock,
   ChevronDown,
   Sparkles,
-  UserCheck
+  UserCheck,
+  ArrowLeft
 } from 'lucide-react';
 import { Badge } from '../../components/common/Badge';
 
@@ -161,6 +162,16 @@ export const LoginPage: React.FC = () => {
 
       {/* Main Role Selection Container */}
       <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200/90 shadow-sm space-y-6">
+        <div className="flex items-center justify-between">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#666666] hover:text-[#111111] transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Home</span>
+          </Link>
+          <span className="font-heading text-sm text-[#111111]">PORTAL</span>
+        </div>
         
         {/* Step 1: Role Selection Cards */}
         <div className="space-y-3">
