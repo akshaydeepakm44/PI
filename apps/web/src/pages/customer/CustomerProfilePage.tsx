@@ -9,16 +9,16 @@ export const CustomerProfilePage: React.FC = () => {
   const navigate = useNavigate();
 
   return (
-    <div className="max-w-2xl space-y-6">
-      <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-5">
+    <div className="max-w-[1184px] mx-auto px-6 sm:px-10 py-8">
+      <div className="max-w-2xl bg-[#ffffff] rounded-[12px] border border-[#e6e6e6] p-6 sm:p-8 space-y-5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-full bg-emerald-900 text-white flex items-center justify-center font-bold text-lg">
+            <div className="w-12 h-12 rounded-full bg-[#111111] text-[#fcfcfc] flex items-center justify-center font-heading text-lg">
               {(user?.full_name || 'C')[0].toUpperCase()}
             </div>
             <div>
-              <h1 className="text-xl font-bold text-slate-900">{user?.full_name || 'Customer'}</h1>
-              <p className="text-xs text-slate-500">Customer Account</p>
+              <h1 className="text-2xl font-heading font-normal text-[#111111]">{user?.full_name || 'Customer'}</h1>
+              <p className="text-xs text-[#666666]">Customer Account</p>
             </div>
           </div>
           <Badge variant="verified">Active</Badge>

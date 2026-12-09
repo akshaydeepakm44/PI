@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { User, Lock, AlertCircle, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { authApi } from '../../services/api';
@@ -8,6 +8,8 @@ import { GoogleSignInButton } from '../../components/auth/GoogleSignInButton';
 export const CustomerLoginPage: React.FC = () => {
   const { login, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const redirectedFrom = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +63,12 @@ export const CustomerLoginPage: React.FC = () => {
           <h1 className="text-2xl font-bold text-slate-900">Customer Sign In</h1>
           <p className="text-sm text-slate-500">Access saved properties, enquiries, and location intelligence.</p>
         </div>
+
+        {redirectedFrom && !error && (
+          <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium">
+            Please sign in to view full property details and access portal tools.
+          </div>
+        )}
 
         {error && (
           <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-start gap-2">

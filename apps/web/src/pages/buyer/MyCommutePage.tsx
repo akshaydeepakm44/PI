@@ -212,12 +212,12 @@ export const MyCommutePage: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-[1184px] mx-auto px-6 sm:px-10 py-8 space-y-6">
       {/* Header */}
-      <div className="bg-white p-6 rounded-lg border border-brand-border space-y-3">
+      <div className="bg-[#ffffff] p-6 rounded-[12px] border border-[#e6e6e6] space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+            <h1 className="text-2xl font-heading font-normal text-[#111111] tracking-tight">
               My Commute & Road Connectivity Intelligence
             </h1>
             <p className="text-xs text-slate-500 mt-1">

@@ -62,7 +62,6 @@ import { ResearchJobsPage } from './pages/admin/ResearchJobsPage';
 import { DataSourcesPage } from './pages/admin/DataSourcesPage';
 import { DataQualityIssuesPage } from './pages/admin/DataQualityIssuesPage';
 import { AuditLogPage } from './pages/admin/AuditLogPage';
-import { AdminAnalysisReviewPage } from './pages/admin/AdminAnalysisReviewPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -138,11 +137,39 @@ export const App: React.FC = () => {
                 <Route path="/" element={<LandingPage />} />
                 <Route path="/directory" element={<DirectoryPage />} />
                 <Route path="/projects" element={<DirectoryPage />} />
-                <Route path="/properties/:id" element={<PropertyDetailPage />} />
-                <Route path="/compare" element={<ComparePropertiesPage />} />
+                <Route
+                  path="/properties/:id"
+                  element={
+                    <RoleGuard allowedRoles={['buyer', 'seller', 'admin']} loginPath="/customer/login">
+                      <PropertyDetailPage />
+                    </RoleGuard>
+                  }
+                />
+                <Route
+                  path="/compare"
+                  element={
+                    <RoleGuard allowedRoles={['buyer', 'seller', 'admin']} loginPath="/customer/login">
+                      <ComparePropertiesPage />
+                    </RoleGuard>
+                  }
+                />
                 <Route path="/map" element={<InteractiveMapPage />} />
-                <Route path="/commute" element={<MyCommutePage />} />
-                <Route path="/assistant" element={<AIAssistantPage />} />
+                <Route
+                  path="/commute"
+                  element={
+                    <RoleGuard allowedRoles={['buyer', 'seller', 'admin']} loginPath="/customer/login">
+                      <MyCommutePage />
+                    </RoleGuard>
+                  }
+                />
+                <Route
+                  path="/assistant"
+                  element={
+                    <RoleGuard allowedRoles={['buyer', 'seller', 'admin']} loginPath="/customer/login">
+                      <AIAssistantPage />
+                    </RoleGuard>
+                  }
+                />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
 
@@ -151,14 +178,8 @@ export const App: React.FC = () => {
                 <Route path="/customer/register" element={<CustomerRegisterPage />} />
                 <Route path="/builder/login" element={<BuilderLoginPage />} />
                 <Route path="/builder/register" element={<BuilderRegisterPage />} />
-              </Route>
 
-              {/* Dedicated Admin Login (isolated from public layout) */}
-              <Route path="/admin/login" element={<AdminLoginPage />} />
-
-              {/* --- Authenticated Portal Layout Routes --- */}
-              <Route element={<AppLayout />}>
-                {/* Customer Portal */}
+                {/* Customer Portal (matches portal.css / public editorial theme) */}
                 <Route
                   path="/customer/dashboard"
                   element={
@@ -167,7 +188,14 @@ export const App: React.FC = () => {
                     </RoleGuard>
                   }
                 />
-                <Route path="/customer/properties" element={<DirectoryPage />} />
+                <Route
+                  path="/customer/properties"
+                  element={
+                    <RoleGuard allowedRoles={['buyer', 'admin']} loginPath="/customer/login">
+                      <DirectoryPage />
+                    </RoleGuard>
+                  }
+                />
                 <Route
                   path="/customer/saved"
                   element={
@@ -203,9 +231,30 @@ export const App: React.FC = () => {
                 <Route path="/wishlist" element={<Navigate to="/customer/saved" replace />} />
                 <Route path="/shortlists" element={<Navigate to="/customer/saved" replace />} />
                 <Route path="/buyer" element={<Navigate to="/customer/dashboard" replace />} />
-                <Route path="/buyer/assistant" element={<AIAssistantPage />} />
-                <Route path="/buyer/properties/:id" element={<PropertyDetailPage />} />
-                <Route path="/buyer/map" element={<InteractiveMapPage />} />
+                <Route
+                  path="/buyer/assistant"
+                  element={
+                    <RoleGuard allowedRoles={['buyer', 'admin']} loginPath="/customer/login">
+                      <AIAssistantPage />
+                    </RoleGuard>
+                  }
+                />
+                <Route
+                  path="/buyer/properties/:id"
+                  element={
+                    <RoleGuard allowedRoles={['buyer', 'seller', 'admin']} loginPath="/customer/login">
+                      <PropertyDetailPage />
+                    </RoleGuard>
+                  }
+                />
+                <Route
+                  path="/buyer/map"
+                  element={
+                    <RoleGuard allowedRoles={['buyer', 'admin']} loginPath="/customer/login">
+                      <InteractiveMapPage />
+                    </RoleGuard>
+                  }
+                />
                 <Route
                   path="/buyer/wishlist"
                   element={
@@ -214,8 +263,22 @@ export const App: React.FC = () => {
                     </RoleGuard>
                   }
                 />
-                <Route path="/buyer/compare" element={<ComparePropertiesPage />} />
-                <Route path="/buyer/commute" element={<MyCommutePage />} />
+                <Route
+                  path="/buyer/compare"
+                  element={
+                    <RoleGuard allowedRoles={['buyer', 'admin']} loginPath="/customer/login">
+                      <ComparePropertiesPage />
+                    </RoleGuard>
+                  }
+                />
+                <Route
+                  path="/buyer/commute"
+                  element={
+                    <RoleGuard allowedRoles={['buyer', 'admin']} loginPath="/customer/login">
+                      <MyCommutePage />
+                    </RoleGuard>
+                  }
+                />
                 <Route
                   path="/buyer/enquiries"
                   element={
@@ -224,6 +287,13 @@ export const App: React.FC = () => {
                     </RoleGuard>
                   }
                 />
+              </Route>
+
+              {/* Dedicated Admin Login (isolated from public layout) */}
+              <Route path="/admin/login" element={<AdminLoginPage />} />
+
+              {/* --- Authenticated Workspace Layout Routes (Builder & Admin) --- */}
+              <Route element={<AppLayout />}>
 
                 {/* Builder Portal */}
                 <Route
@@ -464,11 +534,7 @@ export const App: React.FC = () => {
                 />
                 <Route
                   path="/admin/analysis-review"
-                  element={
-                    <RoleGuard allowedRoles={['admin']} loginPath="/admin/login">
-                      <AdminAnalysisReviewPage />
-                    </RoleGuard>
-                  }
+                  element={<Navigate to="/admin/dashboard" replace />}
                 />
                 <Route
                   path="/admin/listings"

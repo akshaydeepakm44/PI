@@ -574,3 +574,53 @@ def get_seller_analytics(
             for p in props
         ]
     }
+
+
+@router.post("/properties/{property_id}/map-concern", response_model=schemas.ResearchJobOut, status_code=201)
+def report_property_map_concern(
+    property_id: int,
+    payload: schemas.MapConcernCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Allow an authenticated user to report a map/area concern for admin review in Research Jobs."""
+    prop = db.query(models.Property).filter(models.Property.id == property_id).first()
+    if not prop:
+        raise HTTPException(status_code=404, detail="Property not found")
+
+    area_text = (payload.area_label or "").strip() or f"{prop.locality}, {prop.city}"
+    kind_label = "Map generation error" if payload.issue_kind == "map_error" else "Customer area concern"
+    summary = f"Reported by {current_user.full_name} ({current_user.email}) · Area: {area_text} — {payload.description.strip()}"
+
+    job = models.ResearchJob(
+        property_id=prop.id,
+        job_type="Customer Map Concern",
+        status="reported",
+        result_summary=summary,
+        error_message=kind_label,
+    )
+    db.add(job)
+    db.flush()
+
+    db.add(
+        models.Notification(
+            user_id=None,
+            role_target="admin",
+            event_type="CUSTOMER_MAP_CONCERN",
+            title=f"Map Concern: {prop.name}",
+            message=f"{current_user.full_name} reported a map/area issue for {area_text}.",
+            link_path="/admin/jobs",
+        )
+    )
+    db.add(
+        models.AuditLog(
+            user_id=current_user.id,
+            action="MAP_CONCERN_REPORTED",
+            target_type="ResearchJob",
+            target_id=job.id,
+            details=f"Property #{prop.id} ({area_text}): {payload.description.strip()[:200]}",
+        )
+    )
+    db.commit()
+    db.refresh(job)
+    return job

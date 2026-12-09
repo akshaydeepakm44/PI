@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { propertyApi } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import {
   MapPin,
   Bookmark,
@@ -44,6 +45,7 @@ interface ProjectListItem {
 const PROJECTS_DATA: ProjectListItem[] = [];
 
 export const DirectoryPage: React.FC = () => {
+  const { isAuthenticated } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -52,11 +54,15 @@ export const DirectoryPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'all' | 'ready' | 'under_construction'>('all');
   const [bhkFilter, setBhkFilter] = useState<number | 'all'>('all');
   const [sortBy, setSortBy] = useState<'relevance' | 'price-asc' | 'price-desc' | 'possession'>('relevance');
-  const [savedIds, setSavedIds] = useState<number[]>([1]);
+  const [savedIds, setSavedIds] = useState<number[]>([]);
   const [activePhotoIdx, setActivePhotoIdx] = useState<Record<number, number>>({});
 
   const toggleSave = (id: number, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!isAuthenticated) {
+      navigate('/customer/login', { state: { from: { pathname: `/properties/${id}` } } });
+      return;
+    }
     setSavedIds(prev =>
       prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
     );

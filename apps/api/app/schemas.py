@@ -355,10 +355,22 @@ class ResearchJobOut(BaseModel):
     job_type: str
     status: str
     result_summary: Optional[str] = None
+    error_message: Optional[str] = None
+    execution_time_ms: Optional[int] = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class MapConcernCreate(BaseModel):
+    area_label: Optional[str] = Field(None, max_length=200)
+    description: str = Field(..., min_length=5, max_length=1500)
+    issue_kind: str = Field("map_error", max_length=60)
+
+
+class ResearchJobResolveIn(BaseModel):
+    resolution_note: Optional[str] = Field(None, max_length=500)
 
 class DataSourceOut(BaseModel):
     id: int

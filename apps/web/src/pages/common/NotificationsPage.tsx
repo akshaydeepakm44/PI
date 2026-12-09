@@ -33,11 +33,11 @@ export const NotificationsPage: React.FC<{ title?: string }> = ({ title = 'Notif
   };
 
   return (
-    <div className="space-y-5">
+    <div className="max-w-[1184px] mx-auto px-6 sm:px-10 py-8 space-y-5">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <Bell className="w-5 h-5 text-slate-700" />
-          <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
+          <Bell className="w-5 h-5 text-[#111111]" />
+          <h1 className="text-2xl font-heading font-normal text-[#111111]">{title}</h1>
         </div>
         {items.some((i: any) => !i.is_read) && (
           <button

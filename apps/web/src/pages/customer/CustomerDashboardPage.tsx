@@ -37,17 +37,22 @@ export const CustomerDashboardPage: React.FC = () => {
   const notifications = notifData?.items || [];
 
   return (
-    <div className="space-y-6">
-      <div className="bg-white rounded-xl border border-slate-200 p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="max-w-[1184px] mx-auto px-6 sm:px-10 py-8 space-y-8">
+      <div className="bg-[#ffffff] rounded-[12px] border border-[#e6e6e6] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Welcome, {user?.full_name || 'Customer'}</h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#767676] mb-1">
+            Customer Portal
+          </p>
+          <h1 className="text-3xl font-heading font-normal text-[#111111]">
+            Welcome, {user?.full_name || 'Customer'}
+          </h1>
+          <p className="text-sm text-[#666666] mt-1">
             Track your saved properties, builder replies, and explore verified listings.
           </p>
         </div>
         <Link
           to="/customer/properties"
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#10261a] text-white text-sm font-semibold hover:bg-[#193b28]"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[6px] bg-[#111111] text-[#fcfcfc] text-sm font-medium hover:bg-[#2a2a2a] transition-colors shrink-0"
         >
           <Compass className="w-4 h-4" />
           <span>Explore Properties</span>
@@ -55,36 +60,36 @@ export const CustomerDashboardPage: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Link to="/customer/saved" className="bg-white rounded-xl border border-slate-200 p-5 hover:border-slate-300">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase">
+        <Link to="/customer/saved" className="bg-[#ffffff] rounded-[12px] border border-[#e6e6e6] p-5 hover:border-[#111111] transition-colors">
+          <div className="flex items-center justify-between text-[#666666] text-xs font-medium uppercase tracking-wider">
             <span>Saved Properties</span>
-            <Heart className="w-4 h-4 text-rose-600" />
+            <Heart className="w-4 h-4 text-[#111111]" />
           </div>
-          <p className="text-3xl font-bold text-slate-900 mt-2">{wishlist.length}</p>
+          <p className="text-3xl font-heading font-normal text-[#111111] mt-2">{wishlist.length}</p>
         </Link>
 
-        <Link to="/buyer/enquiries" className="bg-white rounded-xl border border-slate-200 p-5 hover:border-slate-300">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase">
+        <Link to="/buyer/enquiries" className="bg-[#ffffff] rounded-[12px] border border-[#e6e6e6] p-5 hover:border-[#111111] transition-colors">
+          <div className="flex items-center justify-between text-[#666666] text-xs font-medium uppercase tracking-wider">
             <span>My Enquiries</span>
-            <MessageSquare className="w-4 h-4 text-emerald-700" />
+            <MessageSquare className="w-4 h-4 text-[#1e6b3a]" />
           </div>
-          <p className="text-3xl font-bold text-slate-900 mt-2">{enquiries.length}</p>
+          <p className="text-3xl font-heading font-normal text-[#111111] mt-2">{enquiries.length}</p>
         </Link>
 
-        <Link to="/customer/notifications" className="bg-white rounded-xl border border-slate-200 p-5 hover:border-slate-300">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase">
+        <Link to="/customer/notifications" className="bg-[#ffffff] rounded-[12px] border border-[#e6e6e6] p-5 hover:border-[#111111] transition-colors">
+          <div className="flex items-center justify-between text-[#666666] text-xs font-medium uppercase tracking-wider">
             <span>Unread Notifications</span>
-            <Bell className="w-4 h-4 text-amber-600" />
+            <Bell className="w-4 h-4 text-[#b54708]" />
           </div>
-          <p className="text-3xl font-bold text-slate-900 mt-2">{notifData?.unread_count || 0}</p>
+          <p className="text-3xl font-heading font-normal text-[#111111] mt-2">{notifData?.unread_count || 0}</p>
         </Link>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+        <div className="bg-[#ffffff] rounded-[12px] border border-[#e6e6e6] p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-slate-900">Saved Properties</h2>
-            <Link to="/customer/saved" className="text-xs font-semibold text-emerald-800 hover:underline">
+            <h2 className="text-lg font-heading font-normal text-[#111111]">Saved Properties</h2>
+            <Link to="/customer/saved" className="text-xs font-medium text-[#111111] hover:underline">
               View all
             </Link>
           </div>
@@ -117,24 +122,24 @@ export const CustomerDashboardPage: React.FC = () => {
           )}
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+        <div className="bg-[#ffffff] rounded-[12px] border border-[#e6e6e6] p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-slate-900">Recent Notifications</h2>
-            <Link to="/customer/notifications" className="text-xs font-semibold text-emerald-800 hover:underline">
+            <h2 className="text-lg font-heading font-normal text-[#111111]">Recent Notifications</h2>
+            <Link to="/customer/notifications" className="text-xs font-medium text-[#111111] hover:underline">
               View all
             </Link>
           </div>
           {notifications.length === 0 ? (
-            <p className="text-sm text-slate-500 py-4">No notifications yet.</p>
+            <p className="text-sm text-[#666666] py-4">No notifications yet.</p>
           ) : (
             <div className="space-y-2.5">
               {notifications.map((n: any) => (
-                <div key={n.id} className="p-3 rounded-lg bg-slate-50 border border-slate-100">
+                <div key={n.id} className="p-3.5 rounded-[8px] bg-[#f7f7f7] border border-[#e6e6e6]">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-900">{n.title}</span>
+                    <span className="text-xs font-semibold text-[#111111]">{n.title}</span>
                     {!n.is_read && <Badge variant="info">New</Badge>}
                   </div>
-                  <p className="text-xs text-slate-600 mt-1">{n.message}</p>
+                  <p className="text-xs text-[#666666] mt-1">{n.message}</p>
                 </div>
               ))}
             </div>
@@ -142,29 +147,29 @@ export const CustomerDashboardPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+      <div className="bg-[#ffffff] rounded-[12px] border border-[#e6e6e6] p-6 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-slate-900">Published Listings</h2>
-          <Link to="/customer/properties" className="text-xs font-semibold text-emerald-800 inline-flex items-center gap-1 hover:underline">
+          <h2 className="text-lg font-heading font-normal text-[#111111]">Published Listings</h2>
+          <Link to="/customer/properties" className="text-xs font-medium text-[#111111] inline-flex items-center gap-1 hover:underline">
             <span>Browse directory</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
         {properties.length === 0 ? (
-          <p className="text-sm text-slate-500">No published properties available yet.</p>
+          <p className="text-sm text-[#666666]">No published properties available yet.</p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {properties.slice(0, 3).map((p: any) => (
               <Link
                 key={p.id}
                 to={`/buyer/properties/${p.id}`}
-                className="border border-slate-200 rounded-xl p-4 hover:border-emerald-700 transition-colors"
+                className="border border-[#e6e6e6] rounded-[12px] p-4 hover:border-[#111111] transition-colors bg-[#fcfcfc]"
               >
-                <p className="text-sm font-bold text-slate-900">{p.name}</p>
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="text-base font-heading font-normal text-[#111111]">{p.name}</p>
+                <p className="text-xs text-[#666666] mt-1">
                   {p.locality}, {p.city}
                 </p>
-                <p className="text-xs font-semibold text-emerald-800 mt-2">{p.asking_price}</p>
+                <p className="text-xs font-semibold text-[#1e6b3a] mt-2">{p.asking_price || 'Price on request'}</p>
               </Link>
             ))}
           </div>

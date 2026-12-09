@@ -8,6 +8,7 @@ import { PropertyMap } from '../../components/common/PropertyMap';
 import { SectionAIAnalysis } from '../../components/intelligence/SectionAIAnalysis';
 import { StandoutAIAnalysis } from '../../components/intelligence/StandoutAIAnalysis';
 import { AdvisorReadCard } from '../../components/intelligence/AdvisorReadCard';
+import { ReportMapConcernModal } from '../../components/common/ReportMapConcernModal';
 import {
   MapPin,
   Bookmark,
@@ -40,7 +41,8 @@ import {
   Award,
   Flame,
   UserCheck,
-  Video
+  Video,
+  AlertTriangle
 } from 'lucide-react';
 
 const NEIGHBOURHOOD_CATEGORIES = [
@@ -71,6 +73,7 @@ export const PropertyDetailPage: React.FC = () => {
   // Navigation and active section spy
   const [activeSection, setActiveSection] = useState('neighbourhood');
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [mapConcernOpen, setMapConcernOpen] = useState(false);
   const [selectedUnitBhk, setSelectedUnitBhk] = useState<string>('all');
   const [amenityFilter, setAmenityFilter] = useState<'All' | 'Indoor' | 'Outdoor'>('All');
   const [viewAllAmenities, setViewAllAmenities] = useState(false);
@@ -582,11 +585,21 @@ export const PropertyDetailPage: React.FC = () => {
           {/* SECTION 1: NEIGHBOURHOOD                                 */}
           {/* ======================================================== */}
           <section id="neighbourhood" className="neighbourhood">
-            <div className="space-y-1 mb-6">
-              <h2 className="text-2xl font-heading font-bold text-[#111111]">Neighbourhood</h2>
-              <p className="text-xs text-[#5c5c5c]">
-                Everything you need day to day, and how far each place is from the main gate.
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+              <div className="space-y-1">
+                <h2 className="text-2xl font-heading font-bold text-[#111111]">Neighbourhood</h2>
+                <p className="text-xs text-[#5c5c5c]">
+                  Everything you need day to day, and how far each place is from the main gate.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMapConcernOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold shrink-0 cursor-pointer"
+              >
+                <AlertTriangle size={13} />
+                <span>Report Map / Area Concern</span>
+              </button>
             </div>
 
             {/* Category Pills */}
@@ -1663,6 +1676,16 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {property && (
+        <ReportMapConcernModal
+          isOpen={mapConcernOpen}
+          onClose={() => setMapConcernOpen(false)}
+          properties={[property]}
+          defaultPropertyId={property.id}
+          defaultIssueKind="area_concern"
+        />
       )}
     </div>
   );

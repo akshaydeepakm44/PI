@@ -169,6 +169,13 @@ export const propertyApi = {
     const res = await api.get<Property>(`/seller/properties/${id}`);
     return res.data;
   },
+  reportMapConcern: async (
+    propertyId: number,
+    payload: { area_label?: string; description: string; issue_kind?: string }
+  ): Promise<ResearchJob> => {
+    const res = await api.post<ResearchJob>(`/properties/${propertyId}/map-concern`, payload);
+    return res.data;
+  },
   createProperty: async (data: Partial<Property>): Promise<Property> => {
     const res = await api.post<Property>('/properties', data);
     return res.data;
@@ -289,6 +296,12 @@ export const adminApi = {
   },
   retryResearchJob: async (jobId: number): Promise<ResearchJob> => {
     const res = await api.post<ResearchJob>(`/admin/jobs/${jobId}/retry`);
+    return res.data;
+  },
+  resolveResearchJob: async (jobId: number, resolutionNote?: string): Promise<ResearchJob> => {
+    const res = await api.patch<ResearchJob>(`/admin/jobs/${jobId}/resolve`, {
+      resolution_note: resolutionNote || undefined
+    });
     return res.data;
   },
   getDataSources: async (): Promise<DataSource[]> => {

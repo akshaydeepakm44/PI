@@ -120,12 +120,12 @@ export const ComparePropertiesPage: React.FC = () => {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-[1184px] mx-auto px-6 sm:px-10 py-8 space-y-6">
       {/* 1. Page Header & Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 rounded-lg border border-brand-border shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-[#ffffff] p-6 rounded-[12px] border border-[#e6e6e6]">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+            <h1 className="text-2xl font-heading font-normal text-[#111111] tracking-tight flex items-center gap-2">
               <Scale size={20} className="text-blue-600" />
               <span>Multi-Property Intelligence Comparison</span>
             </h1>

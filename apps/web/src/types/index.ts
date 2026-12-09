@@ -180,7 +180,7 @@ export interface ResearchJob {
   id: number;
   property_id: number;
   job_type: string;
-  status: 'queued' | 'in_progress' | 'completed' | 'partially_completed' | 'failed';
+  status: 'queued' | 'in_progress' | 'completed' | 'partially_completed' | 'failed' | 'reported' | 'resolved';
   result_summary?: string | null;
   error_message?: string | null;
   execution_time_ms?: number | null;

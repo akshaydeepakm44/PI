@@ -156,6 +156,37 @@ def admin_retry_research_job(
     return job
 
 
+@router.patch("/jobs/{job_id}/resolve", response_model=schemas.ResearchJobOut)
+def admin_resolve_research_job(
+    job_id: int,
+    payload: Optional[schemas.ResearchJobResolveIn] = Body(default=None),
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_role(["admin"]))
+):
+    job = db.query(models.ResearchJob).filter(models.ResearchJob.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="Research job not found")
+
+    note = (payload.resolution_note or "").strip() if payload else ""
+    job.status = "resolved"
+    if note:
+        job.result_summary = f"{job.result_summary or ''} | Admin Note: {note}".strip(" |")
+    db.commit()
+    db.refresh(job)
+
+    db.add(
+        models.AuditLog(
+            user_id=admin.id,
+            action="RESEARCH_JOB_RESOLVED",
+            target_type="ResearchJob",
+            target_id=job.id,
+            details=f"Admin resolved job/concern #{job.id}" + (f": {note}" if note else ""),
+        )
+    )
+    db.commit()
+    return job
+
+
 @router.post("/sources/live-check", response_model=List[schemas.DataSourceOut])
 def admin_ping_live_data_sources(
     db: Session = Depends(get_db),

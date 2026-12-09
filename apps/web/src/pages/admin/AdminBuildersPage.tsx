@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { CheckCircle2 } from 'lucide-react';
 import { adminApi } from '../../services/api';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { Badge } from '../../components/common/Badge';
 
 export const AdminBuildersPage: React.FC = () => {
+  const location = useLocation();
+  const initialNotice = (location.state as { notice?: string } | null)?.notice || null;
+  const [notice, setNotice] = useState<string | null>(initialNotice);
   const [statusFilter, setStatusFilter] = useState<string>('all');
 
   const { data: builders = [], isLoading } = useQuery({
@@ -38,6 +42,22 @@ export const AdminBuildersPage: React.FC = () => {
           ))}
         </div>
       </div>
+
+      {notice && (
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            {notice}
+          </span>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            className="text-emerald-700 hover:text-emerald-900 font-semibold"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
         <table className="w-full text-sm text-left">

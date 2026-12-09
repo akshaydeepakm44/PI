@@ -15,6 +15,8 @@ routes:
   "PUT /api/properties/{property_id}": { ownership: "seller_id or admin", rate_limit: "default" }
   "POST /api/properties/{property_id}/publish": { ownership: "seller_id or admin", rate_limit: "default" }
   "POST /api/properties/{property_id}/unpublish": { ownership: "seller_id or admin", rate_limit: "default" }
+  "POST /api/properties/{property_id}/map-concern": { ownership: "current_user.id (reporter)", rate_limit: "default" }
+  "PATCH /api/admin/jobs/{job_id}/resolve": { ownership: "n.a. (admin)", rate_limit: "default" }
   "DELETE /api/properties/{property_id}": { ownership: "seller_id or admin", rate_limit: "default" }
   "GET /api/seller/properties": { ownership: "filters by seller_id", rate_limit: "default" }
   "GET /api/seller/properties/{property_id}": { ownership: "seller_id or admin", rate_limit: "default" }

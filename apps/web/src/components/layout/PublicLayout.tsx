@@ -49,8 +49,16 @@ export const PublicLayout: React.FC = () => {
   };
 
   const isHome = location.pathname === '/';
-  const isListings = location.pathname.startsWith('/directory') || location.pathname.startsWith('/projects');
-  const isMap = location.pathname.startsWith('/map');
+  const isListings =
+    location.pathname.startsWith('/directory') ||
+    location.pathname.startsWith('/projects') ||
+    location.pathname.startsWith('/customer/properties');
+  const isMap = location.pathname.startsWith('/map') || location.pathname.startsWith('/buyer/map');
+  const isCustomerPortal =
+    isAuthenticated &&
+    (role === 'buyer' ||
+      location.pathname.startsWith('/customer/') ||
+      location.pathname.startsWith('/buyer/'));
 
   const initials = (user?.full_name || 'U')
     .split(' ')
@@ -91,12 +99,38 @@ export const PublicLayout: React.FC = () => {
           <Link to="/" aria-current={isHome ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
             Home
           </Link>
-          <Link to="/directory" aria-current={isListings ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
+          <Link
+            to={isCustomerPortal ? '/customer/properties' : '/directory'}
+            aria-current={isListings ? 'page' : undefined}
+            onClick={() => setMenuOpen(false)}
+          >
             Explore Properties
           </Link>
-          <Link to="/map" aria-current={isMap ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
+          <Link
+            to={isCustomerPortal ? '/buyer/map' : '/map'}
+            aria-current={isMap ? 'page' : undefined}
+            onClick={() => setMenuOpen(false)}
+          >
             Locations
           </Link>
+          {isCustomerPortal && (
+            <>
+              <Link
+                to="/customer/dashboard"
+                aria-current={location.pathname === '/customer/dashboard' || location.pathname === '/dashboard' ? 'page' : undefined}
+                onClick={() => setMenuOpen(false)}
+              >
+                Dashboard
+              </Link>
+              <Link
+                to="/customer/saved"
+                aria-current={location.pathname === '/customer/saved' || location.pathname === '/buyer/wishlist' ? 'page' : undefined}
+                onClick={() => setMenuOpen(false)}
+              >
+                Saved
+              </Link>
+            </>
+          )}
         </nav>
 
         {/* Search Input in Top Bar */}
@@ -256,6 +290,36 @@ export const PublicLayout: React.FC = () => {
         </div>
       </header>
 
+      {/* Customer Portal Quick Navigation Bar (matches .section-nav editorial bar) */}
+      {isCustomerPortal &&
+        (location.pathname.startsWith('/customer/') ||
+          location.pathname.startsWith('/buyer/') ||
+          location.pathname === '/dashboard' ||
+          location.pathname === '/compare' ||
+          location.pathname === '/commute') && (
+          <nav className="section-nav" aria-label="Customer portal navigation">
+            <div className="section-nav-inner">
+              {[
+                { label: 'Dashboard', to: '/customer/dashboard' },
+                { label: 'Explore Properties', to: '/customer/properties' },
+                { label: 'Saved Properties', to: '/customer/saved' },
+                { label: 'Compare', to: '/buyer/compare' },
+                { label: 'My Commute', to: '/buyer/commute' },
+                { label: 'Locations Map', to: '/buyer/map' },
+                { label: 'My Enquiries', to: '/buyer/enquiries' },
+                { label: 'Profile', to: '/customer/profile' },
+              ].map((item) => {
+                const active = location.pathname === item.to;
+                return (
+                  <Link key={item.to} to={item.to} aria-current={active ? 'page' : undefined}>
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
+          </nav>
+        )}
+
       {/* Main Page Content */}
       <main className="flex-1">
         <Outlet />
@@ -285,51 +349,38 @@ export const PublicLayout: React.FC = () => {
             <div className="footer-column">
               <h3>Explore</h3>
               {['Buy', 'Rent', 'New projects', 'Commercial'].map((item) => (
-                <button
+                <span
                   key={item}
-                  type="button"
-                  onClick={() => navigate('/directory')}
+                  className="block text-left text-[14px] leading-[24px] text-[#333333] mb-6 last:mb-0 max-sm:text-[12px] max-sm:leading-[20px] max-sm:mb-2 cursor-default select-none"
                 >
                   {item}
-                </button>
+                </span>
               ))}
             </div>
 
             {/* Column 3: Tools */}
             <div className="footer-column">
               <h3>Tools</h3>
-              {[
-                { name: 'My Commute', link: '/dashboard?tab=commute' },
-                { name: 'Compare', link: '/dashboard?tab=comparison' },
-                { name: 'Home loan calculator', link: '/directory' },
-                { name: 'Saved searches', link: '/dashboard' }
-              ].map(({ name, link }) => (
-                <button
+              {['My Commute', 'Compare', 'Home loan calculator', 'Saved searches'].map((name) => (
+                <span
                   key={name}
-                  type="button"
-                  onClick={() => navigate(link)}
+                  className="block text-left text-[14px] leading-[24px] text-[#333333] mb-6 last:mb-0 max-sm:text-[12px] max-sm:leading-[20px] max-sm:mb-2 cursor-default select-none"
                 >
                   {name}
-                </button>
+                </span>
               ))}
             </div>
 
             {/* Column 4: Company */}
             <div className="footer-column">
               <h3>Company</h3>
-              {[
-                { name: 'About us', link: '/directory' },
-                { name: 'Careers', link: '/directory' },
-                { name: 'Contact', link: '/directory' },
-                { name: 'Partner with us (Builder)', link: '/builder' }
-              ].map(({ name, link }) => (
-                <button
+              {['About us', 'Careers', 'Contact', 'Partner with us (Builder)'].map((name) => (
+                <span
                   key={name}
-                  type="button"
-                  onClick={() => navigate(link)}
+                  className="block text-left text-[14px] leading-[24px] text-[#333333] mb-6 last:mb-0 max-sm:text-[12px] max-sm:leading-[20px] max-sm:mb-2 cursor-default select-none"
                 >
                   {name}
-                </button>
+                </span>
               ))}
             </div>
 
@@ -345,13 +396,12 @@ export const PublicLayout: React.FC = () => {
               </button>
               <h3>Help</h3>
               {['FAQs', 'RERA guide', 'Report a listing', 'Privacy'].map((item) => (
-                <button
+                <span
                   key={item}
-                  type="button"
-                  onClick={() => navigate('/directory')}
+                  className="block text-left text-[14px] leading-[24px] text-[#333333] mb-6 last:mb-0 max-sm:text-[12px] max-sm:leading-[20px] max-sm:mb-2 cursor-default select-none"
                 >
                   {item}
-                </button>
+                </span>
               ))}
             </div>
           </div>

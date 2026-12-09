@@ -27,12 +27,12 @@ export const WishlistPage: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-[1184px] mx-auto px-6 sm:px-10 py-8 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 rounded-lg border border-brand-border">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-[#ffffff] p-6 rounded-[12px] border border-[#e6e6e6]">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">My Saved Wishlist</h1>
-          <p className="text-xs text-slate-500 mt-1">
+          <h1 className="text-2xl font-heading font-normal text-[#111111] tracking-tight">My Saved Wishlist</h1>
+          <p className="text-xs text-[#666666] mt-1">
             Track properties you are interested in, compare specifications, and request site inspections.
           </p>
         </div>

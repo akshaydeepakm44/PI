@@ -1,16 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { propertyApi } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import L from 'leaflet';
-import { MapPin, Building, ArrowRight, RotateCw } from 'lucide-react';
-import { Badge } from '../../components/common/Badge';
+import { RotateCw, AlertTriangle } from 'lucide-react';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { ReportMapConcernModal } from '../../components/common/ReportMapConcernModal';
 
 export const InteractiveMapPage: React.FC = () => {
+  const { isAuthenticated } = useAuth();
+  const navigate = useNavigate();
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const [selectedType, setSelectedType] = useState<string>('All');
+  const [mapError, setMapError] = useState<string | null>(null);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [reportKind, setReportKind] = useState<'map_error' | 'area_concern'>('area_concern');
 
   const { data: properties, isLoading, refetch, isFetching } = useQuery({
     queryKey: ['public-properties'],
@@ -32,6 +38,7 @@ export const InteractiveMapPage: React.FC = () => {
       mapInstanceRef.current = null;
     }
 
+    setMapError(null);
     const defaultLat = 17.7600;
     const defaultLng = 83.3400;
 
@@ -41,10 +48,14 @@ export const InteractiveMapPage: React.FC = () => {
       zoomControl: true
     });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19
     }).addTo(map);
+
+    tileLayer.on('tileerror', () => {
+      setMapError('Map tiles failed to load properly. You can report this map issue to the admin.');
+    });
 
     const validMarkers = filteredProperties.filter(
       (p) =>
@@ -89,6 +100,8 @@ export const InteractiveMapPage: React.FC = () => {
     if (validMarkers.length > 0) {
       const bounds = L.latLngBounds(validMarkers.map(p => [p.latitude, p.longitude]));
       map.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
+    } else if (filteredProperties.length > 0) {
+      setMapError('Map coordinates are missing for the selected properties. Report this to the admin so pins can be fixed.');
     }
 
     mapInstanceRef.current = map;
@@ -109,12 +122,21 @@ export const InteractiveMapPage: React.FC = () => {
     return <LoadingSpinner message="Plotting properties on OpenStreetMap canvas..." />;
   }
 
+  const openReportModal = (kind: 'map_error' | 'area_concern') => {
+    if (!isAuthenticated) {
+      navigate('/customer/login', { state: { from: { pathname: '/buyer/map' } } });
+      return;
+    }
+    setReportKind(kind);
+    setReportModalOpen(true);
+  };
+
   return (
-    <div className="space-y-4">
+    <div className="max-w-[1184px] mx-auto px-6 sm:px-10 py-8 space-y-4">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-4 rounded-lg border border-brand-border">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-[#ffffff] p-5 rounded-[12px] border border-[#e6e6e6]">
         <div>
-          <h1 className="text-lg font-bold text-slate-900 tracking-tight">Interactive Spatial Directory</h1>
+          <h1 className="text-2xl font-heading font-normal text-[#111111] tracking-tight">Interactive Spatial Directory</h1>
           <p className="text-xs text-slate-500">
             Real coordinates anchored to OpenStreetMap tiles. Showing {filteredProperties?.length || 0} properties.
           </p>
@@ -122,6 +144,14 @@ export const InteractiveMapPage: React.FC = () => {
 
         {/* Filter Pills & Refresh Button */}
         <div className="flex items-center gap-2 flex-wrap text-xs">
+          <button
+            type="button"
+            onClick={() => openReportModal('area_concern')}
+            className="px-3 py-1.5 rounded-full border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold flex items-center gap-1.5 transition-colors cursor-pointer text-xs"
+          >
+            <AlertTriangle size={12} />
+            <span>Report Map / Area Concern</span>
+          </button>
           <button
             type="button"
             onClick={() => refetch()}
@@ -148,10 +178,33 @@ export const InteractiveMapPage: React.FC = () => {
         </div>
       </div>
 
+      {mapError && (
+        <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertTriangle size={15} className="shrink-0 text-rose-600" />
+            <span className="font-medium">{mapError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => openReportModal('map_error')}
+            className="px-3 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 text-white font-semibold text-xs shrink-0 cursor-pointer"
+          >
+            Report to Admin
+          </button>
+        </div>
+      )}
+
       {/* Map Canvas */}
       <div className="bg-white rounded-lg border border-brand-border overflow-hidden relative shadow-xs">
         <div ref={mapContainerRef} style={{ height: 'calc(100vh - 220px)', width: '100%' }} className="z-0" />
       </div>
+
+      <ReportMapConcernModal
+        isOpen={reportModalOpen}
+        onClose={() => setReportModalOpen(false)}
+        properties={properties || []}
+        defaultIssueKind={reportKind}
+      />
     </div>
   );
 };
