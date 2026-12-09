@@ -544,10 +544,13 @@ export const BuilderPage: React.FC = () => {
   const handleSelectProperty = async (propId: number) => {
     try {
       const p: any = await propertyApi.getSellerProperty(propId);
+      savedPropertyIdRef.current = p.id;
       setSavedPropertyId(p.id);
       setSearchParams({ propertyId: String(p.id) }, { replace: true });
       setPropertyStatus(p.status === 'published' ? 'published' : 'draft');
-      setVersion(p.version || 1);
+      const nextVer = p.version || 1;
+      versionRef.current = nextVer;
+      setVersion(nextVer);
       setHasUnpublishedChanges(Boolean(p.has_unpublished_changes));
       setIsDirty(false);
       setConflictLatest(null);
@@ -640,88 +643,113 @@ export const BuilderPage: React.FC = () => {
     if (draftHydratedRef.current) return;
     draftHydratedRef.current = true;
     const urlPropId = parseInt(searchParams.get('propertyId') || '', 10);
-    if (urlPropId > 0) {
+    let restoredId: number | null = null;
+    try {
+      const raw = localStorage.getItem(draftStorageKey);
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (d && typeof d === 'object' && (!urlPropId || d.savedPropertyId === urlPropId)) {
+          if (d.savedPropertyId) {
+            restoredId = d.savedPropertyId;
+            setSavedPropertyId(d.savedPropertyId);
+            savedPropertyIdRef.current = d.savedPropertyId;
+          }
+          if (d.version) {
+            setVersion(d.version);
+            versionRef.current = d.version;
+          }
+          if (d.activeGroup) setActiveGroup(d.activeGroup);
+          if (d.activeSubItem) setActiveSubItem(d.activeSubItem);
+          if (typeof d.projectName === 'string') setProjectName(d.projectName);
+          if (typeof d.builderName === 'string') setBuilderName(d.builderName);
+          if (typeof d.reraNo === 'string') setReraNo(d.reraNo);
+          if (typeof d.projectType === 'string') setProjectType(d.projectType);
+          if (typeof d.projectUSP === 'string') setProjectUSP(d.projectUSP);
+          if (typeof d.projectOverview === 'string') setProjectOverview(d.projectOverview);
+          if (typeof d.city === 'string') setCity(d.city);
+          if (typeof d.area === 'string') setArea(d.area);
+          if (typeof d.address === 'string') setAddress(d.address);
+          if (typeof d.latitude === 'string') setLatitude(d.latitude);
+          if (typeof d.longitude === 'string') setLongitude(d.longitude);
+          if (typeof d.projectSizeAcres === 'string') setProjectSizeAcres(d.projectSizeAcres);
+          if (typeof d.noOfUnits === 'string') setNoOfUnits(d.noOfUnits);
+          if (typeof d.approachRoadWidth === 'string') setApproachRoadWidth(d.approachRoadWidth);
+          if (Array.isArray(d.phases)) setPhases(d.phases);
+          if (Array.isArray(d.blocks)) setBlocks(d.blocks);
+          if (typeof d.pricingBasis === 'string') setPricingBasis(d.pricingBasis);
+          if (typeof d.baseRate === 'string') setBaseRate(d.baseRate);
+          if (typeof d.floorRisePremium === 'string') setFloorRisePremium(d.floorRisePremium);
+          if (typeof d.facingPremiumDir === 'string') setFacingPremiumDir(d.facingPremiumDir);
+          if (typeof d.facingPremiumPrice === 'string') setFacingPremiumPrice(d.facingPremiumPrice);
+          if (typeof d.viewPremiumType === 'string') setViewPremiumType(d.viewPremiumType);
+          if (typeof d.viewPremiumPrice === 'string') setViewPremiumPrice(d.viewPremiumPrice);
+          if (typeof d.carParkingType === 'string') setCarParkingType(d.carParkingType);
+          if (typeof d.carParkingPrice === 'string') setCarParkingPrice(d.carParkingPrice);
+          if (d.corpusFundBasis === 'lumpsum' || d.corpusFundBasis === 'persft') setCorpusFundBasis(d.corpusFundBasis);
+          if (typeof d.corpusFundAmount === 'string') setCorpusFundAmount(d.corpusFundAmount);
+          if (typeof d.fsiUsed === 'string') setFsiUsed(d.fsiUsed);
+          if (typeof d.maintenanceDeposit === 'string') setMaintenanceDeposit(d.maintenanceDeposit);
+          if (Array.isArray(d.photos)) setPhotos(d.photos);
+          if (Array.isArray(d.offerImages)) setOfferImages(d.offerImages);
+          if (Array.isArray(d.masterPlanImages)) setMasterPlanImages(d.masterPlanImages);
+          if (Array.isArray(d.openSpaceImages)) setOpenSpaceImages(d.openSpaceImages);
+          if (Array.isArray(d.towerSiteImages)) setTowerSiteImages(d.towerSiteImages);
+          if (Array.isArray(d.amenityImages)) setAmenityImages(d.amenityImages);
+          if (Array.isArray(d.documentsList)) setDocumentsList(d.documentsList);
+          if (typeof d.documentsLlmConsent === 'boolean') setDocumentsLlmConsent(d.documentsLlmConsent);
+          if (typeof d.contactName === 'string') setContactName(d.contactName);
+          if (typeof d.contactPhone === 'string') setContactPhone(d.contactPhone);
+          if (typeof d.contactEmail === 'string') setContactEmail(d.contactEmail);
+          if (Array.isArray(d.unitConfigurations)) setUnitConfigurations(d.unitConfigurations);
+          if (typeof d.specialOfferText === 'string') setSpecialOfferText(d.specialOfferText);
+          if (typeof d.specialOfferEndDate === 'string') setSpecialOfferEndDate(d.specialOfferEndDate);
+          if (typeof d.specialOfferDesc === 'string') setSpecialOfferDesc(d.specialOfferDesc);
+          if (Array.isArray(d.neighborhoodPoints)) setNeighborhoodPoints(d.neighborhoodPoints);
+          if (typeof d.landscapedGreenArea === 'string') setLandscapedGreenArea(d.landscapedGreenArea);
+          if (typeof d.aboutGreenArea === 'string') setAboutGreenArea(d.aboutGreenArea);
+          if (typeof d.greenAreaImageDesc === 'string') setGreenAreaImageDesc(d.greenAreaImageDesc);
+          if (typeof d.greenAreaEmail === 'string') setGreenAreaEmail(d.greenAreaEmail);
+          if (typeof d.greenAreaSelect === 'string') setGreenAreaSelect(d.greenAreaSelect);
+          if (typeof d.greenAreaDate === 'string') setGreenAreaDate(d.greenAreaDate);
+          if (d.greenAreaStairs === 'yes' || d.greenAreaStairs === 'no') setGreenAreaStairs(d.greenAreaStairs);
+          if (d.indoorAmenities && typeof d.indoorAmenities === 'object') setIndoorAmenities((prev) => ({ ...prev, ...d.indoorAmenities }));
+          if (typeof d.totalBuiltUpArea === 'string') setTotalBuiltUpArea(d.totalBuiltUpArea);
+          if (typeof d.totalSetbackArea === 'string') setTotalSetbackArea(d.totalSetbackArea);
+          if (typeof d.drivewaysArea === 'string') setDrivewaysArea(d.drivewaysArea);
+          if (d.sustainability && typeof d.sustainability === 'object') setSustainability((prev) => ({ ...prev, ...d.sustainability }));
+          if (d.outdoorAmenities && typeof d.outdoorAmenities === 'object') setOutdoorAmenities((prev) => ({ ...prev, ...d.outdoorAmenities }));
+          if (d.cyclingInfra && typeof d.cyclingInfra === 'object') setCyclingInfra((prev) => ({ ...prev, ...d.cyclingInfra }));
+          if (d.safetySecurity && typeof d.safetySecurity === 'object') setSafetySecurity((prev) => ({ ...prev, ...d.safetySecurity }));
+          if (d.statusOwnership && typeof d.statusOwnership === 'object') setStatusOwnership((prev) => ({ ...prev, ...d.statusOwnership }));
+        }
+      }
+    } catch {
+      /* ignore corrupted draft */
+    }
+
+    if (urlPropId > 0 && restoredId !== urlPropId) {
       handleSelectProperty(urlPropId);
       return;
     }
-    try {
-      const raw = localStorage.getItem(draftStorageKey);
-      if (!raw) return;
-      const d = JSON.parse(raw);
-      if (!d || typeof d !== 'object') return;
-      if (d.savedPropertyId) {
-        setSavedPropertyId(d.savedPropertyId);
-        savedPropertyIdRef.current = d.savedPropertyId;
-      }
-      if (d.version) {
-        setVersion(d.version);
-        versionRef.current = d.version;
-      }
-      if (d.activeGroup) setActiveGroup(d.activeGroup);
-      if (d.activeSubItem) setActiveSubItem(d.activeSubItem);
-      if (typeof d.projectName === 'string') setProjectName(d.projectName);
-      if (typeof d.builderName === 'string') setBuilderName(d.builderName);
-      if (typeof d.reraNo === 'string') setReraNo(d.reraNo);
-      if (typeof d.projectType === 'string') setProjectType(d.projectType);
-      if (typeof d.projectUSP === 'string') setProjectUSP(d.projectUSP);
-      if (typeof d.projectOverview === 'string') setProjectOverview(d.projectOverview);
-      if (typeof d.city === 'string') setCity(d.city);
-      if (typeof d.area === 'string') setArea(d.area);
-      if (typeof d.address === 'string') setAddress(d.address);
-      if (typeof d.latitude === 'string') setLatitude(d.latitude);
-      if (typeof d.longitude === 'string') setLongitude(d.longitude);
-      if (typeof d.projectSizeAcres === 'string') setProjectSizeAcres(d.projectSizeAcres);
-      if (typeof d.noOfUnits === 'string') setNoOfUnits(d.noOfUnits);
-      if (typeof d.approachRoadWidth === 'string') setApproachRoadWidth(d.approachRoadWidth);
-      if (Array.isArray(d.phases)) setPhases(d.phases);
-      if (Array.isArray(d.blocks)) setBlocks(d.blocks);
-      if (typeof d.pricingBasis === 'string') setPricingBasis(d.pricingBasis);
-      if (typeof d.baseRate === 'string') setBaseRate(d.baseRate);
-      if (typeof d.floorRisePremium === 'string') setFloorRisePremium(d.floorRisePremium);
-      if (typeof d.facingPremiumDir === 'string') setFacingPremiumDir(d.facingPremiumDir);
-      if (typeof d.facingPremiumPrice === 'string') setFacingPremiumPrice(d.facingPremiumPrice);
-      if (typeof d.viewPremiumType === 'string') setViewPremiumType(d.viewPremiumType);
-      if (typeof d.viewPremiumPrice === 'string') setViewPremiumPrice(d.viewPremiumPrice);
-      if (typeof d.carParkingType === 'string') setCarParkingType(d.carParkingType);
-      if (typeof d.carParkingPrice === 'string') setCarParkingPrice(d.carParkingPrice);
-      if (d.corpusFundBasis === 'lumpsum' || d.corpusFundBasis === 'persft') setCorpusFundBasis(d.corpusFundBasis);
-      if (typeof d.corpusFundAmount === 'string') setCorpusFundAmount(d.corpusFundAmount);
-      if (typeof d.fsiUsed === 'string') setFsiUsed(d.fsiUsed);
-      if (typeof d.maintenanceDeposit === 'string') setMaintenanceDeposit(d.maintenanceDeposit);
-      if (Array.isArray(d.photos)) setPhotos(d.photos);
-      if (Array.isArray(d.offerImages)) setOfferImages(d.offerImages);
-      if (Array.isArray(d.masterPlanImages)) setMasterPlanImages(d.masterPlanImages);
-      if (Array.isArray(d.openSpaceImages)) setOpenSpaceImages(d.openSpaceImages);
-      if (Array.isArray(d.towerSiteImages)) setTowerSiteImages(d.towerSiteImages);
-      if (Array.isArray(d.amenityImages)) setAmenityImages(d.amenityImages);
-      if (Array.isArray(d.documentsList)) setDocumentsList(d.documentsList);
-      if (typeof d.documentsLlmConsent === 'boolean') setDocumentsLlmConsent(d.documentsLlmConsent);
-      if (typeof d.contactName === 'string') setContactName(d.contactName);
-      if (typeof d.contactPhone === 'string') setContactPhone(d.contactPhone);
-      if (typeof d.contactEmail === 'string') setContactEmail(d.contactEmail);
-      if (Array.isArray(d.unitConfigurations)) setUnitConfigurations(d.unitConfigurations);
-      if (typeof d.specialOfferText === 'string') setSpecialOfferText(d.specialOfferText);
-      if (typeof d.specialOfferEndDate === 'string') setSpecialOfferEndDate(d.specialOfferEndDate);
-      if (typeof d.specialOfferDesc === 'string') setSpecialOfferDesc(d.specialOfferDesc);
-      if (Array.isArray(d.neighborhoodPoints)) setNeighborhoodPoints(d.neighborhoodPoints);
-      if (typeof d.landscapedGreenArea === 'string') setLandscapedGreenArea(d.landscapedGreenArea);
-      if (typeof d.aboutGreenArea === 'string') setAboutGreenArea(d.aboutGreenArea);
-      if (typeof d.greenAreaImageDesc === 'string') setGreenAreaImageDesc(d.greenAreaImageDesc);
-      if (typeof d.greenAreaEmail === 'string') setGreenAreaEmail(d.greenAreaEmail);
-      if (typeof d.greenAreaSelect === 'string') setGreenAreaSelect(d.greenAreaSelect);
-      if (typeof d.greenAreaDate === 'string') setGreenAreaDate(d.greenAreaDate);
-      if (d.greenAreaStairs === 'yes' || d.greenAreaStairs === 'no') setGreenAreaStairs(d.greenAreaStairs);
-      if (d.indoorAmenities && typeof d.indoorAmenities === 'object') setIndoorAmenities((prev) => ({ ...prev, ...d.indoorAmenities }));
-      if (typeof d.totalBuiltUpArea === 'string') setTotalBuiltUpArea(d.totalBuiltUpArea);
-      if (typeof d.totalSetbackArea === 'string') setTotalSetbackArea(d.totalSetbackArea);
-      if (typeof d.drivewaysArea === 'string') setDrivewaysArea(d.drivewaysArea);
-      if (d.sustainability && typeof d.sustainability === 'object') setSustainability((prev) => ({ ...prev, ...d.sustainability }));
-      if (d.outdoorAmenities && typeof d.outdoorAmenities === 'object') setOutdoorAmenities((prev) => ({ ...prev, ...d.outdoorAmenities }));
-      if (d.cyclingInfra && typeof d.cyclingInfra === 'object') setCyclingInfra((prev) => ({ ...prev, ...d.cyclingInfra }));
-      if (d.safetySecurity && typeof d.safetySecurity === 'object') setSafetySecurity((prev) => ({ ...prev, ...d.safetySecurity }));
-      if (d.statusOwnership && typeof d.statusOwnership === 'object') setStatusOwnership((prev) => ({ ...prev, ...d.statusOwnership }));
-    } catch {
-      /* ignore corrupted draft */
+
+    // Sync latest server version when resuming a saved draft so autosave never hits stale 409 conflicts
+    if (restoredId && restoredId > 0) {
+      propertyApi
+        .getSellerProperty(restoredId)
+        .then((p: any) => {
+          if (p?.version != null) {
+            versionRef.current = p.version;
+            setVersion(p.version);
+          }
+          if (p?.status) {
+            setPropertyStatus(p.status === 'published' ? 'published' : 'draft');
+          }
+          setHasUnpublishedChanges(Boolean(p?.has_unpublished_changes));
+          setConflictLatest(null);
+        })
+        .catch(() => {
+          /* ignore background version sync error */
+        });
     }
   }, [draftStorageKey]);
 
