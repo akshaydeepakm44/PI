@@ -1,5 +1,5 @@
 export type UserRole = 'seller' | 'buyer' | 'admin';
-export type BuilderStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
+export type BuilderStatus = 'incomplete' | 'pending' | 'approved' | 'rejected' | 'suspended';
 
 export interface User {
   id: number;

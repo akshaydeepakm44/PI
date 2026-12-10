@@ -90,6 +90,8 @@ def create_builder_application(
         raise HTTPException(status_code=400, detail="Builder application already exists; use PUT /api/builder/application")
     if not payload.company_name or not payload.address or not payload.authorized_rep_name or not payload.authorized_rep_phone:
         raise HTTPException(status_code=422, detail="company_name, address, authorized_rep_name, and authorized_rep_phone are required")
+    if not (payload.gstin_cin or "").strip() and not (payload.rera_registration or "").strip():
+        raise HTTPException(status_code=422, detail="Please provide either GSTIN / CIN or RERA Registration")
 
     app_rec = models.BuilderApplication(
         user_id=current_user.id,

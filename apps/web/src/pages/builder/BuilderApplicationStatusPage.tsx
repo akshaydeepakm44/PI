@@ -66,9 +66,17 @@ export const BuilderApplicationStatusPage: React.FC = () => {
 
   const handleResubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
     setError(null);
     setMessage(null);
+    if (!companyName.trim() || !address.trim() || !repName.trim() || !repPhone.trim()) {
+      setError('Please fill in Company Name, Address, Authorised Rep Name, and Authorised Rep Phone.');
+      return;
+    }
+    if (!gstinCin.trim() && !reraRegistration.trim()) {
+      setError('Please provide either GSTIN / CIN or RERA Registration.');
+      return;
+    }
+    setSaving(true);
     const payload = {
       company_name: companyName.trim(),
       website: website.trim() || null,
@@ -102,7 +110,7 @@ export const BuilderApplicationStatusPage: React.FC = () => {
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
             {status === 'approved' && <CheckCircle2 className="w-7 h-7 text-emerald-700" />}
-            {status === 'pending' && <Clock className="w-7 h-7 text-amber-600" />}
+            {(status === 'pending' || status === 'incomplete') && <Clock className="w-7 h-7 text-amber-600" />}
             {status === 'rejected' && <XCircle className="w-7 h-7 text-rose-600" />}
             {status === 'suspended' && <AlertTriangle className="w-7 h-7 text-rose-700" />}
             <div>
@@ -110,10 +118,16 @@ export const BuilderApplicationStatusPage: React.FC = () => {
               <p className="text-xs text-slate-500">{app?.company_name || 'Builder Account'}</p>
             </div>
           </div>
-          <Badge variant={status === 'approved' ? 'verified' : status === 'pending' ? 'warn' : 'danger'}>
-            {status.toUpperCase()}
+          <Badge variant={status === 'approved' ? 'verified' : status === 'pending' || status === 'incomplete' ? 'warn' : 'danger'}>
+            {status === 'incomplete' ? 'ONBOARDING REQUIRED' : status.toUpperCase()}
           </Badge>
         </div>
+
+        {status === 'incomplete' && (
+          <div className="p-4 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900" data-testid="builder-incomplete-banner">
+            Please complete and submit your builder onboarding details below. Your application will only be sent to the admin for review after you submit this form.
+          </div>
+        )}
 
         {status === 'pending' && (
           <div className="p-4 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
@@ -166,7 +180,7 @@ export const BuilderApplicationStatusPage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Company Name</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Company Name *</label>
               <input value={companyName} onChange={(e) => setCompanyName(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-300" required />
             </div>
             <div>
@@ -174,11 +188,11 @@ export const BuilderApplicationStatusPage: React.FC = () => {
               <input value={website} onChange={(e) => setWebsite(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-300" />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Address</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Address *</label>
               <textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-300" required />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">GSTIN / CIN</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">GSTIN / CIN *</label>
               <input value={gstinCin} onChange={(e) => setGstinCin(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-300" />
             </div>
             <div>
@@ -186,11 +200,11 @@ export const BuilderApplicationStatusPage: React.FC = () => {
               <input value={reraRegistration} onChange={(e) => setReraRegistration(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-300" />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Authorised Rep Name</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Authorised Rep Name *</label>
               <input value={repName} onChange={(e) => setRepName(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-300" required />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Authorised Rep Phone</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Authorised Rep Phone *</label>
               <input value={repPhone} onChange={(e) => setRepPhone(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-300" required />
             </div>
           </div>
@@ -224,7 +238,7 @@ export const BuilderApplicationStatusPage: React.FC = () => {
               disabled={saving}
               className="px-4 py-2 rounded-lg bg-[#10261a] text-white text-sm font-semibold hover:bg-[#193b28] disabled:opacity-60"
             >
-              {saving ? 'Resubmitting...' : 'Save & Resubmit Application'}
+              {saving ? 'Submitting...' : !app ? 'Submit Application for Admin Review' : 'Save & Resubmit Application'}
             </button>
           )}
         </form>

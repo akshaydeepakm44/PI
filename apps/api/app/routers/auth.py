@@ -272,7 +272,7 @@ def google_auth(payload: schemas.GoogleAuthRequest, db: Session = Depends(get_db
             hashed_password=hash_password(os.urandom(24).hex()),
             full_name=full_name,
             role="seller" if is_builder else "buyer",
-            builder_status="pending" if is_builder else None,
+            builder_status="incomplete" if is_builder else None,
             email_verified=True,
             auth_provider="google",
             google_sub=sub,
@@ -281,16 +281,6 @@ def google_auth(payload: schemas.GoogleAuthRequest, db: Session = Depends(get_db
         db.add(user)
         db.commit()
         db.refresh(user)
-
-        if is_builder:
-            db.add(models.Notification(
-                user_id=None,
-                role_target="admin",
-                event_type="BUILDER_GOOGLE_SIGNUP",
-                title="New Builder Google Sign-Up",
-                message=f"{user.full_name} ({user.email}) signed up as a Builder via Google (pending onboarding).",
-                link_path="/admin/builders",
-            ))
 
         db.add(models.AuditLog(
             user_id=user.id,

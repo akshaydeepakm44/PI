@@ -173,3 +173,60 @@ def test_google_maps_url_parsed_without_scraping():
     assert body["proposed_project_name"] == "My Home Bhooja"
     assert abs(body["latitude"] - 17.4342) < 1e-4
     assert abs(body["longitude"] - 78.3745) < 1e-4
+
+
+def test_google_builder_signup_stays_incomplete_until_application_submitted(monkeypatch):
+    """Builders signing up with Google start as 'incomplete' and do not appear in admin pending queue until submitting details."""
+    from unittest.mock import patch
+    from app.config import settings
+
+    client = TestClient(app)
+    suffix = uuid.uuid4().hex[:8]
+    g_email = f"gbuilder_{suffix}@example.com"
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "test-google-client-id")
+
+    fake_idinfo = {
+        "aud": "test-google-client-id",
+        "email": g_email,
+        "email_verified": True,
+        "name": "Google Builder",
+        "sub": f"sub-{suffix}",
+    }
+    with patch("app.routers.auth._verify_google_id_token", return_value=fake_idinfo):
+        r_google = client.post("/api/auth/google", json={"credential": "fake-google-id-token-12345", "portal": "builder"})
+    assert r_google.status_code == 200, r_google.text
+    g_data = r_google.json()
+    assert g_data["user"]["builder_status"] == "incomplete"
+    headers = {"Authorization": f"Bearer {g_data['access_token']}"}
+
+    # Cannot create property while incomplete
+    r_prop = client.post("/api/properties", json={"name": "Blocked Draft"}, headers=headers)
+    assert r_prop.status_code == 403
+
+    # Missing GSTIN/RERA is rejected
+    r_bad = client.post(
+        "/api/builder/application",
+        json={
+            "company_name": "Test Co",
+            "address": "Plot 1, Hyderabad",
+            "authorized_rep_name": "Rep Name",
+            "authorized_rep_phone": "9999999999",
+        },
+        headers=headers,
+    )
+    assert r_bad.status_code == 422
+
+    # Valid onboarding submission transitions builder_status to 'pending'
+    r_ok = client.post(
+        "/api/builder/application",
+        json={
+            "company_name": "Test Co",
+            "address": "Plot 1, Hyderabad",
+            "gstin_cin": "36AABCT1234A1Z5",
+            "authorized_rep_name": "Rep Name",
+            "authorized_rep_phone": "9999999999",
+        },
+        headers=headers,
+    )
+    assert r_ok.status_code == 200, r_ok.text
+    assert r_ok.json()["status"] == "pending"

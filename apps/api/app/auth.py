@@ -102,7 +102,7 @@ def require_approved_builder(current_user: models.User = Depends(get_current_use
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Access forbidden: role '{current_user.role}' does not have required permissions (seller, admin)",
         )
-    if current_user.role == "seller" and current_user.builder_status in ("pending", "rejected", "suspended"):
+    if current_user.role == "seller" and current_user.builder_status in ("incomplete", "pending", "rejected", "suspended"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Builder account is '{current_user.builder_status}'. Admin approval is required before managing listings.",
