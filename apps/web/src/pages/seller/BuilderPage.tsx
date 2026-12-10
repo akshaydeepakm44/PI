@@ -1182,7 +1182,7 @@ export const BuilderPage: React.FC = () => {
                     { id: 'blocks', label: 'Blocks' },
                     { id: 'pricing', label: 'Pricing' },
                     { id: 'media', label: 'Media' },
-                    { id: 'neighborhood', label: 'Neighborhood/Walkability' },
+                    { id: 'neighborhood', label: 'Surroundings/Walkability' },
                     { id: 'summary', label: '📊 View Summary' }
                   ].map((sub) => (
                     <button
@@ -2518,7 +2518,7 @@ export const BuilderPage: React.FC = () => {
             <div className="space-y-6 max-w-4xl">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div>
-                  <h2 className="text-base font-bold font-heading text-[#111111]">Neighborhood &amp; Custom Points</h2>
+                  <h2 className="text-base font-bold font-heading text-[#111111]">Surroundings &amp; Custom Points</h2>
                   <p className="text-xs text-[#767676]">
                     Add nearby places or commute destinations (up to 30). Road distance and travel times are computed automatically.
                   </p>
@@ -2530,7 +2530,7 @@ export const BuilderPage: React.FC = () => {
 
               {/* Project map with distance rings & filtered markers */}
               <LocationPicker
-                label="Project & Neighbourhood Map (500m, 1km, 2km rings)"
+                label="Project & Surroundings Map (500m, 1km, 2km rings)"
                 value={{
                   latitude: latitude ? parseFloat(latitude) : null,
                   longitude: longitude ? parseFloat(longitude) : null,
@@ -2560,7 +2560,7 @@ export const BuilderPage: React.FC = () => {
                         onClick={() => setNewPointType(ptType)}
                         className={`px-3 py-1 font-semibold capitalize cursor-pointer ${newPointType === ptType ? 'bg-[#10261a] text-white' : 'bg-white text-slate-700'}`}
                       >
-                        {ptType}
+                        {ptType === 'neighbourhood' ? 'surroundings' : ptType}
                       </button>
                     ))}
                   </div>
@@ -2768,7 +2768,7 @@ export const BuilderPage: React.FC = () => {
               {/* Saved points list with Neighbourhood/Commute & category filters */}
               <div className="p-4 rounded-xl border border-[#dedede] bg-white space-y-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
-                  <span className="text-xs font-bold text-[#111]">Saved Neighbourhood, Liveability &amp; Commute Points</span>
+                  <span className="text-xs font-bold text-[#111]">Saved Surroundings, Liveability &amp; Commute Points</span>
                   <div className="flex items-center gap-2">
                     <div className="inline-flex rounded-lg border border-[#ddd] overflow-hidden text-[11px]">
                       {(['all', 'neighbourhood', 'liveability', 'commute'] as const).map((t) => (
@@ -2778,7 +2778,7 @@ export const BuilderPage: React.FC = () => {
                           onClick={() => setPointTypeFilter(t)}
                           className={`px-2.5 py-1 font-semibold capitalize cursor-pointer ${pointTypeFilter === t ? 'bg-[#10261a] text-white' : 'bg-white text-slate-700'}`}
                         >
-                          {t}
+                          {t === 'neighbourhood' ? 'surroundings' : t}
                         </button>
                       ))}
                     </div>
@@ -2791,7 +2791,7 @@ export const BuilderPage: React.FC = () => {
                   </div>
                 </div>
                 {neighborhoodPoints.length === 0 ? (
-                  <p className="text-xs text-slate-500">No neighbourhood or commute points added yet.</p>
+                  <p className="text-xs text-slate-500">No surroundings or commute points added yet.</p>
                 ) : (
                   <div className="space-y-2">
                     {neighborhoodPoints
@@ -2801,7 +2801,7 @@ export const BuilderPage: React.FC = () => {
                           <div>
                             <div className="font-semibold text-slate-900">
                               {pt.name}{' '}
-                              <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] capitalize">{pt.point_type || 'neighbourhood'}</span>{' '}
+                              <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] capitalize">{!pt.point_type || pt.point_type === 'neighbourhood' ? 'surroundings' : pt.point_type}</span>{' '}
                               <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px]">{pt.category}</span>{' '}
                               <span className="text-[10px] text-slate-500">({pt.source})</span>
                             </div>

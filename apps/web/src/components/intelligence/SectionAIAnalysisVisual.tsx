@@ -248,7 +248,7 @@ const ListedVsRoadVisual: React.FC<ListedVsRoadVisualProps> = ({ visual }) => {
   if (!activePlace) {
     return (
       <div className="bg-[#f8fafc] border border-slate-200/90 rounded-2xl p-4 sm:p-5 my-5 text-xs text-slate-600">
-        Neighbourhood place-by-place comparison data is not provided for this property yet.
+        Surroundings place-by-place comparison data is not provided for this property yet.
       </div>
     );
   }

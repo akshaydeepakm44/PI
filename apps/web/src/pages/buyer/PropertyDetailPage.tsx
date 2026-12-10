@@ -54,7 +54,7 @@ const NEIGHBOURHOOD_CATEGORIES = [
 ];
 
 const SECTIONS = [
-  { id: 'neighbourhood', label: 'Neighbourhood' },
+  { id: 'neighbourhood', label: 'Surroundings' },
   { id: 'liveability', label: 'Liveability' },
   { id: 'commute', label: 'My Commute' },
   { id: 'master-plan', label: 'Master plan' },
@@ -591,7 +591,7 @@ export const PropertyDetailPage: React.FC = () => {
           <section id="neighbourhood" className="neighbourhood">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
               <div className="space-y-1">
-                <h2 className="text-2xl font-heading font-bold text-[#111111]">Neighbourhood</h2>
+                <h2 className="text-2xl font-heading font-bold text-[#111111]">Surroundings</h2>
                 <p className="text-xs text-[#5c5c5c]">
                   Everything you need day to day, and how far each place is from the main gate.
                 </p>
@@ -641,7 +641,7 @@ export const PropertyDetailPage: React.FC = () => {
               </div>
             ) : (
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
-                No neighbourhood places added for this category yet.
+                No surroundings places added for this category yet.
               </div>
             )}
 

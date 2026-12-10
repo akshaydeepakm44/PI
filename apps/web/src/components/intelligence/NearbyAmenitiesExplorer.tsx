@@ -64,7 +64,7 @@ export const NearbyAmenitiesExplorer: React.FC<NearbyAmenitiesExplorerProps> = (
         <div>
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
             <Compass size={15} className="text-brand-primary" />
-            <span>Nearby Places & Neighbourhood Infrastructure</span>
+            <span>Nearby Places &amp; Surroundings Infrastructure</span>
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
             Discovered community facilities and services within a 5 km residential radius.
@@ -191,7 +191,7 @@ export const NearbyAmenitiesExplorer: React.FC<NearbyAmenitiesExplorerProps> = (
 
       {/* Coverage Notice */}
       <div className="p-3 bg-slate-50 border border-slate-200 rounded text-[11px] text-slate-500 flex items-start gap-2">
-        <span className="font-semibold text-slate-700 shrink-0 font-mono">Neighborhood Data Notice:</span>
+        <span className="font-semibold text-slate-700 shrink-0 font-mono">Surroundings Data Notice:</span>
         <span>
           Nearby community infrastructure and facilities reflect surveyed geographic nodes. Peak accessibility may vary with localized traffic and schedule conditions.
         </span>

@@ -36,7 +36,7 @@ const SECTION_TO_LIVE_MODULE: Record<string, string> = {
 };
 
 const SECTION_TITLES: Record<string, string> = {
-  neighbourhood: 'Neighbourhood',
+  neighbourhood: 'Surroundings',
   liveability: 'Liveability',
   commute: 'My Commute',
   'master-plan': 'Master plan',

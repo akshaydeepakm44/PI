@@ -202,7 +202,7 @@ export const LandingPage: React.FC = () => {
           {
             icon: Columns,
             title: 'See the whole picture',
-            desc: 'Compare prices, spaces and neighbourhoods side by side.',
+            desc: 'Compare prices, spaces and surroundings side by side.',
             link: '/compare'
           },
           {

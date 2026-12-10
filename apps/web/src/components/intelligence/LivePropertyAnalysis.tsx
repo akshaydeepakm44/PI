@@ -1058,7 +1058,7 @@ export const LivePropertyAnalysis: React.FC = () => {
                   {reportData.engine_numbers.nearby_pois && (
                     <div className="p-5 bg-white rounded-xl border border-slate-200 space-y-3">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold uppercase tracking-wider text-teal-800">Neighbourhood (5 km OSM)</span>
+                        <span className="text-xs font-bold uppercase tracking-wider text-teal-800">Surroundings (5 km OSM)</span>
                         <span className="text-xs font-semibold text-slate-700">
                           {reportData.engine_numbers.nearby_pois.total_pois} places
                         </span>

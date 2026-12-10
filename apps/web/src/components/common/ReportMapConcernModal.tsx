@@ -174,7 +174,7 @@ export const ReportMapConcernModal: React.FC<ReportMapConcernModalProps> = ({
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
                 >
                   <option value="map_error">Map not generated / wrong pin</option>
-                  <option value="area_concern">Area / neighbourhood concern</option>
+                  <option value="area_concern">Area / surroundings concern</option>
                 </select>
               </div>
             </div>

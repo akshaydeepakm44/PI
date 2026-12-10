@@ -25,7 +25,7 @@ export const SUMMARY_SECTIONS: Array<{ id: string; label: string; editTarget: st
   { id: 'master_plan_areas', label: 'Master-plan Areas', editTarget: 'master_plan_areas', required: false },
   { id: 'sustainability', label: 'Sustainability & Smart Infrastructure', editTarget: 'sustainability', required: false },
   { id: 'safety_security', label: 'Safety & Security', editTarget: 'safety_security', required: false },
-  { id: 'neighborhood', label: 'Neighbourhood & Commute Points', editTarget: 'neighborhood', required: false },
+  { id: 'neighborhood', label: 'Surroundings & Commute Points', editTarget: 'neighborhood', required: false },
   { id: 'documents', label: 'Documents', editTarget: 'media', required: false },
   { id: 'contact', label: 'Contact', editTarget: 'project', required: true },
 ];
@@ -88,8 +88,8 @@ export const BUILDER_FIELD_REGISTRY: RegistryField[] = [
   { id: 'safety.cctv', section: 'safety_security', sectionLabel: 'Safety & Security', label: 'CCTV Coverage', type: 'text', required: false, visibility: 'public', getValue: (d) => d.modules_data?.safety?.cctvCoverage },
   { id: 'safety.fire_noc', section: 'safety_security', sectionLabel: 'Safety & Security', label: 'Fire NOC Status', type: 'text', required: false, visibility: 'public', getValue: (d) => d.modules_data?.safety?.fireNocStatus },
 
-  // 14. Neighbourhood & Commute Points
-  { id: 'neighborhood.points', section: 'neighborhood', sectionLabel: 'Neighbourhood & Commute Points', label: 'Neighbourhood Points', type: 'table', required: false, visibility: 'public', getValue: (d) => d.modules_data?.neighborhood_points },
+  // 14. Surroundings & Commute Points
+  { id: 'neighborhood.points', section: 'neighborhood', sectionLabel: 'Surroundings & Commute Points', label: 'Surroundings Points', type: 'table', required: false, visibility: 'public', getValue: (d) => d.modules_data?.neighborhood_points },
 
   // 15. Documents
   { id: 'documents.list', section: 'documents', sectionLabel: 'Documents', label: 'Project Documents (PDF)', type: 'list', required: false, visibility: 'builder_private', getValue: (d) => d.documents },
