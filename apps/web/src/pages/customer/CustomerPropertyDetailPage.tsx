@@ -36,6 +36,7 @@ import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { Badge } from '../../components/common/Badge';
 import { ReportMapConcernModal } from '../../components/common/ReportMapConcernModal';
 import { CustomerPropertyCard } from '../../components/customer/CustomerPropertyCard';
+import { extractPropertyPhotos } from '../../utils/propertyMedia';
 
 export const CustomerPropertyDetailPage: React.FC = () => {
   const { propertyId, id } = useParams<{ propertyId?: string; id?: string }>();
@@ -154,20 +155,7 @@ export const CustomerPropertyDetailPage: React.FC = () => {
     },
   });
 
-  const galleryImages = useMemo(() => {
-    if (!property) return [];
-    const list: Array<{ url: string; caption?: string }> = [];
-    if (Array.isArray(property.photos)) {
-      property.photos.forEach((ph: any) => {
-        const url = typeof ph === 'string' ? ph : ph?.url;
-        if (url) list.push({ url, caption: typeof ph === 'object' ? ph?.caption : undefined });
-      });
-    }
-    if (property.site_plan_url) {
-      list.push({ url: property.site_plan_url, caption: 'Site / Master Plan' });
-    }
-    return list;
-  }, [property]);
+  const galleryImages = useMemo(() => extractPropertyPhotos(property), [property]);
 
   const hasValidCoords = Boolean(
     property &&

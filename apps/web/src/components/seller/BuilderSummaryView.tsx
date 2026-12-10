@@ -270,12 +270,12 @@ export const BuilderSummaryView: React.FC<BuilderSummaryViewProps> = ({
         );
       })}
 
-      {/* Bottom Publish Bar */}
+      {/* Bottom Submit for Review Bar */}
       {onPublish && (
         <div className="p-4 rounded-xl border border-[#bfddc9] bg-[#eef7f1] flex items-center justify-between flex-wrap gap-3">
           <div>
             <strong className="text-sm text-[#1e6b3a] block">
-              {completeness.complete ? 'Ready to Publish to Live Directory' : 'Complete required items to publish'}
+              {completeness.complete ? 'Ready to Submit for Admin Review' : 'Complete required items to submit'}
             </strong>
             <span className="text-[11px] text-slate-600">
               {completeness.complete
@@ -290,7 +290,7 @@ export const BuilderSummaryView: React.FC<BuilderSummaryViewProps> = ({
             className="px-4 py-2 rounded-lg bg-[#10261a] hover:bg-[#1e6b3a] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <CheckCircle2 size={14} />
-            <span>{isPublishing ? 'Publishing…' : 'Publish'}</span>
+            <span>{isPublishing ? 'Submitting…' : 'Submit for review'}</span>
           </button>
         </div>
       )}
@@ -298,9 +298,9 @@ export const BuilderSummaryView: React.FC<BuilderSummaryViewProps> = ({
       {confirmOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl p-5 max-w-sm w-full space-y-3 shadow-xl">
-            <h3 className="text-sm font-bold text-slate-900">Confirm Publish</h3>
+            <h3 className="text-sm font-bold text-slate-900">Confirm Submission</h3>
             <p className="text-xs text-slate-600">
-              Publish this property to the live buyer directory? Buyers will see this verified snapshot.
+              Submit this property for admin review? It will go live in the buyer directory once approved by an administrator.
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -318,7 +318,7 @@ export const BuilderSummaryView: React.FC<BuilderSummaryViewProps> = ({
                 }}
                 className="px-3.5 py-1.5 rounded bg-[#10261a] text-white text-xs font-semibold cursor-pointer"
               >
-                Confirm &amp; Publish
+                Confirm &amp; Submit
               </button>
             </div>
           </div>

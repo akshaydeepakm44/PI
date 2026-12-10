@@ -13,7 +13,7 @@ export const AdminListingsPage: React.FC = () => {
   const [reason, setReason] = useState<string>('');
   const [modalError, setModalError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('pending_review');
   const [cityFilter, setCityFilter] = useState('all');
 
   const { data: properties = [], isLoading } = useQuery({
@@ -62,6 +62,7 @@ export const AdminListingsPage: React.FC = () => {
     return <LoadingSpinner message="Loading all platform properties..." />;
   }
 
+  const pendingCount = properties.filter((p) => p.status === 'pending_review').length;
   const cities = Array.from(new Set(properties.map((p) => p.city).filter(Boolean)));
   const filtered = properties.filter((p) => {
     if (statusFilter !== 'all' && p.status !== statusFilter) return false;
@@ -82,11 +83,24 @@ export const AdminListingsPage: React.FC = () => {
     <div className="space-y-6">
       {/* Header + Filters */}
       <div className="bg-white p-6 rounded-lg border border-brand-border space-y-4">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Listings Moderation & Hygiene</h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Review submitted listings, approve for publication, or reject/suspend/archive with audit documentation.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h1 className="text-xl font-bold text-slate-900 tracking-tight">Listings Moderation & Hygiene</h1>
+            <p className="text-xs text-slate-500 mt-1">
+              Review submitted listings, approve for publication, or reject/suspend/archive with audit documentation.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStatusFilter('pending_review')}
+            data-testid="admin-pending-count-badge"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-xs font-semibold self-start sm:self-auto cursor-pointer"
+          >
+            <span>Pending review</span>
+            <span className="px-1.5 py-0.5 rounded-full bg-amber-800 text-white text-[10px] font-mono">
+              {pendingCount}
+            </span>
+          </button>
         </div>
         <div className="flex flex-wrap gap-3 text-xs">
           <input

@@ -149,11 +149,19 @@ export const LivePropertyAnalysis: React.FC = () => {
         setSearchProject(res.proposed_project_name || '');
         setSearchLocality(res.proposed_locality || '');
         setSearchCity(res.proposed_city || '');
+        if (res.latitude != null && res.longitude != null) {
+          setMapCenterLat(Number(res.latitude));
+          setMapCenterLon(Number(res.longitude));
+        }
         setErrorMsg(res.message || "This site doesn't allow us to read its pages automatically. We can still look for this project on other public sources, or you can paste or upload the listing.");
       } else {
         populateExtracted(res);
       }
     } catch (err: any) {
+      if (err?.response?.status === 401) {
+        setErrorMsg('Your session expired, please sign in again');
+        return;
+      }
       setShowPasteFallback(true);
       setErrorMsg(err?.response?.data?.detail || "This site doesn't allow us to read its pages automatically.");
     } finally {

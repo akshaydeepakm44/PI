@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, Heart, Building2, Calendar, Maximize2, ArrowUpRight } from 'lucide-react';
 import { Property } from '../../types';
+import { getPropertyCoverPhoto } from '../../utils/propertyMedia';
 
 interface CustomerPropertyCardProps {
   property: Property;
@@ -18,10 +19,7 @@ export const CustomerPropertyCard: React.FC<CustomerPropertyCardProps> = ({
   saving = false,
   viewMode = 'grid',
 }) => {
-  const photoUrl =
-    property.photos && property.photos.length > 0 && property.photos[0]?.url
-      ? property.photos[0].url
-      : null;
+  const photoUrl = getPropertyCoverPhoto(property);
 
   const unitConfigs: any[] = Array.isArray(property.modules_data?.unit_configurations)
     ? property.modules_data.unit_configurations

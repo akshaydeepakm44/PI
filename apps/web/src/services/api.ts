@@ -38,9 +38,18 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
+      const reqUrl = String(error.config?.url || '');
+      const isAuthAttempt = reqUrl.includes('/auth/login') || reqUrl.includes('/auth/register') || reqUrl.includes('/auth/google');
       // Clear token if expired or invalid
       localStorage.removeItem('hi_in_token');
       localStorage.removeItem('hi_in_user');
+      if (!isAuthAttempt) {
+        try {
+          sessionStorage.setItem('hiin_session_expired_msg', 'Your session expired, please sign in again');
+        } catch {
+          /* ignore storage errors */
+        }
+      }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('auth-session-expired'));
       }
@@ -65,6 +74,10 @@ export const authApi = {
   },
   getMe: async (): Promise<User> => {
     const res = await api.get<User>('/auth/me');
+    return res.data;
+  },
+  updateMe: async (fullName: string): Promise<User> => {
+    const res = await api.put<User>('/auth/me', { full_name: fullName });
     return res.data;
   },
   customerRegister: async (data: {

@@ -12,6 +12,7 @@ export const BuilderReviewPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
+  const [submittedNotice, setSubmittedNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -58,9 +59,9 @@ export const BuilderReviewPage: React.FC = () => {
     try {
       const updated = await propertyApi.publishProperty(propData.id, propData.version);
       setPropData(updated);
-      navigate(`/properties/${propData.id}`);
+      setSubmittedNotice('Submitted for admin review');
     } catch (err: any) {
-      setError(err?.response?.data?.detail?.message || 'Publish failed.');
+      setError(err?.response?.data?.detail?.message || 'Submission failed.');
     } finally {
       setPublishing(false);
     }
@@ -85,6 +86,14 @@ export const BuilderReviewPage: React.FC = () => {
         <ArrowLeft size={14} />
         <span>Back to Builder Dashboard</span>
       </Link>
+      {submittedNotice && (
+        <div className="p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between gap-2">
+          <span>{submittedNotice}</span>
+          <Link to="/builder/properties" className="underline text-emerald-800">
+            View My Listings →
+          </Link>
+        </div>
+      )}
       <BuilderSummaryView
         propertyData={propData}
         completeness={completeness}

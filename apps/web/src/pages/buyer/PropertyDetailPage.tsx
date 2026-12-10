@@ -9,6 +9,7 @@ import { SectionAIAnalysis } from '../../components/intelligence/SectionAIAnalys
 import { StandoutAIAnalysis } from '../../components/intelligence/StandoutAIAnalysis';
 import { AdvisorReadCard } from '../../components/intelligence/AdvisorReadCard';
 import { ReportMapConcernModal } from '../../components/common/ReportMapConcernModal';
+import { extractPropertyPhotos, getPropertyCoverPhoto } from '../../utils/propertyMedia';
 import {
   MapPin,
   Bookmark,
@@ -425,22 +426,14 @@ export const PropertyDetailPage: React.FC = () => {
   const projectUnits = property?.unit_count ? property.unit_count.toLocaleString() : 'Not provided';
   const projectFloors = property?.floors ? `${property.floors}` : 'Not provided';
   const projectTowers = property?.towers ? `${property.towers}` : 'Not provided';
-  const heroPhoto = (property?.photos && property.photos.length > 0 && typeof property.photos[0] === 'object' && property.photos[0].url)
-    ? property.photos[0].url
-    : '/design/hero.jpeg';
+  const resolvedPhotos = useMemo(() => extractPropertyPhotos(property), [property]);
+  const heroPhoto = getPropertyCoverPhoto(property) || '/design/hero.jpeg';
   const masterPlanUrl =
     property?.site_plan_url ||
     property?.modules_data?.master_plan?.images?.[0]?.url ||
     property?.modules_data?.media_slots?.master_plan_images?.[0]?.url ||
     '';
-  const masterSidePhotos = (
-    Array.isArray(property?.photos) && property.photos.length > 0
-      ? property.photos
-      : [
-          ...(Array.isArray(property?.modules_data?.media_slots?.tower_site_images) ? property.modules_data.media_slots.tower_site_images : []),
-          ...(Array.isArray(property?.modules_data?.media_slots?.open_space_images) ? property.modules_data.media_slots.open_space_images : []),
-        ]
-  ).slice(0, 3);
+  const masterSidePhotos = resolvedPhotos.slice(0, 3);
 
   if (!isLoading && !property) {
     return (
@@ -1441,11 +1434,11 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {(property?.photos && property.photos.length > 0) ? (
-                property.photos.map((img: any, i: number) => (
-                  <div key={i} className="rounded-xl overflow-hidden border border-[#dedede] bg-slate-50">
-                    <img src={img.medium_url || img.url} alt={img.alt || img.caption || 'Project photo'} className="w-full h-48 object-cover" />
-                    <p className="p-3 text-xs font-semibold text-[#111111]">{img.caption || img.filename || 'Project photo'}</p>
+              {resolvedPhotos.length > 0 ? (
+                resolvedPhotos.map((img, i) => (
+                  <div key={`${img.url}-${i}`} className="rounded-xl overflow-hidden border border-[#dedede] bg-slate-50">
+                    <img src={img.medium_url || img.url} alt={img.caption || 'Project photo'} className="w-full h-48 object-cover" />
+                    <p className="p-3 text-xs font-semibold text-[#111111]">{img.caption || 'Project photo'}</p>
                   </div>
                 ))
               ) : (

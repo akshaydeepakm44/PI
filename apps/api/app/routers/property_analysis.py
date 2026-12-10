@@ -486,18 +486,27 @@ def _build_blocked_response(
 ) -> Dict[str, Any]:
     parts = proposed_parts or {}
     proposed_name = parts.get("project_name")
+    is_gmaps = bool(parts.get("is_google_maps"))
+    default_msg = (
+        "Google Maps links cannot be scraped directly. Confirm the building name or coordinates below to search public sources and analyze the location."
+        if is_gmaps
+        else "This site doesn't allow us to read its pages automatically. We can still look for this project on other public sources, or you can paste or upload the listing."
+    )
     return {
         "job_id": job.id,
         "status": "page_not_readable",
         "blocked": True,
         "reason": reason,
-        "message": "This site doesn't allow us to read its pages automatically. We can still look for this project on other public sources, or you can paste or upload the listing.",
+        "message": default_msg,
         "source_url": job.source_url,
         "proposed_project_name": proposed_name,
         "proposed_locality": parts.get("locality"),
         "proposed_city": parts.get("city"),
+        "latitude": parts.get("latitude"),
+        "longitude": parts.get("longitude"),
+        "is_google_maps": is_gmaps,
         "proposed_split_uncertain": bool(parts.get("uncertain", False)),
-        "proposed_project_label": "From the link (not read from the page)" if (proposed_name or parts.get("locality") or parts.get("city")) else None,
+        "proposed_project_label": parts.get("label") or ("From the link (not read from the page)" if (proposed_name or parts.get("locality") or parts.get("city")) else None),
         "domain_policy": pol,
         "fetch_diagnostics": diag,
         "extracted_fields": {},
@@ -521,8 +530,8 @@ async def extract_from_link(
 
     # Enforce domain policy: blocked or user_content_only domains are never auto-fetched.
     # If SearXNG is configured, automatically crawl allowed public sources (never bypassing the blocked site).
-    if pol.get("policy") in ("blocked", "user_content_only"):
-        reason = f"domain_policy_{pol['policy']}"
+    if pol.get("policy") in ("blocked", "user_content_only") or proposed_parts.get("is_google_maps"):
+        reason = "google_maps_url_parsed" if proposed_parts.get("is_google_maps") else f"domain_policy_{pol['policy']}"
         diag = {
             "url": payload.url,
             "final_host": (urlparse(payload.url).hostname or "").lower(),
@@ -540,7 +549,7 @@ async def extract_from_link(
             "timing_ms": 0,
             "text_preview": "",
         }
-        slug_q = _slug_search_query(payload.url)
+        slug_q = " ".join(p for p in [proposed_name, proposed_parts.get("locality"), proposed_parts.get("city")] if p) if proposed_parts.get("is_google_maps") else _slug_search_query(payload.url)
         if settings.SEARXNG_URL and slug_q:
             queries = [
                 slug_q,
@@ -655,7 +664,7 @@ async def extract_from_link(
         reason = fetched.blocked_reason or (
             "js_shell_render_needed" if diag["is_js_shell"] else "insufficient_readable_text"
         )
-        slug_q = _slug_search_query(payload.url)
+        slug_q = " ".join(p for p in [proposed_name, proposed_parts.get("locality"), proposed_parts.get("city")] if p) if proposed_parts.get("is_google_maps") else _slug_search_query(payload.url)
         if settings.SEARXNG_URL and slug_q:
             queries = [
                 slug_q,

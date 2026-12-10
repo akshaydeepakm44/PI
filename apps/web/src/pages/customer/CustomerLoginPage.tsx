@@ -9,10 +9,23 @@ export const CustomerLoginPage: React.FC = () => {
   const { login, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectedFrom = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+  const navState = location.state as { from?: { pathname?: string; search?: string }; sessionExpired?: boolean } | null;
+  const redirectedFrom = navState?.from?.pathname;
+  const expiredNotice =
+    navState?.sessionExpired
+      ? 'Your session expired, please sign in again'
+      : (() => {
+          try {
+            const msg = sessionStorage.getItem('hiin_session_expired_msg');
+            if (msg) sessionStorage.removeItem('hiin_session_expired_msg');
+            return msg;
+          } catch {
+            return null;
+          }
+        })();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(expiredNotice);
   const [loading, setLoading] = useState(false);
 
   const [showForgot, setShowForgot] = useState(false);
@@ -25,6 +38,10 @@ export const CustomerLoginPage: React.FC = () => {
     setLoading(true);
     try {
       const user = await login(email, password);
+      if (navState?.from?.pathname) {
+        navigate(`${navState.from.pathname}${navState.from.search || ''}`, { replace: true });
+        return;
+      }
       if (user.role === 'admin') {
         navigate('/admin/dashboard');
       } else if (user.role === 'seller') {

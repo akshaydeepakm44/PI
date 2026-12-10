@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
   Building2,
@@ -18,6 +18,20 @@ import { Badge } from '../../components/common/Badge';
 
 export const LoginPage: React.FC = () => {
   const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const navState = location.state as { from?: { pathname?: string; search?: string }; sessionExpired?: boolean } | null;
+  const expiredNotice =
+    navState?.sessionExpired
+      ? 'Your session expired, please sign in again'
+      : (() => {
+          try {
+            const msg = sessionStorage.getItem('hiin_session_expired_msg');
+            if (msg) sessionStorage.removeItem('hiin_session_expired_msg');
+            return msg;
+          } catch {
+            return null;
+          }
+        })();
   const initialRoleParam = searchParams.get('role');
   const validInitialRole = (initialRoleParam === 'seller' || initialRoleParam === 'admin' || initialRoleParam === 'buyer')
     ? initialRoleParam
@@ -27,7 +41,7 @@ export const LoginPage: React.FC = () => {
   const [showCustomForm, setShowCustomForm] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(expiredNotice);
   const [loading, setLoading] = useState(false);
 
   const { login, demoLogin, isAuthenticated, user, logout } = useAuth();
@@ -74,6 +88,10 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
     try {
       await login(email, password);
+      if (navState?.from?.pathname) {
+        navigate(`${navState.from.pathname}${navState.from.search || ''}`, { replace: true });
+        return;
+      }
       let savedRole = '';
       try {
         savedRole = JSON.parse(localStorage.getItem('hi_in_user') || '{}')?.role || '';

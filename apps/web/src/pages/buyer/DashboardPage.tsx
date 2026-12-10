@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
+import { authApi } from '../../services/api';
 import {
   Heart,
   Columns,
@@ -47,6 +49,14 @@ export const DashboardPage: React.FC<{ initialTab?: string }> = ({ initialTab = 
   );
 
   const [panelCollapsed, setPanelCollapsed] = useState(false);
+  const { user, refreshUser } = useAuth();
+  const [accountName, setAccountName] = useState(user?.full_name || '');
+  const [accountSaving, setAccountSaving] = useState(false);
+  const [accountNotice, setAccountNotice] = useState<string | null>(null);
+  const [accountError, setAccountError] = useState<string | null>(null);
+  useEffect(() => {
+    if (user?.full_name) setAccountName(user.full_name);
+  }, [user?.full_name]);
   const [selectedIds, setSelectedIds] = useState<string[]>(['ramky', 'aurelia', 'sattva']);
   const [projects, setProjects] = useState<ShortlistedProject[]>(INITIAL_SHORTLISTED_PROJECTS);
 
@@ -406,45 +416,73 @@ export const DashboardPage: React.FC<{ initialTab?: string }> = ({ initialTab = 
               </div>
             </div>
 
-            <div className="max-w-xl bg-white p-6 rounded-xl border border-[#dedede] space-y-4 text-xs">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setAccountNotice(null);
+                setAccountError(null);
+                if (accountName.trim().length < 2) {
+                  setAccountError('Full name must be at least 2 characters.');
+                  return;
+                }
+                setAccountSaving(true);
+                try {
+                  await authApi.updateMe(accountName.trim());
+                  await refreshUser();
+                  setAccountNotice('Account details updated.');
+                } catch (err: any) {
+                  setAccountError(err?.response?.data?.detail || 'Could not update account details.');
+                } finally {
+                  setAccountSaving(false);
+                }
+              }}
+              className="max-w-xl bg-white p-6 rounded-xl border border-[#dedede] space-y-4 text-xs"
+            >
+              {accountNotice && (
+                <div className="p-2.5 rounded-lg bg-[#eaf5ee] border border-[#bfddc9] text-[#10261a] font-medium">
+                  {accountNotice}
+                </div>
+              )}
+              {accountError && (
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-medium">
+                  {accountError}
+                </div>
+              )}
               <div>
                 <label className="font-semibold block mb-1">Full Name</label>
                 <input
                   type="text"
-                  defaultValue="Ananya Rao"
+                  required
+                  minLength={2}
+                  value={accountName}
+                  onChange={(e) => setAccountName(e.target.value)}
                   className="w-full p-2.5 rounded-lg border border-[#ddd] bg-[#fcfcfc]"
                 />
               </div>
               <div>
-                <label className="font-semibold block mb-1">Email Address</label>
+                <label className="font-semibold block mb-1">Email Address (read-only)</label>
                 <input
                   type="email"
-                  defaultValue="ananya.rao@example.com"
-                  className="w-full p-2.5 rounded-lg border border-[#ddd] bg-[#fcfcfc]"
+                  disabled
+                  value={user?.email || ''}
+                  className="w-full p-2.5 rounded-lg border border-[#ddd] bg-slate-100 text-slate-500"
                 />
               </div>
               <div>
                 <label className="font-semibold block mb-1">Phone Number</label>
                 <input
                   type="tel"
-                  defaultValue="+91 98xxx xx210"
-                  className="w-full p-2.5 rounded-lg border border-[#ddd] bg-[#fcfcfc]"
-                />
-              </div>
-              <div>
-                <label className="font-semibold block mb-1">Preferred Localities in Hyderabad</label>
-                <input
-                  type="text"
-                  defaultValue="Gopanapally, Kokapet, Tellapur, Puppalaguda"
-                  className="w-full p-2.5 rounded-lg border border-[#ddd] bg-[#fcfcfc]"
+                  disabled
+                  value={user?.phone || 'Not provided'}
+                  className="w-full p-2.5 rounded-lg border border-[#ddd] bg-slate-100 text-slate-500"
                 />
               </div>
               <div className="pt-2">
-                <button type="button" className="button button--primary">
-                  Save Changes
+                <button type="submit" disabled={accountSaving} className="button button--primary cursor-pointer disabled:opacity-60">
+                  {accountSaving ? 'Saving...' : 'Save Changes'}
                 </button>
               </div>
-            </div>
+            </form>
           </>
         )}
       </main>

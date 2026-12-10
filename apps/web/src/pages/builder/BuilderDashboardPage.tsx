@@ -100,8 +100,8 @@ export const BuilderDashboardPage: React.FC = () => {
                     <td className="py-3 pr-4 font-semibold text-slate-900">{p.name}</td>
                     <td className="py-3 pr-4 text-slate-600">{p.locality}, {p.city}</td>
                     <td className="py-3 pr-4">
-                      <Badge variant={p.status === 'published' ? 'published' : p.status === 'suspended' ? 'suspended' : 'draft'}>
-                        {p.status}
+                      <Badge variant={p.status === 'published' ? 'published' : p.status === 'pending_review' ? 'info' : p.status === 'suspended' ? 'suspended' : 'draft'}>
+                        {p.status === 'published' ? 'Live' : p.status === 'pending_review' ? 'Pending review' : p.status}
                       </Badge>
                     </td>
                     <td className="py-3 pr-4 text-slate-600 inline-flex items-center gap-1">

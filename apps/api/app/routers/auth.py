@@ -75,6 +75,30 @@ def get_me(current_user: models.User = Depends(get_current_user)):
     return schemas.UserOut.model_validate(current_user)
 
 
+@router.put("/me", response_model=schemas.UserOut, dependencies=[Depends(rate_limit_dep("default"))])
+def update_me(
+    payload: schemas.UserMeUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    cleaned_name = payload.full_name.strip()
+    if len(cleaned_name) < 2:
+        raise HTTPException(status_code=422, detail="Full name must be at least 2 characters")
+    current_user.full_name = cleaned_name
+    db.add(
+        models.AuditLog(
+            user_id=current_user.id,
+            action="USER_PROFILE_UPDATED",
+            target_type="User",
+            target_id=current_user.id,
+            details=f"Updated full_name for {current_user.email}",
+        )
+    )
+    db.commit()
+    db.refresh(current_user)
+    return schemas.UserOut.model_validate(current_user)
+
+
 @router.post("/customer/register", response_model=schemas.Token, dependencies=[Depends(rate_limit_dep("auth"))])
 def customer_register(user_in: schemas.CustomerRegister, db: Session = Depends(get_db)):
     if not user_in.accepted_terms:

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { propertyApi } from '../../services/api';
+import { getPropertyCoverPhoto } from '../../utils/propertyMedia';
 import {
   Search,
   MapPin,
@@ -148,9 +149,7 @@ export const LandingPage: React.FC = () => {
         ) : (
           <div className="home-project-grid">
             {featuredProjects.map((project) => {
-              const photoUrl = (project.photos && project.photos.length > 0 && typeof project.photos[0] === 'object' && project.photos[0].url)
-                ? project.photos[0].url
-                : '/design/buyer-1.jpeg';
+              const photoUrl = getPropertyCoverPhoto(project);
               return (
                 <Link
                   key={project.id}
@@ -158,7 +157,14 @@ export const LandingPage: React.FC = () => {
                   className="home-project group"
                 >
                   <div className="home-project-image">
-                    <img src={photoUrl} alt={project.name} loading="lazy" />
+                    {photoUrl ? (
+                      <img src={photoUrl} alt={project.name} loading="lazy" />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center bg-[#f2f2f2] text-[#767676] text-xs gap-1.5">
+                        <Building2 size={24} className="opacity-50" />
+                        <span>No photo uploaded</span>
+                      </div>
+                    )}
                     <span>{project.construction_status || 'Published'}</span>
                   </div>
                   <div className="home-project-copy">

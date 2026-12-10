@@ -1,8 +1,9 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { propertyApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { extractPropertyPhotos } from '../../utils/propertyMedia';
 import {
   MapPin,
   Bookmark,
@@ -54,8 +55,32 @@ export const DirectoryPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'all' | 'ready' | 'under_construction'>('all');
   const [bhkFilter, setBhkFilter] = useState<number | 'all'>('all');
   const [sortBy, setSortBy] = useState<'relevance' | 'price-asc' | 'price-desc' | 'possession'>('relevance');
+  const [openFilterMenu, setOpenFilterMenu] = useState<'locality' | 'config' | null>(null);
+  const filterBarRef = useRef<HTMLDivElement>(null);
   const [savedIds, setSavedIds] = useState<number[]>([]);
   const [activePhotoIdx, setActivePhotoIdx] = useState<Record<number, number>>({});
+
+  useEffect(() => {
+    setSearch(searchParams.get('search') || '');
+    setLocalityFilter(searchParams.get('locality') || 'All');
+  }, [searchParams]);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (filterBarRef.current && !filterBarRef.current.contains(e.target as Node)) {
+        setOpenFilterMenu(null);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenFilterMenu(null);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, []);
 
   const toggleSave = (id: number, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -111,10 +136,18 @@ export const DirectoryPage: React.FC = () => {
       towers: prop.towers ? String(prop.towers) : 'Not provided',
       price: prop.asking_price || 'Not provided',
       rate: prop.total_price && prop.area ? `₹${Math.round(prop.total_price / prop.area).toLocaleString('en-IN')} / sq ft` : 'Not provided',
-      gallery: (prop.photos && prop.photos.length > 0) ? prop.photos.map((ph: any) => typeof ph === 'string' ? ph : ph.url) : ['/design/buyer-1.jpeg'],
+      gallery: extractPropertyPhotos(prop).map((ph) => ph.url),
       configs,
     };
   }), [apiProperties]);
+
+  const availableLocalities = useMemo(() => {
+    const set = new Set<string>();
+    liveProjects.forEach((p) => {
+      if (p.location && p.location !== 'Not provided') set.add(p.location);
+    });
+    return ['All', ...Array.from(set).sort()];
+  }, [liveProjects]);
 
   const filteredProjects = useMemo(() => {
     return liveProjects.filter(project => {
@@ -123,6 +156,7 @@ export const DirectoryPage: React.FC = () => {
         const matches =
           project.name.toLowerCase().includes(q) ||
           project.location.toLowerCase().includes(q) ||
+          project.city.toLowerCase().includes(q) ||
           project.builder.toLowerCase().includes(q);
         if (!matches) return false;
       }
@@ -160,34 +194,70 @@ export const DirectoryPage: React.FC = () => {
       <h1>New projects in Hyderabad</h1>
 
       {/* Filter Bar matching client portal */}
-      <div className="listing-filter-bar" aria-label="Project filters">
-        <button
-          type="button"
-          className={localityFilter !== 'All' ? 'active' : ''}
-          onClick={() => {
-            const locs = ['All', 'Gopanapally', 'Kokapet', 'Tellapur', 'Puppalaguda', 'Narsingi'];
-            const currentIdx = locs.indexOf(localityFilter);
-            const nextLoc = locs[(currentIdx + 1) % locs.length];
-            setLocalityFilter(nextLoc);
-          }}
-        >
-          <span>{localityFilter === 'All' ? 'Locality' : localityFilter}</span>
-          <ChevronDown size={14} />
-        </button>
+      <div className="listing-filter-bar" aria-label="Project filters" ref={filterBarRef}>
+        <div className="dropdown">
+          <button
+            type="button"
+            className={`pill ${localityFilter !== 'All' ? 'active' : ''}`}
+            aria-expanded={openFilterMenu === 'locality'}
+            aria-haspopup="listbox"
+            onClick={() => setOpenFilterMenu(prev => prev === 'locality' ? null : 'locality')}
+          >
+            <span>{localityFilter === 'All' ? 'Locality' : localityFilter}</span>
+            <ChevronDown size={14} />
+          </button>
+          {openFilterMenu === 'locality' && (
+            <div className="dropdown-menu" role="listbox" aria-label="Locality options">
+              {availableLocalities.map((loc) => (
+                <button
+                  key={loc}
+                  type="button"
+                  role="option"
+                  aria-selected={localityFilter === loc}
+                  onClick={() => {
+                    setLocalityFilter(loc);
+                    setOpenFilterMenu(null);
+                  }}
+                >
+                  <span>{loc === 'All' ? 'All Localities' : loc}</span>
+                  {localityFilter === loc && <Check size={14} />}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
-        <button
-          type="button"
-          className={bhkFilter !== 'all' ? 'active' : ''}
-          onClick={() => {
-            const bhks: (number | 'all')[] = ['all', 2, 3, 4];
-            const currentIdx = bhks.indexOf(bhkFilter);
-            const nextBhk = bhks[(currentIdx + 1) % bhks.length];
-            setBhkFilter(nextBhk);
-          }}
-        >
-          <span>{bhkFilter === 'all' ? 'Configuration' : `${bhkFilter} BHK`}</span>
-          <ChevronDown size={14} />
-        </button>
+        <div className="dropdown">
+          <button
+            type="button"
+            className={`pill ${bhkFilter !== 'all' ? 'active' : ''}`}
+            aria-expanded={openFilterMenu === 'config'}
+            aria-haspopup="listbox"
+            onClick={() => setOpenFilterMenu(prev => prev === 'config' ? null : 'config')}
+          >
+            <span>{bhkFilter === 'all' ? 'Configuration' : `${bhkFilter} BHK`}</span>
+            <ChevronDown size={14} />
+          </button>
+          {openFilterMenu === 'config' && (
+            <div className="dropdown-menu" role="listbox" aria-label="Configuration options">
+              {(['all', 1, 2, 3, 4, 5] as const).map((bhk) => (
+                <button
+                  key={String(bhk)}
+                  type="button"
+                  role="option"
+                  aria-selected={bhkFilter === bhk}
+                  onClick={() => {
+                    setBhkFilter(bhk);
+                    setOpenFilterMenu(null);
+                  }}
+                >
+                  <span>{bhk === 'all' ? 'All Configurations' : bhk === 5 ? '5+ BHK' : `${bhk} BHK`}</span>
+                  {bhkFilter === bhk && <Check size={14} />}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
         <div className="listing-status-filters">
           <button
@@ -288,25 +358,35 @@ export const DirectoryPage: React.FC = () => {
                   to={`/properties/${project.id}`}
                   aria-label={`View ${project.name}`}
                   onClick={(e) => e.stopPropagation()}
+                  className="block w-full h-full"
                 >
-                  <img
-                    src={currentImg}
-                    alt={`${project.name}, project view`}
-                    loading="lazy"
-                  />
-                </Link>
-                <div className="listing-photo-dots" aria-label={`${project.name} photos`}>
-                  {project.gallery.map((img, dotIdx) => (
-                    <button
-                      key={img}
-                      type="button"
-                      className={currentImgIdx === dotIdx ? 'active' : ''}
-                      onClick={(e) => handlePhotoDot(project.id, dotIdx, e)}
-                      aria-label={`Show photo ${dotIdx + 1}`}
-                      aria-pressed={currentImgIdx === dotIdx}
+                  {currentImg ? (
+                    <img
+                      src={currentImg}
+                      alt={`${project.name}, project view`}
+                      loading="lazy"
                     />
-                  ))}
-                </div>
+                  ) : (
+                    <div className="w-full h-full min-h-[190px] flex flex-col items-center justify-center bg-[#f2f2f2] text-[#767676] text-xs gap-1.5">
+                      <Building2 size={24} className="opacity-50" />
+                      <span>No photo uploaded</span>
+                    </div>
+                  )}
+                </Link>
+                {project.gallery.length > 1 && (
+                  <div className="listing-photo-dots" aria-label={`${project.name} photos`}>
+                    {project.gallery.map((img, dotIdx) => (
+                      <button
+                        key={img}
+                        type="button"
+                        className={currentImgIdx === dotIdx ? 'active' : ''}
+                        onClick={(e) => handlePhotoDot(project.id, dotIdx, e)}
+                        aria-label={`Show photo ${dotIdx + 1}`}
+                        aria-pressed={currentImgIdx === dotIdx}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Card Right: Content */}

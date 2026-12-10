@@ -9,6 +9,7 @@ routes:
   "POST /api/auth/login": { ownership: "n.a. (account+IP throttle)", rate_limit: "auth" }
   "POST /api/auth/demo-login": { ownership: "n.a. (dev only)", rate_limit: "auth" }
   "GET /api/auth/me": { ownership: "self (sub)", rate_limit: "default" }
+  "PUT /api/auth/me": { ownership: "self (sub)", rate_limit: "default" }
   "GET /api/properties": { ownership: "n.a. (published only)", rate_limit: "default" }
   "GET /api/properties/{property_id}": { ownership: "seller_id or admin if draft/suspended", rate_limit: "default" }
   "POST /api/properties": { ownership: "sets seller_id = current_user.id", rate_limit: "default" }

@@ -1,0 +1,284 @@
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { extractPropertyPhotos, getPropertyCoverPhoto } from '../utils/propertyMedia';
+import { AdminListingsPage } from '../pages/admin/AdminListingsPage';
+import { CustomerProfilePage } from '../pages/customer/CustomerProfilePage';
+import { BuilderPage } from '../pages/seller/BuilderPage';
+import { DirectoryPage } from '../pages/public/DirectoryPage';
+import { PublicLayout } from '../components/layout/PublicLayout';
+import { evaluateBuilderCompleteness } from '../utils/builderCompleteness';
+import { adminApi, authApi, propertyApi } from '../services/api';
+
+const mockRefreshUser = vi.fn().mockResolvedValue(null);
+
+vi.mock('../context/AuthContext', () => ({
+  AuthProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  useAuth: () => ({
+    user: {
+      id: 88,
+      full_name: 'Ananya Rao',
+      email: 'ananya@example.com',
+      phone: '9876543210',
+      role: 'buyer',
+      is_active: true,
+      created_at: '2026-01-01T00:00:00Z',
+    },
+    role: 'buyer',
+    token: 'tok',
+    isAuthenticated: true,
+    isLoading: false,
+    login: vi.fn(),
+    logout: vi.fn(),
+    refreshUser: mockRefreshUser,
+    setSession: vi.fn(),
+    demoLogin: vi.fn(),
+  }),
+}));
+
+describe('Client Bugfixes Batch (BUG-002, BUG-003, BUG-017, BUG-006)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    vi.clearAllMocks();
+  });
+
+  it('BUG-003: extractPropertyPhotos & getPropertyCoverPhoto unify photos, published_snapshot, and media_slots', () => {
+    const propFromSlots = {
+      id: 1,
+      photos: [],
+      modules_data: {
+        media_slots: {
+          tower_site_images: [{ url: '/uploads/photos/tower1.jpg', caption: 'Tower 1' }],
+          open_space_images: ['/uploads/photos/garden.jpg'],
+        },
+      },
+      published_snapshot: {
+        photos: [{ url: '/uploads/photos/snap.jpg', caption: 'Snapshot' }],
+      },
+    };
+    const all = extractPropertyPhotos(propFromSlots);
+    expect(all.map((p) => p.url)).toEqual([
+      '/uploads/photos/snap.jpg',
+      '/uploads/photos/tower1.jpg',
+      '/uploads/photos/garden.jpg',
+    ]);
+    expect(getPropertyCoverPhoto(propFromSlots)).toBe('/uploads/photos/snap.jpg');
+  });
+
+  it('BUG-017: AdminListingsPage defaults to pending_review and shows pending count badge', async () => {
+    vi.spyOn(adminApi, 'getProperties').mockResolvedValue([
+      {
+        id: 1,
+        name: 'Pending Tower',
+        seller_name: 'Builder A',
+        locality: 'Kokapet',
+        city: 'Hyderabad',
+        asking_price: '₹1 Cr',
+        status: 'pending_review',
+        verification_status: 'Seller provided',
+      } as any,
+      {
+        id: 2,
+        name: 'Live Tower',
+        seller_name: 'Builder B',
+        locality: 'Nizampet',
+        city: 'Hyderabad',
+        asking_price: '₹80 L',
+        status: 'published',
+        verification_status: 'Verified',
+      } as any,
+    ]);
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <AdminListingsPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByText('Pending Tower')).toBeTruthy();
+    expect(screen.queryByText('Live Tower')).toBeNull();
+    const badge = screen.getByTestId('admin-pending-count-badge');
+    expect(badge.textContent).toContain('Pending review');
+    expect(badge.textContent).toContain('1');
+  });
+
+  it('BUG-006: CustomerProfilePage updates full_name via PUT /api/auth/me and refreshes user', async () => {
+    vi.spyOn(authApi, 'updateMe').mockResolvedValue({
+      id: 88,
+      full_name: 'Ananya Updated',
+      email: 'ananya@example.com',
+      phone: '9876543210',
+      role: 'buyer',
+      is_active: true,
+      created_at: '2026-01-01T00:00:00Z',
+    });
+
+    render(
+      <MemoryRouter>
+        <CustomerProfilePage />
+      </MemoryRouter>
+    );
+
+    const input = screen.getByLabelText('Full Name') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'Ananya Updated' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+
+    await waitFor(() => {
+      expect(authApi.updateMe).toHaveBeenCalledWith('Ananya Updated');
+      expect(mockRefreshUser).toHaveBeenCalled();
+      expect(screen.getByText('Account details updated.')).toBeTruthy();
+    });
+  });
+
+  it('BUG-002: BuilderPage 401 on save redirects to /login with session-expired message and keeps draft', async () => {
+    vi.spyOn(propertyApi, 'getSellerProperties').mockResolvedValue([]);
+    vi.spyOn(propertyApi, 'createProperty').mockRejectedValue({
+      response: { status: 401, data: { detail: 'Authentication credentials not provided' } },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/builder/properties/create']}>
+        <Routes>
+          <Route path="/builder/properties/create" element={<BuilderPage />} />
+          <Route path="/login" element={<div>Session Expired Login Route</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const nameInput = await screen.findByPlaceholderText(/Sunshine Residency/i);
+    fireEvent.change(nameInput, { target: { value: 'Draft Tower' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save draft/i }));
+
+    expect(await screen.findByText('Session Expired Login Route')).toBeTruthy();
+    const savedDraft = localStorage.getItem('hiin_builder_draft_88');
+    expect(savedDraft).toContain('Draft Tower');
+  });
+
+  it('BUG-004, BUG-008, BUG-009: DirectoryPage searches by city, renders No photo uploaded, and opens filter dropdowns', async () => {
+    vi.spyOn(propertyApi, 'getProperties').mockResolvedValue([
+      {
+        id: 101,
+        name: 'Test One',
+        city: 'Hyderabad',
+        locality: 'Nizampet',
+        seller_name: 'Prasad',
+        property_type: 'apartment',
+        photos: [],
+        modules_data: { unit_configurations: [{ bhk: '3 BHK', area: 1500, price: 9000000 }] },
+      } as any,
+    ]);
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/directory?search=Hyderabad']}>
+          <DirectoryPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    // BUG-004: City search "Hyderabad" finds property in Nizampet
+    expect(await screen.findByText('Test One')).toBeTruthy();
+
+    // BUG-008: No fallback /design/buyer-1.jpeg; shows "No photo uploaded"
+    expect(screen.getByText('No photo uploaded')).toBeTruthy();
+
+    // BUG-009: Clicking Locality & Configuration opens listbox dropdown menus
+    fireEvent.click(screen.getByRole('button', { name: /Locality/i }));
+    expect(screen.getByRole('listbox', { name: /Locality options/i })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Nizampet' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Configuration/i }));
+    expect(screen.getByRole('listbox', { name: /Configuration options/i })).toBeTruthy();
+    expect(screen.getByRole('option', { name: '3 BHK' })).toBeTruthy();
+  });
+
+  it('BUG-007: PublicLayout footer theme toggle sets data-theme=dark and light', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route element={<PublicLayout />}>
+            <Route path="/" element={<div>Home Content</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const toggleBtns = screen.getAllByRole('button', { name: /Switch to dark mode/i });
+    fireEvent.click(toggleBtns[0]);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(localStorage.getItem('hiin_theme')).toBe('dark');
+
+    const lightBtns = screen.getAllByRole('button', { name: /Switch to light mode/i });
+    fireEvent.click(lightBtns[0]);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+    expect(localStorage.getItem('hiin_theme')).toBe('light');
+  });
+
+  it('BUG-013 & BUG-014: Empty phase and empty block do not mark sections complete', () => {
+    const res = evaluateBuilderCompleteness({
+      projectName: 'P1',
+      builderName: 'B1',
+      projectType: 'Apartments (APT)',
+      city: 'Hyderabad',
+      area: 'Kokapet',
+      latitude: 17.4,
+      longitude: 78.3,
+      projectSizeAcres: '5',
+      noOfUnits: '100',
+      constructionStatus: 'Under Construction',
+      possessionDate: '2028-12',
+      phases: [{ id: 1, name: 'Phase 1', reraNo: '', sizeAcres: '', startDate: '', possessionDate: '' }],
+      blocks: [{ id: 1, name: 'Tower A', floors: '', unitsPerFloor: '' }],
+      unitConfigurations: [{ bhk: '3 BHK', area: 1500, area_type: 'SBA', price: 10000000 }],
+      pricingBasis: 'Super Built-up Area',
+      baseRate: '6500',
+      photos: [{ url: '/uploads/photos/a.jpg' }],
+      contactName: 'C1',
+      contactPhone: '9999999999',
+      contactEmail: 'c@example.com',
+    });
+    const missingSections = res.missing.map((m) => m.section);
+    expect(missingSections).toContain('phases');
+    expect(missingSections).toContain('blocks');
+  });
+
+  it('BUG-010, BUG-015, BUG-018: BuilderPage navigates on missing click, leaves new block empty, and keeps 409 conflict banner', async () => {
+    vi.spyOn(propertyApi, 'getSellerProperties').mockResolvedValue([]);
+    vi.spyOn(propertyApi, 'createProperty').mockRejectedValue({
+      response: { status: 409, data: { detail: { latest: { version: 13 } } } },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/builder/properties/create']}>
+        <BuilderPage />
+      </MemoryRouter>
+    );
+
+    // BUG-010: Click missing button -> navigates to first incomplete section & opens checklist
+    const missingBtn = await screen.findByRole('button', { name: /missing/i });
+    fireEvent.click(missingBtn);
+    expect(screen.getByTestId('missing-publish-checklist')).toBeTruthy();
+
+    // BUG-015: Adding a block leaves Floor Count empty with placeholder "e.g., 24"
+    fireEvent.click(screen.getByText('Blocks'));
+    fireEvent.click(screen.getByRole('button', { name: /Add Block/i }));
+    const floorInput = screen.getByPlaceholderText('e.g., 24') as HTMLInputElement;
+    expect(floorInput.value).toBe('');
+
+    // BUG-018: 409 conflict banner remains visible
+    fireEvent.click(screen.getByText('Project'));
+    const nameInput = screen.getByPlaceholderText(/Sunshine Residency/i);
+    fireEvent.change(nameInput, { target: { value: 'Conflict Project' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save draft/i }));
+
+    expect(await screen.findByTestId('conflict-warning-banner')).toBeTruthy();
+    expect(screen.getByText(/server version 13/i)).toBeTruthy();
+  });
+});

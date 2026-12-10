@@ -17,7 +17,7 @@ import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { EmptyState } from '../../components/common/EmptyState';
 
 export const SellerListingsPage: React.FC = () => {
-  const [filterStatus, setFilterStatus] = useState<'all' | 'published' | 'draft'>('all');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'published' | 'pending_review' | 'draft'>('all');
   const queryClient = useQueryClient();
 
   const { data: listings, isLoading } = useQuery({
@@ -77,7 +77,15 @@ export const SellerListingsPage: React.FC = () => {
             filterStatus === 'published' ? 'bg-slate-900 text-white font-bold' : 'text-slate-600 hover:bg-slate-200'
           }`}
         >
-          Published ({listings?.filter((p) => p.status === 'published').length || 0})
+          Live ({listings?.filter((p) => p.status === 'published').length || 0})
+        </button>
+        <button
+          onClick={() => setFilterStatus('pending_review')}
+          className={`px-3 py-1.5 rounded transition-colors ${
+            filterStatus === 'pending_review' ? 'bg-slate-900 text-white font-bold' : 'text-slate-600 hover:bg-slate-200'
+          }`}
+        >
+          Pending review ({listings?.filter((p) => p.status === 'pending_review').length || 0})
         </button>
         <button
           onClick={() => setFilterStatus('draft')}
@@ -129,8 +137,8 @@ export const SellerListingsPage: React.FC = () => {
                     <td className="py-3 px-4 text-slate-600">{p.locality}</td>
                     <td className="py-3 px-4 font-mono font-medium text-slate-900">{p.asking_price}</td>
                     <td className="py-3 px-4">
-                      <Badge variant={p.status === 'published' ? 'published' : 'draft'} className="capitalize">
-                        {p.status}
+                      <Badge variant={p.status === 'published' ? 'published' : p.status === 'pending_review' ? 'info' : 'draft'}>
+                        {p.status === 'published' ? 'Live' : p.status === 'pending_review' ? 'Pending review' : p.status}
                       </Badge>
                     </td>
                     <td className="py-3 px-4">

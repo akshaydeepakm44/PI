@@ -363,12 +363,107 @@ def _format_slug_phrase(tokens: List[str]) -> str:
     return " ".join(out)
 
 
+def _parse_google_maps_url(url: str) -> Optional[Dict[str, Any]]:
+    """
+    Parse a Google Maps link without fetching Google Maps.
+    Extracts coordinates (@lat,lng or !3dlat!4dlng or q=lat,lng) and place/building name.
+    """
+    from urllib.parse import urlparse, parse_qs, unquote_plus
+
+    parsed = urlparse((url or "").strip())
+    host = (parsed.hostname or "").lower()
+    path = parsed.path or ""
+    is_maps = (
+        host.startswith("maps.google.")
+        or host in ("maps.app.goo.gl", "goo.gl")
+        or ("google." in host and path.startswith("/maps"))
+    )
+    if not is_maps:
+        return None
+
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+
+    # 1. Extract coordinates from @lat,lng or !3dlat!4dlng
+    at_match = re.search(r"@(-?\d+\.\d+),(-?\d+\.\d+)", url)
+    if at_match:
+        lat, lng = float(at_match.group(1)), float(at_match.group(2))
+    else:
+        data_match = re.search(r"!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)", url)
+        if data_match:
+            lat, lng = float(data_match.group(1)), float(data_match.group(2))
+
+    # 2. Extract place/building name from /maps/place/<name>/ or ?q= / ?query=
+    raw_place = ""
+    place_match = re.search(r"/maps/place/([^/@]+)", path)
+    if place_match:
+        raw_place = unquote_plus(place_match.group(1)).strip()
+    else:
+        qs = parse_qs(parsed.query or "")
+        q_val = (qs.get("query") or qs.get("q") or [""])[0].strip()
+        coord_only = re.match(r"^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$", q_val)
+        if coord_only:
+            if lat is None:
+                lat, lng = float(coord_only.group(1)), float(coord_only.group(2))
+        elif q_val:
+            raw_place = unquote_plus(q_val).strip()
+
+    # Clean commas / postal codes / India suffix from place string and split city/locality
+    matched_city: Optional[str] = None
+    matched_locality: Optional[str] = None
+    project_name: Optional[str] = None
+
+    if raw_place:
+        cleaned = re.sub(r"\b\d{6}\b", " ", raw_place)
+        cleaned = re.sub(r"\b(India|Telangana|Andhra Pradesh|Karnataka|Maharashtra|Tamil Nadu)\b", " ", cleaned, flags=re.I)
+        parts = [p.strip() for p in re.split(r"[,]+", cleaned) if p.strip()]
+        tokens = re.sub(r"[-_]+", " ", " ".join(parts)).split()
+        remaining = list(tokens)
+        for city_name in sorted(_KNOWN_CITIES, key=len, reverse=True):
+            c_tokens = city_name.split()
+            n = len(c_tokens)
+            for i in range(len(remaining) - n + 1):
+                if [t.lower() for t in remaining[i:i + n]] == c_tokens:
+                    matched_city = _format_slug_phrase(c_tokens)
+                    remaining = remaining[:i] + remaining[i + n:]
+                    break
+            if matched_city:
+                break
+        for loc_name in sorted(_KNOWN_LOCALITIES, key=len, reverse=True):
+            l_tokens = loc_name.split()
+            n = len(l_tokens)
+            for i in range(len(remaining) - n + 1):
+                if [t.lower() for t in remaining[i:i + n]] == l_tokens:
+                    matched_locality = _format_slug_phrase(l_tokens)
+                    remaining = remaining[:i] + remaining[i + n:]
+                    break
+            if matched_locality:
+                break
+        if remaining:
+            project_name = _format_slug_phrase(remaining)
+
+    return {
+        "project_name": project_name,
+        "locality": matched_locality,
+        "city": matched_city,
+        "latitude": lat,
+        "longitude": lng,
+        "is_google_maps": True,
+        "uncertain": not bool(project_name),
+        "label": "From Google Maps link (not scraped from Google)",
+    }
+
+
 def parse_url_slug_parts(url: str) -> Dict[str, Any]:
     """
     Parse a listing URL slug (NEVER fetching the URL) into proposed project_name,
     locality, and city, dropping ID suffixes like npxid-r402731 or trailing listing codes.
     """
     from urllib.parse import urlparse
+
+    gmaps = _parse_google_maps_url(url)
+    if gmaps is not None:
+        return gmaps
 
     parsed = urlparse((url or "").strip())
     raw_path = (parsed.path or "").strip("/")

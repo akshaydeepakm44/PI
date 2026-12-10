@@ -27,6 +27,12 @@ class UserOut(UserBase):
     model_config = ConfigDict(from_attributes=True)
 
 
+class UserMeUpdate(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=255)
+
+    model_config = ConfigDict(extra="ignore")
+
+
 class CustomerRegister(BaseModel):
     full_name: str = Field(..., min_length=2, max_length=255)
     email: EmailStr

@@ -36,7 +36,7 @@ describe('BuilderPage Step 1 Diagnosis (Problems 1, 4, 6)', () => {
         <BuilderPage />
       </MemoryRouter>
     );
-    const publishBtn = screen.getByRole('button', { name: /Publish/i });
+    const publishBtn = screen.getByRole('button', { name: /Submit for review/i });
     expect((publishBtn as HTMLButtonElement).disabled).toBe(true);
   });
 

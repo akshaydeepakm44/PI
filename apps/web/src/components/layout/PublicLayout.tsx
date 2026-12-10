@@ -24,8 +24,24 @@ export const PublicLayout: React.FC = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [authChoiceMode, setAuthChoiceMode] = useState<'signin' | 'register' | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('hiin_theme') === 'dark';
+    } catch {
+      return false;
+    }
+  });
   const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const theme = isDarkMode ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('hiin_theme', theme);
+    } catch {
+      /* ignore storage errors */
+    }
+  }, [isDarkMode]);
 
   // Close dropdown menu when clicking outside
   useEffect(() => {

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import api, { geocodingApi, propertyApi, routingApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { evaluateBuilderCompleteness } from '../../utils/builderCompleteness';
@@ -33,13 +33,14 @@ import {
 
 export const BuilderPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const draftStorageKey = `hiin_builder_draft_${user?.id || 'anon'}`;
-  const draftHydratedRef = useRef<boolean>(false);
+  const hydratedKeyRef = useRef<string | null>(null);
   const [savedPropertyId, setSavedPropertyId] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [propertyStatus, setPropertyStatus] = useState<'draft' | 'published'>('draft');
+  const [propertyStatus, setPropertyStatus] = useState<'draft' | 'pending_review' | 'published'>('draft');
   const [version, setVersion] = useState<number>(1);
   const [hasUnpublishedChanges, setHasUnpublishedChanges] = useState<boolean>(false);
   const [autosaveStatus, setAutosaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -284,17 +285,45 @@ export const BuilderPage: React.FC = () => {
         id: newId,
         phase: 'Phase 1',
         name: `Tower ${nextLetter}`,
-        floors: 24,
-        unitsPerFloor: 8,
-        passengerLifts: 3,
-        serviceLifts: 2,
-        refugeFloor: '10, 18',
-        visitorParking: true,
-        podiumUnderneath: true,
-        terrace: true
+        floors: '',
+        unitsPerFloor: '',
+        passengerLifts: '',
+        serviceLifts: '',
+        refugeFloor: '',
+        visitorParking: false,
+        podiumUnderneath: false,
+        terrace: false
       }
     ]);
     showToast(`Added Tower ${nextLetter}`);
+  };
+
+  const navigateToSection = (sectionId: string) => {
+    const group2 = new Set([
+      'amenities',
+      'outdoor_amenities',
+      'indoor_amenities',
+      'master_plan_areas',
+      'sustainability',
+      'safety_security',
+    ]);
+    if (sectionId === 'project_location' || sectionId === 'contact') {
+      setActiveGroup('project_info_1');
+      setActiveSubItem('project');
+      return;
+    }
+    if (sectionId === 'unit_configuration') {
+      setActiveGroup('unit_level_info');
+      setActiveSubItem('unit_configuration');
+      return;
+    }
+    if (group2.has(sectionId)) {
+      setActiveGroup('project_info_2');
+      setActiveSubItem(sectionId === 'amenities' ? 'outdoor_amenities' : sectionId);
+      return;
+    }
+    setActiveGroup('project_info_1');
+    setActiveSubItem(sectionId);
   };
 
   const completeness = useMemo(
@@ -338,6 +367,57 @@ export const BuilderPage: React.FC = () => {
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [isDirty]);
+
+  const buildSummaryPropertyData = () => ({
+    id: savedPropertyId,
+    status: propertyStatus,
+    version,
+    name: projectName.trim(),
+    property_type: projectType || '',
+    city: city.trim(),
+    locality: area.trim(),
+    address: address.trim(),
+    latitude: latitude ? parseFloat(latitude) : null,
+    longitude: longitude ? parseFloat(longitude) : null,
+    area: parseFloat(projectSizeAcres) || undefined,
+    acreage: parseFloat(projectSizeAcres) || undefined,
+    unit_count: parseInt(noOfUnits, 10) || undefined,
+    seller_name: builderName.trim(),
+    seller_contact: contactPhone.trim() || contactEmail.trim(),
+    possession_date: statusOwnership.possessionDate || phases[0]?.possessionDate || '',
+    construction_status: statusOwnership.constructionStatus || '',
+    rera_number: reraNo.trim(),
+    survey_number: reraNo.trim(),
+    usp: projectUSP.trim(),
+    overview: projectOverview.trim(),
+    description: projectOverview.trim() || projectUSP.trim(),
+    photos,
+    documents: documentsList,
+    modules_data: {
+      pricing_basis: pricingBasis,
+      pricing_breakdown: {
+        pricing_basis: pricingBasis,
+        base_rate: parseFloat(baseRate) || undefined,
+        floor_rise: parseFloat(floorRisePremium) || undefined,
+      },
+      phases,
+      towers: blocks,
+      unit_configurations: unitConfigurations,
+      master_plan: { acreage: parseFloat(projectSizeAcres) || undefined, images: masterPlanImages },
+      offers: specialOfferText ? [{ title: specialOfferText, valid_till: specialOfferEndDate, description: specialOfferDesc }] : [],
+      outdoor_amenities: outdoorAmenities,
+      indoor_amenities: indoorAmenities,
+      sustainability,
+      safety: safetySecurity,
+      status_ownership: statusOwnership,
+      neighborhood_points: neighborhoodPoints,
+      contact: {
+        name: contactName.trim(),
+        phone: contactPhone.trim(),
+        email: contactEmail.trim(),
+      },
+    },
+  });
 
   const buildPayload = (overrideModules?: Record<string, any>) => ({
     name: projectName.trim(),
@@ -437,7 +517,6 @@ export const BuilderPage: React.FC = () => {
     const runSave = async (): Promise<number | null> => {
       setIsSaving(true);
       setAutosaveStatus('saving');
-      setConflictLatest(null);
       try {
         const payload: any = buildPayload(overrideModules);
         payload.version = versionRef.current;
@@ -460,6 +539,7 @@ export const BuilderPage: React.FC = () => {
         if (savedResp?.status) setPropertyStatus(savedResp.status);
         setHasUnpublishedChanges(Boolean(savedResp?.has_unpublished_changes));
         setIsDirty(false);
+        setConflictLatest(null);
         setAutosaveStatus('saved');
         const now = new Date();
         setSavedAtLabel(now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
@@ -470,8 +550,21 @@ export const BuilderPage: React.FC = () => {
         return propId;
       } catch (err: any) {
         setAutosaveStatus('error');
-        if (err?.response?.status === 409) {
+        if (err?.response?.status === 401) {
+          showToast('Your session expired, please sign in again');
+          navigate('/login', {
+            state: {
+              from: { pathname: location.pathname, search: location.search },
+              sessionExpired: true,
+            },
+          });
+        } else if (err?.response?.status === 409) {
           setConflictLatest(err.response.data?.detail?.latest || {});
+          setIsDirty(false);
+          if (autosaveTimerRef.current) {
+            window.clearTimeout(autosaveTimerRef.current);
+            autosaveTimerRef.current = null;
+          }
           showToast('Conflict: this property was updated in another tab.');
         } else if (!silent) {
           showToast(err?.response?.data?.detail?.message || err?.response?.data?.detail || 'Save failed.');
@@ -489,7 +582,7 @@ export const BuilderPage: React.FC = () => {
   };
 
   useEffect(() => {
-    if (!isDirty || !projectName.trim()) return;
+    if (!isDirty || !projectName.trim() || conflictLatest) return;
     if (autosaveTimerRef.current) window.clearTimeout(autosaveTimerRef.current);
     autosaveTimerRef.current = window.setTimeout(() => {
       handleSave(false, true);
@@ -517,10 +610,10 @@ export const BuilderPage: React.FC = () => {
     if (!propId) return;
     try {
       const pub = await propertyApi.publishProperty(propId, version);
-      setPropertyStatus(pub.status as 'draft' | 'published');
+      setPropertyStatus((pub.status as 'draft' | 'pending_review' | 'published') || 'pending_review');
       setHasUnpublishedChanges(false);
       if ((pub as any).version != null) setVersion((pub as any).version);
-      showToast(`Published changes for "${projectName}"!`);
+      showToast('Submitted for admin review');
       await loadPropertyList();
     } catch (err: any) {
       showToast(err?.response?.data?.detail?.message || 'Publish failed.');
@@ -547,7 +640,7 @@ export const BuilderPage: React.FC = () => {
       savedPropertyIdRef.current = p.id;
       setSavedPropertyId(p.id);
       setSearchParams({ propertyId: String(p.id) }, { replace: true });
-      setPropertyStatus(p.status === 'published' ? 'published' : 'draft');
+      setPropertyStatus(p.status === 'published' ? 'published' : p.status === 'pending_review' ? 'pending_review' : 'draft');
       const nextVer = p.version || 1;
       versionRef.current = nextVer;
       setVersion(nextVer);
@@ -640,8 +733,8 @@ export const BuilderPage: React.FC = () => {
 
   // Restore draft on mount (from ?propertyId= or localStorage) so reload never loses entered data
   useEffect(() => {
-    if (draftHydratedRef.current) return;
-    draftHydratedRef.current = true;
+    if (hydratedKeyRef.current === draftStorageKey) return;
+    hydratedKeyRef.current = draftStorageKey;
     const urlPropId = parseInt(searchParams.get('propertyId') || '', 10);
     let restoredId: number | null = null;
     try {
@@ -742,7 +835,7 @@ export const BuilderPage: React.FC = () => {
             setVersion(p.version);
           }
           if (p?.status) {
-            setPropertyStatus(p.status === 'published' ? 'published' : 'draft');
+            setPropertyStatus(p.status === 'published' ? 'published' : p.status === 'pending_review' ? 'pending_review' : 'draft');
           }
           setHasUnpublishedChanges(Boolean(p?.has_unpublished_changes));
           setConflictLatest(null);
@@ -755,7 +848,7 @@ export const BuilderPage: React.FC = () => {
 
   // Persist in-progress form state to localStorage on every change
   useEffect(() => {
-    if (!draftHydratedRef.current) return;
+    if (hydratedKeyRef.current !== draftStorageKey) return;
     try {
       const hasAnyContent = Boolean(
         savedPropertyId ||
@@ -887,8 +980,14 @@ export const BuilderPage: React.FC = () => {
             {savedPropertyId ? `Edit Property: ${projectName || `#${savedPropertyId}`}` : 'Create Property'}
           </h1>
           <div className="flex items-center gap-2 flex-wrap">
-            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${propertyStatus === 'published' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-              {propertyStatus === 'published' ? 'Published' : 'Draft'}
+            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+              propertyStatus === 'published'
+                ? 'bg-emerald-100 text-emerald-800'
+                : propertyStatus === 'pending_review'
+                ? 'bg-blue-100 text-blue-800'
+                : 'bg-amber-100 text-amber-800'
+            }`}>
+              {propertyStatus === 'published' ? 'Live' : propertyStatus === 'pending_review' ? 'Pending review' : 'Draft'}
             </span>
             {propertyStatus === 'published' && hasUnpublishedChanges && (
               <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-800">
@@ -944,34 +1043,49 @@ export const BuilderPage: React.FC = () => {
             <button
               type="button"
               disabled={isSaving || !completeness.complete}
-              title={!completeness.complete ? `Missing ${completeness.missing.length} required items` : 'Open summary and publish'}
+              title={!completeness.complete ? `Missing ${completeness.missing.length} required items` : 'Open summary and submit for review'}
               onClick={handlePublishClick}
               className="px-4 py-1.5 rounded-md bg-[#10261a] text-white text-xs font-semibold hover:bg-[#1e6b3a] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <CheckCircle size={14} />
-              <span>Publish</span>
+              <span>Submit for review</span>
             </button>
             {!completeness.complete && (
               <button
                 type="button"
-                onClick={() => setShowMissingChecklist((v) => !v)}
+                onClick={() => {
+                  setShowMissingChecklist((v) => !v);
+                  if (!showMissingChecklist && completeness.missing.length > 0) {
+                    navigateToSection(completeness.missing[0].section);
+                  }
+                }}
                 className="text-[11px] font-semibold text-amber-800 underline cursor-pointer"
+                title={`Missing ${completeness.missing.length} of ${completeness.totalRequired} required items`}
               >
-                {completeness.missing.length} missing
+                {completeness.missing.length} missing ({completeness.completedCount}/{completeness.totalRequired})
               </button>
             )}
           </div>
         </div>
         {conflictLatest && (
-          <div className="max-w-full mx-auto px-8 py-2 bg-red-50 border-t border-red-200 flex items-center justify-between text-xs text-red-900">
-            <span>Conflict detected: this property was modified in another tab (server version {conflictLatest.version}).</span>
-            <button
-              type="button"
-              onClick={() => savedPropertyId && handleSelectProperty(savedPropertyId)}
-              className="px-3 py-1 rounded bg-red-700 text-white font-semibold cursor-pointer"
-            >
-              Load latest values
-            </button>
+          <div className="max-w-full mx-auto px-8 py-2 bg-red-50 border-t border-red-200 flex items-center justify-between gap-3 text-xs text-red-900" data-testid="conflict-warning-banner">
+            <span>Conflict detected: this property was modified in another tab (server version {conflictLatest.version}). Autosave is paused until resolved.</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => savedPropertyId && handleSelectProperty(savedPropertyId)}
+                className="px-3 py-1 rounded bg-red-700 text-white font-semibold cursor-pointer"
+              >
+                Load latest values
+              </button>
+              <button
+                type="button"
+                onClick={() => setConflictLatest(null)}
+                className="px-2.5 py-1 rounded border border-red-300 bg-white text-red-900 font-semibold cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         )}
         {showMissingChecklist && !completeness.complete && (
@@ -985,7 +1099,7 @@ export const BuilderPage: React.FC = () => {
                   key={`${m.section}-${m.field}-${idx}`}
                   type="button"
                   onClick={() => {
-                    setActiveSubItem(m.section);
+                    navigateToSection(m.section);
                     setShowMissingChecklist(false);
                   }}
                   className="px-2.5 py-1 rounded bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 cursor-pointer"
@@ -1901,10 +2015,16 @@ export const BuilderPage: React.FC = () => {
                 <div key={block.id} className="p-5 rounded-xl border border-[#dedede] bg-white space-y-4 shadow-2xs">
                   <div className="flex items-center justify-between pb-3 border-b border-[#eee]">
                     <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-[#111111]">{block.name}</span>
-                      <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        ✓ saved Block {block.id}
-                      </span>
+                      <span className="font-bold text-sm text-[#111111]">{block.name || `Block ${block.id}`}</span>
+                      {Number(block.floors) > 0 && Number(block.unitsPerFloor) > 0 ? (
+                        <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          ✓ complete Block {block.id}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+                          Incomplete
+                        </span>
+                      )}
                     </div>
                     {blocks.length > 1 && (
                       <button
@@ -1924,7 +2044,8 @@ export const BuilderPage: React.FC = () => {
                         Phase *
                       </label>
                       <select
-                        defaultValue={block.phase}
+                        value={block.phase || 'Phase 1'}
+                        onChange={(e) => setBlocks(blocks.map(b => b.id === block.id ? { ...b, phase: e.target.value } : b))}
                         className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs bg-white"
                       >
                         <option>Phase 1</option>
@@ -1936,7 +2057,9 @@ export const BuilderPage: React.FC = () => {
                       </label>
                       <input
                         type="text"
-                        defaultValue={block.name}
+                        value={block.name ?? ''}
+                        onChange={(e) => setBlocks(blocks.map(b => b.id === block.id ? { ...b, name: e.target.value } : b))}
+                        placeholder="e.g., Tower A"
                         className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
                       />
                     </div>
@@ -1946,11 +2069,13 @@ export const BuilderPage: React.FC = () => {
                       </label>
                       <input
                         type="number"
-                        defaultValue={block.floors}
+                        value={block.floors ?? ''}
                         onChange={(e) => {
-                          const f = parseInt(e.target.value) || 0;
+                          const val = e.target.value;
+                          const f = val === '' ? '' : (parseInt(val, 10) || 0);
                           setBlocks(blocks.map(b => b.id === block.id ? { ...b, floors: f } : b));
                         }}
+                        placeholder="e.g., 24"
                         className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
                       />
                     </div>
@@ -1960,11 +2085,13 @@ export const BuilderPage: React.FC = () => {
                       </label>
                       <input
                         type="number"
-                        defaultValue={block.unitsPerFloor}
+                        value={block.unitsPerFloor ?? ''}
                         onChange={(e) => {
-                          const u = parseInt(e.target.value) || 0;
+                          const val = e.target.value;
+                          const u = val === '' ? '' : (parseInt(val, 10) || 0);
                           setBlocks(blocks.map(b => b.id === block.id ? { ...b, unitsPerFloor: u } : b));
                         }}
+                        placeholder="e.g., 8"
                         className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
                       />
                     </div>
@@ -1975,7 +2102,7 @@ export const BuilderPage: React.FC = () => {
                       <input
                         type="text"
                         readOnly
-                        value={block.floors * block.unitsPerFloor}
+                        value={(Number(block.floors) || 0) * (Number(block.unitsPerFloor) || 0)}
                         className="w-full p-2.5 rounded-lg border border-[#eee] bg-[#f7f7f7] text-xs font-bold text-slate-800"
                       />
                     </div>
@@ -1985,7 +2112,8 @@ export const BuilderPage: React.FC = () => {
                       </label>
                       <input
                         type="number"
-                        defaultValue={block.passengerLifts}
+                        value={block.passengerLifts ?? ''}
+                        onChange={(e) => setBlocks(blocks.map(b => b.id === block.id ? { ...b, passengerLifts: e.target.value } : b))}
                         placeholder="e.g., 2"
                         className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
                       />
@@ -1996,7 +2124,8 @@ export const BuilderPage: React.FC = () => {
                       </label>
                       <input
                         type="number"
-                        defaultValue={block.serviceLifts}
+                        value={block.serviceLifts ?? ''}
+                        onChange={(e) => setBlocks(blocks.map(b => b.id === block.id ? { ...b, serviceLifts: e.target.value } : b))}
                         placeholder="e.g., 1"
                         className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
                       />
@@ -2007,7 +2136,8 @@ export const BuilderPage: React.FC = () => {
                       </label>
                       <input
                         type="text"
-                        defaultValue={block.refugeFloor}
+                        value={block.refugeFloor ?? ''}
+                        onChange={(e) => setBlocks(blocks.map(b => b.id === block.id ? { ...b, refugeFloor: e.target.value } : b))}
                         placeholder="e.g., 10, F10, L10"
                         className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
                       />
@@ -2016,21 +2146,33 @@ export const BuilderPage: React.FC = () => {
 
                   <div className="flex items-center gap-6 pt-2 text-xs flex-wrap">
                     <label className="flex items-center gap-2 cursor-pointer">
-                      <input type="checkbox" defaultChecked={block.visitorParking} />
+                      <input
+                        type="checkbox"
+                        checked={Boolean(block.visitorParking)}
+                        onChange={(e) => setBlocks(blocks.map(b => b.id === block.id ? { ...b, visitorParking: e.target.checked } : b))}
+                      />
                       <span>Visitor Parking for this Block</span>
                     </label>
                     <label className="flex items-center gap-2 cursor-pointer">
-                      <input type="checkbox" defaultChecked={block.podiumUnderneath} />
+                      <input
+                        type="checkbox"
+                        checked={Boolean(block.podiumUnderneath)}
+                        onChange={(e) => setBlocks(blocks.map(b => b.id === block.id ? { ...b, podiumUnderneath: e.target.checked } : b))}
+                      />
                       <span>Basement / Podium Underneath</span>
                     </label>
                     <label className="flex items-center gap-2 cursor-pointer">
-                      <input type="checkbox" defaultChecked={block.terrace} />
+                      <input
+                        type="checkbox"
+                        checked={Boolean(block.terrace)}
+                        onChange={(e) => setBlocks(blocks.map(b => b.id === block.id ? { ...b, terrace: e.target.checked } : b))}
+                      />
                       <span>Terrace Access</span>
                     </label>
                   </div>
 
                   <div className="p-3 bg-[#f7f7f7] rounded-lg text-xs text-[#5c5c5c]">
-                    Summary: <strong>{block.name}</strong> · {block.floors} floors · {block.floors * block.unitsPerFloor} total units
+                    Summary: <strong>{block.name || `Block ${block.id}`}</strong> · {Number(block.floors) || 0} floors · {(Number(block.floors) || 0) * (Number(block.unitsPerFloor) || 0)} total units
                   </div>
                 </div>
               ))}
@@ -3704,9 +3846,9 @@ export const BuilderPage: React.FC = () => {
           {/* -------------------------------------------------------- */}
           {activeSubItem === 'summary' && (
             <BuilderSummaryView
-              propertyData={{ ...buildPayload(), id: savedPropertyId, status: propertyStatus, version }}
+              propertyData={buildSummaryPropertyData()}
               completeness={completeness}
-              onEditSection={(secId) => setActiveSubItem(secId)}
+              onEditSection={(secId) => navigateToSection(secId)}
               onPublish={handlePublishChangesNow}
               isPublishing={isSaving}
             />

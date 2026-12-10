@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Building2, Lock, AlertCircle, ArrowRight, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { GoogleSignInButton } from '../../components/auth/GoogleSignInButton';
@@ -7,9 +7,23 @@ import { GoogleSignInButton } from '../../components/auth/GoogleSignInButton';
 export const BuilderLoginPage: React.FC = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const navState = location.state as { from?: { pathname?: string; search?: string }; sessionExpired?: boolean } | null;
+  const expiredNotice =
+    navState?.sessionExpired
+      ? 'Your session expired, please sign in again'
+      : (() => {
+          try {
+            const msg = sessionStorage.getItem('hiin_session_expired_msg');
+            if (msg) sessionStorage.removeItem('hiin_session_expired_msg');
+            return msg;
+          } catch {
+            return null;
+          }
+        })();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(expiredNotice);
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -18,6 +32,10 @@ export const BuilderLoginPage: React.FC = () => {
     setLoading(true);
     try {
       const user = await login(email, password);
+      if (navState?.from?.pathname) {
+        navigate(`${navState.from.pathname}${navState.from.search || ''}`, { replace: true });
+        return;
+      }
       if (user.role === 'admin') {
         navigate('/admin/dashboard');
       } else if (user.role === 'buyer') {
