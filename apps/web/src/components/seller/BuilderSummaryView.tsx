@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { CheckCircle2, AlertTriangle, Eye, Printer, Edit3 } from 'lucide-react';
 import { BUILDER_FIELD_REGISTRY, SUMMARY_SECTIONS } from '../../config/builderFieldRegistry';
 import type { BuilderCompletenessResult } from '../../utils/builderCompleteness';
+import { AuthorizedImage } from '../common/AuthorizedImage';
 
 interface BuilderSummaryViewProps {
   propertyData: any;
@@ -212,7 +213,7 @@ export const BuilderSummaryView: React.FC<BuilderSummaryViewProps> = ({
                     <div>Area: {u.area} sq ft ({u.area_type}) · Carpet: {u.carpet_area || 'Not provided'} · Facing: {u.facing || 'Not provided'}</div>
                     <div>Price: ₹{Number(u.price || 0).toLocaleString('en-IN')} · Base Rate: {u.base_rate || 'Not provided'}</div>
                     {u.floor_plan_image && (
-                      <img src={u.floor_plan_image} alt={`${u.label} floor plan`} className="w-24 h-16 object-cover rounded border mt-1" />
+                      <AuthorizedImage src={u.floor_plan_image} alt={`${u.label} floor plan`} className="w-24 h-16 object-cover rounded border mt-1" />
                     )}
                   </div>
                 ))}
@@ -223,7 +224,7 @@ export const BuilderSummaryView: React.FC<BuilderSummaryViewProps> = ({
               <div className="flex flex-wrap gap-2">
                 {photos.map((ph, i) => (
                   <div key={i} className="w-28 space-y-1">
-                    <img src={ph.thumb_url || ph.url} alt={ph.alt || ph.caption || 'Photo'} className="w-28 h-20 object-cover rounded border" />
+                    <AuthorizedImage src={ph.thumb_url || ph.url} alt={ph.alt || ph.caption || 'Photo'} className="w-28 h-20 object-cover rounded border" />
                     <div className="text-[10px] text-slate-600 truncate">{ph.caption || ph.filename || 'Photo'}</div>
                   </div>
                 ))}

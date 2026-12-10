@@ -40,18 +40,19 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       const reqUrl = String(error.config?.url || '');
       const isAuthAttempt = reqUrl.includes('/auth/login') || reqUrl.includes('/auth/register') || reqUrl.includes('/auth/google');
-      // Clear token if expired or invalid
-      localStorage.removeItem('hi_in_token');
-      localStorage.removeItem('hi_in_user');
-      if (!isAuthAttempt) {
+      const hadAuthHeader = Boolean(error.config?.headers?.Authorization);
+      if (hadAuthHeader && !isAuthAttempt) {
+        // Clear token only when an authenticated request actually failed with 401
+        localStorage.removeItem('hi_in_token');
+        localStorage.removeItem('hi_in_user');
         try {
           sessionStorage.setItem('hiin_session_expired_msg', 'Your session expired, please sign in again');
         } catch {
           /* ignore storage errors */
         }
-      }
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new Event('auth-session-expired'));
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('auth-session-expired'));
+        }
       }
     }
     return Promise.reject(error);

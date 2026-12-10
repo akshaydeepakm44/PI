@@ -10,6 +10,7 @@ import { StandoutAIAnalysis } from '../../components/intelligence/StandoutAIAnal
 import { AdvisorReadCard } from '../../components/intelligence/AdvisorReadCard';
 import { ReportMapConcernModal } from '../../components/common/ReportMapConcernModal';
 import { extractPropertyPhotos, getPropertyCoverPhoto } from '../../utils/propertyMedia';
+import { AuthorizedImage } from '../../components/common/AuthorizedImage';
 import {
   MapPin,
   Bookmark,
@@ -451,6 +452,16 @@ export const PropertyDetailPage: React.FC = () => {
     <div className="bg-[#fcfcfc] text-[#111111]">
       {/* Detail Page Hero Header Container */}
       <div className="page-container" style={{ paddingTop: '24px' }}>
+        {property && property.status !== 'published' && (
+          <div className="mb-4 px-4 py-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium flex items-center justify-between gap-3" data-testid="draft-preview-banner">
+            <span>
+              <strong>Preview mode ({property.status === 'pending_review' ? 'Pending admin review' : 'Draft'}):</strong> This listing is visible only to you and platform admins until approved.
+            </span>
+            <Link to={`/builder/properties/${property.id}/edit`} className="underline font-semibold shrink-0">
+              Back to Builder Editor
+            </Link>
+          </div>
+        )}
         {/* Breadcrumb + Title */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
           <div>
@@ -493,7 +504,7 @@ export const PropertyDetailPage: React.FC = () => {
 
         {/* Top Gallery Banner matching client portal */}
         <div className="hero">
-          <img
+          <AuthorizedImage
             src={heroPhoto}
             alt={`${projectName} — project view`}
           />
@@ -1437,7 +1448,7 @@ export const PropertyDetailPage: React.FC = () => {
               {resolvedPhotos.length > 0 ? (
                 resolvedPhotos.map((img, i) => (
                   <div key={`${img.url}-${i}`} className="rounded-xl overflow-hidden border border-[#dedede] bg-slate-50">
-                    <img src={img.medium_url || img.url} alt={img.caption || 'Project photo'} className="w-full h-48 object-cover" />
+                    <AuthorizedImage src={img.medium_url || img.url} alt={img.caption || 'Project photo'} className="w-full h-48 object-cover" />
                     <p className="p-3 text-xs font-semibold text-[#111111]">{img.caption || 'Project photo'}</p>
                   </div>
                 ))
@@ -1660,12 +1671,16 @@ export const PropertyDetailPage: React.FC = () => {
               </button>
             </div>
 
-            <div className="flex-1 overflow-hidden p-4">
-              <AIAssistantChat
-                property={property}
-                initialContext={aiAssistantPrompt}
-                onClose={() => setAiAssistantOpen(false)}
-              />
+            <div className="flex-1 overflow-hidden p-6 flex items-center justify-center">
+              <div className="max-w-sm text-center space-y-3 p-6 rounded-xl border border-slate-200 bg-slate-50" data-testid="agent-coming-soon">
+                <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center mx-auto">
+                  <Bot size={22} />
+                </div>
+                <h4 className="text-base font-bold text-slate-900">Agent Coming Soon</h4>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  The dashboard Property Intelligence Agent is currently on hold and will be available in an upcoming release. Section-level AI analysis remains active inside each property section.
+                </p>
+              </div>
             </div>
           </div>
         </div>

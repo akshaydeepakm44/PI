@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Upload, Trash2, ArrowUp, ArrowDown, Star, Image as ImageIcon, FileText, RefreshCw } from 'lucide-react';
 import schema from '../../config/builderSchema.json';
 import { uploadApi } from '../../services/api';
+import { AuthorizedImage } from './AuthorizedImage';
 
 export interface MediaItem {
   url: string;
@@ -227,7 +228,7 @@ export const MediaUploader: React.FC<MediaUploaderProps> = ({
           {items.map((item, idx) => (
             <div key={`${item.url}-${idx}`} className="p-2.5 rounded-lg border border-[#e5e5e5] bg-white flex flex-col sm:flex-row gap-3 items-start sm:items-center">
               {accept === 'image' ? (
-                <img
+                <AuthorizedImage
                   src={item.thumb_url || item.url}
                   alt={item.alt || item.caption || item.filename || 'Uploaded photo'}
                   className="w-20 h-16 object-cover rounded border border-[#eee] shrink-0"

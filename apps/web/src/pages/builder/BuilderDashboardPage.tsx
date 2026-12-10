@@ -111,8 +111,12 @@ export const BuilderDashboardPage: React.FC = () => {
                       <Link to={`/builder/properties/${p.id}/edit`} className="text-emerald-800 hover:underline">
                         Edit
                       </Link>
-                      <Link to={`/properties/${p.id}`} className="text-slate-600 hover:underline">
-                        View
+                      <Link
+                        to={p.status === 'published' ? `/properties/${p.id}` : `/properties/${p.id}?preview=draft`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>{p.status === 'published' ? 'View Live' : 'Preview'}</span>
                       </Link>
                     </td>
                   </tr>

@@ -9,8 +9,10 @@ import { CustomerProfilePage } from '../pages/customer/CustomerProfilePage';
 import { BuilderPage } from '../pages/seller/BuilderPage';
 import { DirectoryPage } from '../pages/public/DirectoryPage';
 import { PublicLayout } from '../components/layout/PublicLayout';
+import { AuthorizedImage } from '../components/common/AuthorizedImage';
+import { BuilderDashboardPage } from '../pages/builder/BuilderDashboardPage';
 import { evaluateBuilderCompleteness } from '../utils/builderCompleteness';
-import { adminApi, authApi, propertyApi } from '../services/api';
+import api, { adminApi, authApi, builderApi, propertyApi } from '../services/api';
 
 const mockRefreshUser = vi.fn().mockResolvedValue(null);
 
@@ -280,5 +282,52 @@ describe('Client Bugfixes Batch (BUG-002, BUG-003, BUG-017, BUG-006)', () => {
 
     expect(await screen.findByTestId('conflict-warning-banner')).toBeTruthy();
     expect(screen.getByText(/server version 13/i)).toBeTruthy();
+  });
+
+  it('AuthorizedImage fetches protected /uploads/photos with Bearer token and BuilderDashboardPage renders Preview link', async () => {
+    localStorage.setItem('hi_in_token', 'secret_tok');
+    const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-preview');
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const apiGetSpy = vi.spyOn(api, 'get').mockResolvedValue({ data: new Blob(['img']) } as any);
+
+    const { unmount } = render(<AuthorizedImage src="/uploads/photos/draft_123_thumb.jpg" alt="Draft preview" />);
+    await waitFor(() => {
+      expect(apiGetSpy).toHaveBeenCalledWith('/uploads/photos/draft_123_thumb.jpg', { baseURL: '', responseType: 'blob' });
+    });
+    const imgEl = screen.getByAltText('Draft preview') as HTMLImageElement;
+    await waitFor(() => expect(imgEl.src).toBe('blob:mock-preview'));
+    unmount();
+    expect(revokeSpy).toHaveBeenCalledWith('blob:mock-preview');
+    createObjectUrlSpy.mockRestore();
+    revokeSpy.mockRestore();
+
+    vi.spyOn(builderApi, 'getDashboard').mockResolvedValue({
+      builder_status: 'approved',
+      total_properties: 1,
+      drafts: 1,
+      pending_review: 0,
+      published: 0,
+      rejected_or_suspended: 0,
+    } as any);
+    vi.spyOn(builderApi, 'getProperties').mockResolvedValue([
+      {
+        id: 77,
+        name: 'Draft Horizon',
+        locality: 'Kokapet',
+        city: 'Hyderabad',
+        status: 'draft',
+        views_count: 0,
+      } as any,
+    ]);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <BuilderDashboardPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const previewLink = await screen.findByRole('link', { name: /Preview/i });
+    expect(previewLink.getAttribute('href')).toBe('/properties/77?preview=draft');
   });
 });

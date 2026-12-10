@@ -154,11 +154,12 @@ export const SellerListingsPage: React.FC = () => {
                         <Edit size={14} />
                       </Link>
                       <Link
-                        to={`/properties/${p.id}`}
-                        className="p-1 text-blue-600 hover:text-blue-800 inline-flex items-center"
-                        title="View public page"
+                        to={p.status === 'published' ? `/properties/${p.id}` : `/properties/${p.id}?preview=draft`}
+                        className="px-2 py-1 rounded border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 inline-flex items-center gap-1 text-[11px] font-semibold"
+                        title={p.status === 'published' ? 'View live page' : 'Preview draft on frontend'}
                       >
-                        <Eye size={14} />
+                        <Eye size={13} />
+                        <span>{p.status === 'published' ? 'View Live' : 'Preview'}</span>
                       </Link>
                       <button
                         onClick={() => {

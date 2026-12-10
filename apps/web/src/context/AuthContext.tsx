@@ -61,6 +61,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       localStorage.setItem('hi_in_token', nextToken);
       localStorage.setItem('hi_in_user', JSON.stringify(nextUser));
+      sessionStorage.removeItem('hiin_session_expired_msg');
     } catch {
       /* ignore storage errors */
     }
@@ -97,9 +98,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(me);
         localStorage.setItem('hi_in_user', JSON.stringify(me));
       })
-      .catch(() => {
+      .catch((err) => {
         if (!active) return;
-        clearSession();
+        const status = err?.response?.status;
+        if (status === 401 || status === 403) {
+          clearSession();
+        }
       })
       .finally(() => {
         if (active) setIsLoading(false);

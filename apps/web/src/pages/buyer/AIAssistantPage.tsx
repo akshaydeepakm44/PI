@@ -159,9 +159,17 @@ export const AIAssistantPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Right Column: Chat Assistant Interface (8 Cols) */}
-        <div className="lg:col-span-8">
-          <AIAssistantChat property={selectedProperty} />
+        {/* Right Column: Agent Coming Soon */}
+        <div className="lg:col-span-8 flex items-center justify-center bg-white rounded-xl border border-slate-200 p-10 min-h-[360px]" data-testid="agent-coming-soon">
+          <div className="max-w-md text-center space-y-3">
+            <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center mx-auto">
+              <Sparkles size={22} />
+            </div>
+            <h2 className="text-lg font-bold text-slate-900">Agent Coming Soon</h2>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              The dashboard-wide Property Intelligence Agent is currently on hold and will launch in an upcoming update. Section-level AI analysis inside property details remains available.
+            </p>
+          </div>
         </div>
       </div>
     </div>
