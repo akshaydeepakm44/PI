@@ -11,6 +11,7 @@ import { DirectoryPage } from '../pages/public/DirectoryPage';
 import { PublicLayout } from '../components/layout/PublicLayout';
 import { AuthorizedImage } from '../components/common/AuthorizedImage';
 import { BuilderDashboardPage } from '../pages/builder/BuilderDashboardPage';
+import { BuilderApplicationStatusPage } from '../pages/builder/BuilderApplicationStatusPage';
 import { evaluateBuilderCompleteness } from '../utils/builderCompleteness';
 import api, { adminApi, authApi, builderApi, propertyApi } from '../services/api';
 
@@ -329,5 +330,42 @@ describe('Client Bugfixes Batch (BUG-002, BUG-003, BUG-017, BUG-006)', () => {
     );
     const previewLink = await screen.findByRole('link', { name: /Preview/i });
     expect(previewLink.getAttribute('href')).toBe('/properties/77?preview=draft');
+  });
+
+  it('BuilderApplicationStatusPage formats FastAPI 422 array errors without crashing React', async () => {
+    vi.spyOn(builderApi, 'getApplicationStatus').mockResolvedValue({
+      has_application: false,
+      builder_status: 'incomplete',
+      application: null,
+    } as any);
+    vi.spyOn(builderApi, 'createApplication').mockRejectedValue({
+      response: {
+        status: 422,
+        data: {
+          detail: [{ type: 'string_too_short', loc: ['body', 'authorized_rep_phone'], msg: 'String should have at least 7 characters' }],
+        },
+      },
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <BuilderApplicationStatusPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    const submitBtn = await screen.findByRole('button', { name: /Submit Application for Admin Review/i });
+    const inputs = document.querySelectorAll('input, textarea');
+    // companyName, website, address, gstin, rera, repName, repPhone
+    fireEvent.change(inputs[0], { target: { value: 'Acme Builders' } });
+    fireEvent.change(inputs[2], { target: { value: 'Plot 12, Hyderabad' } });
+    fireEvent.change(inputs[3], { target: { value: '36AABCA1234A1Z5' } });
+    fireEvent.change(inputs[5], { target: { value: 'Ravi Kumar' } });
+    fireEvent.change(inputs[6], { target: { value: '9876543210' } });
+    fireEvent.click(submitBtn);
+
+    expect(await screen.findByText(/authorized rep phone: String should have at least 7 characters/i)).toBeTruthy();
   });
 });

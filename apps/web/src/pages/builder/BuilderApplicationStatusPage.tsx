@@ -7,6 +7,27 @@ import { useAuth } from '../../context/AuthContext';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { Badge } from '../../components/common/Badge';
 
+function formatApiError(detail: unknown, fallback: string): string {
+  if (typeof detail === 'string' && detail.trim()) return detail;
+  if (Array.isArray(detail)) {
+    const msgs = detail
+      .map((item: any) => {
+        if (typeof item === 'string') return item;
+        if (item && typeof item.msg === 'string') {
+          const field = Array.isArray(item.loc) ? item.loc[item.loc.length - 1] : null;
+          return field ? `${String(field).replace(/_/g, ' ')}: ${item.msg}` : item.msg;
+        }
+        return null;
+      })
+      .filter(Boolean);
+    if (msgs.length > 0) return msgs.join('; ');
+  }
+  if (detail && typeof detail === 'object' && typeof (detail as any).message === 'string') {
+    return (detail as any).message;
+  }
+  return fallback;
+}
+
 export const BuilderApplicationStatusPage: React.FC = () => {
   const { refreshUser } = useAuth();
   const queryClient = useQueryClient();
@@ -58,7 +79,7 @@ export const BuilderApplicationStatusPage: React.FC = () => {
       const uploaded = await builderApi.uploadApplicationDocument(file);
       setDocuments((prev) => [...prev, uploaded]);
     } catch (err: any) {
-      setError(err?.response?.data?.detail || 'Document upload failed.');
+      setError(formatApiError(err?.response?.data?.detail, 'Document upload failed.'));
     } finally {
       setUploading(false);
     }
@@ -68,8 +89,20 @@ export const BuilderApplicationStatusPage: React.FC = () => {
     e.preventDefault();
     setError(null);
     setMessage(null);
-    if (!companyName.trim() || !address.trim() || !repName.trim() || !repPhone.trim()) {
-      setError('Please fill in Company Name, Address, Authorised Rep Name, and Authorised Rep Phone.');
+    if (!companyName.trim() || companyName.trim().length < 2) {
+      setError('Company Name must be at least 2 characters.');
+      return;
+    }
+    if (!address.trim() || address.trim().length < 4) {
+      setError('Address must be at least 4 characters.');
+      return;
+    }
+    if (!repName.trim() || repName.trim().length < 2) {
+      setError('Authorised Rep Name must be at least 2 characters.');
+      return;
+    }
+    if (!repPhone.trim() || repPhone.trim().length < 7) {
+      setError('Authorised Rep Phone must be at least 7 digits.');
       return;
     }
     if (!gstinCin.trim() && !reraRegistration.trim()) {
@@ -98,7 +131,7 @@ export const BuilderApplicationStatusPage: React.FC = () => {
       await refreshUser();
       queryClient.invalidateQueries({ queryKey: ['builder-application-status'] });
     } catch (err: any) {
-      setError(err?.response?.data?.detail || 'Could not submit application.');
+      setError(formatApiError(err?.response?.data?.detail, 'Could not submit application.'));
     } finally {
       setSaving(false);
     }
