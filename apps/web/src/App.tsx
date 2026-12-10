@@ -12,6 +12,8 @@ import { CustomerLayout } from './components/layout/CustomerLayout';
 
 // Public Pages
 import { LandingPage } from './pages/public/LandingPage';
+import { PrivacyPolicyPage } from './pages/public/PrivacyPolicyPage';
+import { TermsOfServicePage } from './pages/public/TermsOfServicePage';
 import { DirectoryPage } from './pages/public/DirectoryPage';
 import { LoginPage } from './pages/public/LoginPage';
 import { RegisterPage } from './pages/public/RegisterPage';
@@ -138,6 +140,8 @@ export const App: React.FC = () => {
               {/* --- Public Discovery & Auth Entry Routes --- */}
               <Route element={<PublicLayout />}>
                 <Route path="/" element={<LandingPage />} />
+                <Route path="/privacy" element={<PrivacyPolicyPage />} />
+                <Route path="/terms" element={<TermsOfServicePage />} />
                 <Route path="/directory" element={<DirectoryPage />} />
                 <Route path="/projects" element={<DirectoryPage />} />
                 <Route

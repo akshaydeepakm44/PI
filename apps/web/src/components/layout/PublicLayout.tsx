@@ -423,8 +423,16 @@ export const PublicLayout: React.FC = () => {
           </div>
 
           {/* Footer Bottom copyright */}
-          <div className="footer-bottom">
+          <div className="footer-bottom flex flex-wrap items-center justify-between gap-4">
             <p>© 2026 Portal · All rights reserved</p>
+            <div className="flex items-center gap-4 text-xs text-[#666666]">
+              <Link to="/privacy" className="hover:text-[#111111] hover:underline">
+                Privacy Policy
+              </Link>
+              <Link to="/terms" className="hover:text-[#111111] hover:underline">
+                Terms of Service
+              </Link>
+            </div>
           </div>
         </div>
       </footer>
