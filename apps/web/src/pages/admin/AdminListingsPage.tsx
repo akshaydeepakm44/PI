@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { adminApi } from '../../services/api';
-import { Building2, ShieldAlert, CheckCircle, Eye, AlertCircle, X } from 'lucide-react';
+import { adminApi, propertyApi } from '../../services/api';
+import { Building2, ShieldAlert, CheckCircle, Eye, AlertCircle, X, Trash2 } from 'lucide-react';
 import { Badge } from '../../components/common/Badge';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 
@@ -43,6 +43,16 @@ export const AdminListingsPage: React.FC = () => {
         setModalError('Failed to update listing status.');
       }
     }
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => propertyApi.deleteProperty(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-properties'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard-stats'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-audit-logs'] });
+    },
   });
 
   const handleOpenModal = (prop: any, newStatus: string) => {
@@ -152,7 +162,22 @@ export const AdminListingsPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filtered.map((p) => (
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-10 px-4 text-center text-slate-500 space-y-3">
+                    <p>No listings match the current filter.</p>
+                    {statusFilter !== 'all' && properties.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setStatusFilter('all')}
+                        className="px-3.5 py-1.5 rounded-lg bg-[#10261a] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        View All Listings ({properties.length})
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ) : filtered.map((p) => (
                 <tr key={p.id} className="hover:bg-slate-50/60">
                   <td className="py-3 px-4 font-semibold text-slate-900">
                     <div className="flex items-center gap-2">
@@ -219,6 +244,20 @@ export const AdminListingsPage: React.FC = () => {
                         Archive
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`Permanently delete "${p.name}"? This cannot be undone.`)) {
+                          deleteMutation.mutate(p.id);
+                        }
+                      }}
+                      disabled={deleteMutation.isPending}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700 hover:text-rose-900 underline cursor-pointer disabled:opacity-50"
+                      title="Delete listing permanently"
+                    >
+                      <Trash2 size={12} />
+                      <span>Delete</span>
+                    </button>
                   </td>
                 </tr>
               ))}

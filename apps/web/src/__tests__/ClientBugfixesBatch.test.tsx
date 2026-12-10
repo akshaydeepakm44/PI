@@ -368,4 +368,29 @@ describe('Client Bugfixes Batch (BUG-002, BUG-003, BUG-017, BUG-006)', () => {
 
     expect(await screen.findByText(/authorized rep phone: String should have at least 7 characters/i)).toBeTruthy();
   });
+
+  it('AdminListingsPage shows View All Listings button when pending is 0 and allows Admin to delete any listing', async () => {
+    vi.spyOn(adminApi, 'getProperties').mockResolvedValue([
+      { id: 12, name: 'Published Tower', seller_name: 'Builder A', locality: 'Kokapet', city: 'Hyderabad', status: 'published', asking_price: '1.2 Cr', views_count: 5 } as any,
+    ]);
+    const delSpy = vi.spyOn(propertyApi, 'deleteProperty').mockResolvedValue(undefined as any);
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <AdminListingsPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    const viewAllBtn = await screen.findByRole('button', { name: /View All Listings \(1\)/i });
+    fireEvent.click(viewAllBtn);
+    expect(await screen.findByText('Published Tower')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Delete/i }));
+    await waitFor(() => expect(delSpy).toHaveBeenCalledWith(12));
+    confirmSpy.mockRestore();
+  });
 });
