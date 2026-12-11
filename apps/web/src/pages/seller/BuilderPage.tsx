@@ -1889,7 +1889,11 @@ export const BuilderPage: React.FC = () => {
                       </label>
                       <input
                         type="text"
-                        defaultValue={phase.name}
+                        value={phase.name ?? ''}
+                        onChange={(e) => {
+                          setPhases(phases.map(p => p.id === phase.id ? { ...p, name: e.target.value } : p));
+                          setIsDirty(true);
+                        }}
                         className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
                       />
                     </div>
@@ -1899,7 +1903,11 @@ export const BuilderPage: React.FC = () => {
                       </label>
                       <input
                         type="text"
-                        defaultValue={phase.sizeAcres}
+                        value={phase.sizeAcres ?? ''}
+                        onChange={(e) => {
+                          setPhases(phases.map(p => p.id === phase.id ? { ...p, sizeAcres: e.target.value } : p));
+                          setIsDirty(true);
+                        }}
                         placeholder="e.g., 12.5"
                         className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
                       />
@@ -1910,7 +1918,11 @@ export const BuilderPage: React.FC = () => {
                       </label>
                       <input
                         type="text"
-                        defaultValue={phase.reraNo}
+                        value={phase.reraNo ?? ''}
+                        onChange={(e) => {
+                          setPhases(phases.map(p => p.id === phase.id ? { ...p, reraNo: e.target.value } : p));
+                          setIsDirty(true);
+                        }}
                         placeholder="1234"
                         className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
                       />
@@ -1920,7 +1932,11 @@ export const BuilderPage: React.FC = () => {
                         Phase Status *
                       </label>
                       <select
-                        defaultValue={phase.phaseStatus}
+                        value={phase.phaseStatus || 'Upcoming'}
+                        onChange={(e) => {
+                          setPhases(phases.map(p => p.id === phase.id ? { ...p, phaseStatus: e.target.value } : p));
+                          setIsDirty(true);
+                        }}
                         className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs bg-white"
                       >
                         <option>Active</option>
@@ -1934,7 +1950,11 @@ export const BuilderPage: React.FC = () => {
                       </label>
                       <input
                         type="date"
-                        defaultValue={phase.startDate}
+                        value={phase.startDate ?? ''}
+                        onChange={(e) => {
+                          setPhases(phases.map(p => p.id === phase.id ? { ...p, startDate: e.target.value } : p));
+                          setIsDirty(true);
+                        }}
                         className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
                       />
                     </div>
@@ -1944,7 +1964,11 @@ export const BuilderPage: React.FC = () => {
                       </label>
                       <input
                         type="date"
-                        defaultValue={phase.possessionDate}
+                        value={phase.possessionDate ?? ''}
+                        onChange={(e) => {
+                          setPhases(phases.map(p => p.id === phase.id ? { ...p, possessionDate: e.target.value } : p));
+                          setIsDirty(true);
+                        }}
                         className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
                       />
                     </div>
@@ -1960,7 +1984,11 @@ export const BuilderPage: React.FC = () => {
                           <input
                             type="radio"
                             name={`sales_status_${phase.id}`}
-                            defaultChecked={phase.salesStatus === status}
+                            checked={phase.salesStatus === status}
+                            onChange={() => {
+                              setPhases(phases.map(p => p.id === phase.id ? { ...p, salesStatus: status } : p));
+                              setIsDirty(true);
+                            }}
                           />
                           <span>{status}</span>
                         </label>
@@ -1974,7 +2002,11 @@ export const BuilderPage: React.FC = () => {
                     </label>
                     <textarea
                       rows={2}
-                      defaultValue={phase.notes}
+                      value={phase.notes ?? ''}
+                      onChange={(e) => {
+                        setPhases(phases.map(p => p.id === phase.id ? { ...p, notes: e.target.value } : p));
+                        setIsDirty(true);
+                      }}
                       placeholder="Any additional notes..."
                       className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
                     />

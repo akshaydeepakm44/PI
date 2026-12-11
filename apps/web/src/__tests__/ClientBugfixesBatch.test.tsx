@@ -12,8 +12,9 @@ import { PublicLayout } from '../components/layout/PublicLayout';
 import { AuthorizedImage } from '../components/common/AuthorizedImage';
 import { BuilderDashboardPage } from '../pages/builder/BuilderDashboardPage';
 import { BuilderApplicationStatusPage } from '../pages/builder/BuilderApplicationStatusPage';
+import { LocationPicker } from '../components/common/LocationPicker';
 import { evaluateBuilderCompleteness } from '../utils/builderCompleteness';
-import api, { adminApi, authApi, builderApi, propertyApi } from '../services/api';
+import api, { adminApi, authApi, builderApi, geocodingApi, propertyApi } from '../services/api';
 
 const mockRefreshUser = vi.fn().mockResolvedValue(null);
 
@@ -259,7 +260,7 @@ describe('Client Bugfixes Batch (BUG-002, BUG-003, BUG-017, BUG-006)', () => {
       response: { status: 409, data: { detail: { latest: { version: 13 } } } },
     });
 
-    render(
+    const { unmount } = render(
       <MemoryRouter initialEntries={['/builder/properties/create']}>
         <BuilderPage />
       </MemoryRouter>
@@ -392,5 +393,54 @@ describe('Client Bugfixes Batch (BUG-002, BUG-003, BUG-017, BUG-006)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Delete/i }));
     await waitFor(() => expect(delSpy).toHaveBeenCalledWith(12));
     confirmSpy.mockRestore();
+  });
+
+  it('BuilderPage Phases inputs update state on change and save RERA No, and LocationPicker parses 15.6181° N, 73.8438° E', async () => {
+    vi.spyOn(propertyApi, 'getSellerProperties').mockResolvedValue([]);
+    const createSpy = vi.spyOn(propertyApi, 'createProperty').mockResolvedValue({ id: 55, status: 'draft', version: 1 } as any);
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/builder/properties/create']}>
+        <BuilderPage />
+      </MemoryRouter>
+    );
+
+    const nameInput = await screen.findByPlaceholderText(/Sunshine Residency/i);
+    fireEvent.change(nameInput, { target: { value: 'Palmeira Grove' } });
+
+    fireEvent.click(screen.getByText('Phases'));
+    fireEvent.click(screen.getByRole('button', { name: /\+ Add Phase/i }));
+    const reraInput = screen.getByPlaceholderText('1234');
+    fireEvent.change(reraInput, { target: { value: 'PRGO04260001' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save All Phases/i }));
+
+    await waitFor(() => expect(createSpy).toHaveBeenCalled());
+    const savedPayload = createSpy.mock.calls[0][0];
+    expect(savedPayload.modules_data?.phases[0].reraNo).toBe('PRGO04260001');
+    unmount();
+
+    const revSpy = vi.spyOn(geocodingApi, 'reverseGeocode').mockResolvedValue({
+      address: {
+        label: 'Indira Nagar, Tivim, North Goa, Goa, 403502',
+        locality: 'Tivim',
+        city: 'North Goa',
+        state: 'Goa',
+      },
+    } as any);
+    const onSelect = vi.fn();
+    render(<LocationPicker value={{ latitude: null, longitude: null, address: '' }} onChange={onSelect} />);
+    const combo = screen.getByRole('combobox', { name: /Choose location on map/i });
+    fireEvent.change(combo, { target: { value: '15.6181° N, 73.8438° E' } });
+
+    await waitFor(() => expect(revSpy).toHaveBeenCalledWith(15.6181, 73.8438), { timeout: 2000 });
+    const option = await screen.findByRole('option');
+    fireEvent.mouseDown(option);
+    expect(onSelect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        latitude: 15.6181,
+        longitude: 73.8438,
+        locality: 'Tivim',
+      })
+    );
   });
 });

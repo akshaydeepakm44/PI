@@ -30,6 +30,21 @@ interface LocationPickerProps {
 
 const _AUTOCOMPLETE_CACHE = new Map<string, { attribution: string; results: any[] }>();
 
+function parseCoordinateQuery(input: string): { latitude: number; longitude: number } | null {
+  const m = input
+    .trim()
+    .match(/^(-?\d+(?:\.\d+)?)\s*°?\s*([NS])?\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*°?\s*([EW])?$/i);
+  if (!m) return null;
+  let lat = parseFloat(m[1]);
+  let lng = parseFloat(m[3]);
+  if (m[2]?.toUpperCase() === 'S') lat = -Math.abs(lat);
+  if (m[4]?.toUpperCase() === 'W') lng = -Math.abs(lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    return null;
+  }
+  return { latitude: lat, longitude: lng };
+}
+
 export const LocationPicker: React.FC<LocationPickerProps> = ({
   label = 'Choose location on map',
   value,
@@ -85,6 +100,38 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
       abortRef.current = ctrl;
       setSearching(true);
       try {
+        const parsedCoords = parseCoordinateQuery(trimmed);
+        if (parsedCoords) {
+          let label = `Coordinates (${parsedCoords.latitude.toFixed(4)}, ${parsedCoords.longitude.toFixed(4)})`;
+          let city: string | undefined;
+          let locality: string | undefined;
+          let state: string | undefined;
+          try {
+            const rev = await geocodingApi.reverseGeocode(parsedCoords.latitude, parsedCoords.longitude);
+            if (rev?.address?.label) label = rev.address.label;
+            city = rev?.address?.city || rev?.address?.county;
+            locality = rev?.address?.locality || rev?.address?.neighbourhood || rev?.address?.suburb;
+            state = rev?.address?.state;
+          } catch {
+            /* keep coordinate label fallback */
+          }
+          const items: any[] = [
+            {
+              label,
+              latitude: parsedCoords.latitude,
+              longitude: parsedCoords.longitude,
+              city,
+              locality,
+              state,
+              source: 'coordinates',
+            },
+          ];
+          _AUTOCOMPLETE_CACHE.set(cacheKey, { attribution: 'Map © OpenStreetMap contributors', results: items });
+          setSuggestions(items);
+          setOpen(true);
+          setActiveIndex(0);
+          return;
+        }
         const bLat = biasLat ?? value.latitude ?? 17.6868;
         const bLon = biasLon ?? value.longitude ?? 83.2185;
         const res = await geocodingApi.autocomplete(trimmed, 6, ctrl.signal, bLat, bLon);
