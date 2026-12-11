@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api, { geocodingApi, propertyApi, routingApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { evaluateBuilderCompleteness } from '../../utils/builderCompleteness';
@@ -34,6 +34,7 @@ import {
 export const BuilderPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { id: routeId } = useParams<{ id?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const draftStorageKey = `hiin_builder_draft_${user?.id || 'anon'}`;
@@ -688,6 +689,9 @@ export const BuilderPage: React.FC = () => {
       if (Array.isArray(md.neighborhood_points)) setNeighborhoodPoints(md.neighborhood_points);
       setActiveGroup('project_info_1');
       setActiveSubItem('project');
+      if (p.status === 'rejected') {
+        setShowMissingChecklist(true);
+      }
       showToast(`Loaded "${p.name}" (ID #${p.id}) for editing`);
     } catch {
       showToast('Failed to load property details.');
@@ -735,7 +739,7 @@ export const BuilderPage: React.FC = () => {
   useEffect(() => {
     if (hydratedKeyRef.current === draftStorageKey) return;
     hydratedKeyRef.current = draftStorageKey;
-    const urlPropId = parseInt(searchParams.get('propertyId') || '', 10);
+    const urlPropId = parseInt(routeId || searchParams.get('propertyId') || '', 10);
     let restoredId: number | null = null;
     try {
       const raw = localStorage.getItem(draftStorageKey);

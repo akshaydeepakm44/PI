@@ -860,6 +860,44 @@ export const PropertyDetailPage: React.FC = () => {
               )}
             </div>
 
+            {/* Brochure / Catalogue & Uploaded Documents */}
+            {(property?.brochure_url || (Array.isArray(property?.documents) && property.documents.length > 0)) && (
+              <div className="mt-6 p-4 rounded-xl border border-[#e5e5e5] bg-[#fcfcfc] flex flex-wrap items-center justify-between gap-3" data-testid="property-documents-section">
+                <div>
+                  <h3 className="text-sm font-bold text-[#111111]">Brochure &amp; Project Documents</h3>
+                  <p className="text-xs text-[#5c5c5c]">Uploaded catalogue, RERA, and supporting documents</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {property?.brochure_url && (
+                    <a
+                      href={property.brochure_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3 py-1.5 rounded-md bg-[#10261a] text-white text-xs font-semibold hover:bg-[#1e6b3a]"
+                    >
+                      Open Brochure / Catalogue
+                    </a>
+                  )}
+                  {(Array.isArray(property?.documents) ? property.documents : []).map((doc: any, i: number) => {
+                    const docUrl = typeof doc === 'string' ? doc : doc?.url;
+                    const docLabel = typeof doc === 'string' ? `Document ${i + 1}` : (doc?.filename || doc?.name || `Document ${i + 1}`);
+                    if (!docUrl || docUrl === property?.brochure_url) return null;
+                    return (
+                      <a
+                        key={`${docUrl}-${i}`}
+                        href={docUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3 py-1.5 rounded-md border border-[#ddd] bg-white text-xs font-semibold text-[#111111] hover:bg-slate-50"
+                      >
+                        {docLabel}
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Highlights from real builder data */}
             {(projectTowers !== 'Not provided' || projectAcres !== 'Not provided' || property?.modules_data?.outdoor_amenities?.centralGreenArea || property?.modules_data?.safety?.mannedSecurity24x7) && (
               <div className="master-points">

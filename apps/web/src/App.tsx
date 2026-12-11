@@ -48,7 +48,6 @@ import { BuilderProfilePage } from './pages/builder/BuilderProfilePage';
 import { BuilderPage } from './pages/seller/BuilderPage';
 import { BuilderReviewPage } from './pages/seller/BuilderReviewPage';
 import { NewListingPage } from './pages/seller/NewListingPage';
-import { EditListingPage } from './pages/seller/EditListingPage';
 import { SellerListingsPage } from './pages/seller/SellerListingsPage';
 import { SellerEnquiriesPage } from './pages/seller/SellerEnquiriesPage';
 import { ListingAnalyticsPage } from './pages/seller/ListingAnalyticsPage';
@@ -261,7 +260,7 @@ export const App: React.FC = () => {
                   path="/builder/properties/:id/edit"
                   element={
                     <RoleGuard allowedRoles={['seller', 'admin']} requireApprovedBuilder loginPath="/builder/login">
-                      <EditListingPage />
+                      <BuilderPage />
                     </RoleGuard>
                   }
                 />
@@ -343,7 +342,7 @@ export const App: React.FC = () => {
                   path="/seller/edit-listing/:id"
                   element={
                     <RoleGuard allowedRoles={['seller', 'admin']} requireApprovedBuilder loginPath="/builder/login">
-                      <EditListingPage />
+                      <BuilderPage />
                     </RoleGuard>
                   }
                 />
