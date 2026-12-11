@@ -96,6 +96,9 @@ export const PropertyDetailPage: React.FC = () => {
   const [contactSuccess, setContactSuccess] = useState<string | null>(null);
   const [aiAssistantOpen, setAiAssistantOpen] = useState(false);
   const [aiAssistantPrompt, setAiAssistantPrompt] = useState<string>('');
+  const [previewPublishing, setPreviewPublishing] = useState(false);
+  const [previewPublishError, setPreviewPublishError] = useState<string | null>(null);
+  const [previewPublishSuccess, setPreviewPublishSuccess] = useState<string | null>(null);
 
   const { data: wishlistItems = [] } = useQuery({
     queryKey: ['user-wishlist'],
@@ -453,13 +456,58 @@ export const PropertyDetailPage: React.FC = () => {
       {/* Detail Page Hero Header Container */}
       <div className="page-container" style={{ paddingTop: '24px' }}>
         {property && property.status !== 'published' && (
-          <div className="mb-4 px-4 py-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium flex items-center justify-between gap-3" data-testid="draft-preview-banner">
-            <span>
-              <strong>Preview mode ({property.status === 'pending_review' ? 'Pending admin review' : 'Draft'}):</strong> This listing is visible only to you and platform admins until approved.
-            </span>
-            <Link to={`/builder/properties/${property.id}/edit`} className="underline font-semibold shrink-0">
-              Back to Builder Editor
-            </Link>
+          <div className="mb-4 px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium space-y-2" data-testid="draft-preview-banner">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span>
+                <strong>Preview mode (Draft):</strong> This is how customers will see your listing. When everything looks good, click <strong>Publish Listing</strong> to go live immediately.
+              </span>
+              <div className="flex items-center gap-3 shrink-0">
+                <Link to={`/builder/properties/${property.id}/edit`} className="underline font-semibold">
+                  Back to Builder Editor
+                </Link>
+                {(user?.role === 'seller' || user?.role === 'admin') && (
+                  <button
+                    type="button"
+                    disabled={previewPublishing}
+                    onClick={async () => {
+                      setPreviewPublishing(true);
+                      setPreviewPublishError(null);
+                      setPreviewPublishSuccess(null);
+                      try {
+                        await propertyApi.publishProperty(property.id, (property as any).version);
+                        setPreviewPublishSuccess('Published live! Your listing is now visible to customers.');
+                        queryClient.invalidateQueries({ queryKey: ['property', propertyId] });
+                        queryClient.invalidateQueries({ queryKey: ['directory-properties'] });
+                        queryClient.invalidateQueries({ queryKey: ['landing-properties'] });
+                      } catch (err: any) {
+                        const detail = err?.response?.data?.detail;
+                        if (detail?.missing && Array.isArray(detail.missing)) {
+                          const labels = detail.missing.map((m: any) => m.label || m.key || m).join(', ');
+                          setPreviewPublishError(`Complete required fields in Builder Editor before publishing: ${labels}`);
+                        } else {
+                          setPreviewPublishError(typeof detail === 'string' ? detail : detail?.message || 'Could not publish listing.');
+                        }
+                      } finally {
+                        setPreviewPublishing(false);
+                      }
+                    }}
+                    className="px-3.5 py-1.5 rounded-md bg-[#10261a] hover:bg-[#1e6b3a] text-white font-semibold cursor-pointer disabled:opacity-60"
+                  >
+                    {previewPublishing ? 'Publishing...' : 'Publish Listing'}
+                  </button>
+                )}
+              </div>
+            </div>
+            {previewPublishError && (
+              <div className="p-2 rounded bg-rose-50 border border-rose-200 text-rose-800">
+                {previewPublishError}
+              </div>
+            )}
+          </div>
+        )}
+        {previewPublishSuccess && (
+          <div className="mb-4 px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold">
+            {previewPublishSuccess}
           </div>
         )}
         {/* Breadcrumb + Title */}
