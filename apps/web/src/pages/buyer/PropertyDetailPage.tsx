@@ -819,7 +819,7 @@ export const PropertyDetailPage: React.FC = () => {
             <div className="master-images">
               <div className="plan-main">
                 {masterPlanUrl ? (
-                  <img
+                  <AuthorizedImage
                     src={masterPlanUrl}
                     alt="Site master plan"
                   />
@@ -852,7 +852,7 @@ export const PropertyDetailPage: React.FC = () => {
                         onClick={() => setGalleryModalOpen(true)}
                         aria-label={`View ${imgAlt}`}
                       >
-                        <img src={imgSrc} alt={imgAlt} />
+                        <AuthorizedImage src={imgSrc} alt={imgAlt} />
                       </button>
                     );
                   })}
@@ -920,7 +920,7 @@ export const PropertyDetailPage: React.FC = () => {
                   <article key={t.id || t.letter || idx} className="tower-card">
                     <div className="tower-plan">
                       {property?.site_plan_url ? (
-                        <img src={property.site_plan_url} alt={`Location of ${towerLabel}`} />
+                        <AuthorizedImage src={property.site_plan_url} alt={`Location of ${towerLabel}`} />
                       ) : (
                         <div className="w-full h-24 flex items-center justify-center bg-slate-100 text-[11px] text-slate-500">
                           {towerLabel}
@@ -1033,7 +1033,7 @@ export const PropertyDetailPage: React.FC = () => {
                         aria-label={`Open ${u.bhk} ${u.facing} facing floor plan`}
                         onClick={() => setFloorModalUnit(u)}
                       >
-                        <img src={u.image} alt={`${u.bhk} ${u.facing} facing floor plan`} />
+                        <AuthorizedImage src={u.image} alt={`${u.bhk} ${u.facing} facing floor plan`} />
                       </button>
                     ) : (
                       <div className="w-full h-44 bg-slate-50 border-b border-slate-200 flex items-center justify-center text-xs text-slate-400">
@@ -1282,7 +1282,7 @@ export const PropertyDetailPage: React.FC = () => {
         {/* ======================================================== */}
         <aside className="sidebar">
           <article className="project-card">
-            <img
+            <AuthorizedImage
               className="project-image"
               src={heroPhoto}
               alt={`Exterior of ${projectName}`}
@@ -1366,7 +1366,7 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
 
             <div className="rounded-xl overflow-hidden border border-[#eee] bg-[#f7f7f7] p-2">
-              <img
+              <AuthorizedImage
                 src={floorModalUnit.image}
                 alt={`${floorModalUnit.bhk} BHK Floor Plan`}
                 className="w-full h-auto max-h-80 object-contain mx-auto"
@@ -1495,7 +1495,7 @@ export const PropertyDetailPage: React.FC = () => {
 
             <div className="rounded-xl overflow-hidden border border-[#eee] bg-slate-900">
               {masterPlanUrl ? (
-                <img
+                <AuthorizedImage
                   src={masterPlanUrl}
                   alt="Full Master Plan"
                   className="w-full h-auto max-h-[70vh] object-contain mx-auto"
