@@ -50,7 +50,7 @@ export const AdminDashboardPage: React.FC = () => {
             Builder Applications ({stats?.pending_builder_applications ?? 0})
           </Link>
           <Link to="/admin/properties" className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-semibold">
-            Listing Approvals ({stats?.pending_property_reviews ?? 0})
+            Listed Properties ({stats?.total_properties ?? 0})
           </Link>
         </div>
       </div>

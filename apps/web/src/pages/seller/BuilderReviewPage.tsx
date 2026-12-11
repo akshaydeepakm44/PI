@@ -59,7 +59,7 @@ export const BuilderReviewPage: React.FC = () => {
     try {
       const updated = await propertyApi.publishProperty(propData.id, propData.version);
       setPropData(updated);
-      setSubmittedNotice('Submitted for admin review');
+      setSubmittedNotice('Published live! Your listing is now visible to customers.');
     } catch (err: any) {
       setError(err?.response?.data?.detail?.message || 'Submission failed.');
     } finally {

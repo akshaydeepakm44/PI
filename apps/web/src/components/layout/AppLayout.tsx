@@ -63,7 +63,7 @@ export const AppLayout: React.FC = () => {
       return [
         { label: 'Overview Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
         { label: 'Builder Applications', path: '/admin/builders', icon: ShieldAlert },
-        { label: 'Listing Approvals', path: '/admin/properties', icon: Building2 },
+        { label: 'Listed Properties', path: '/admin/properties', icon: Building2 },
         { label: 'Customers', path: '/admin/customers', icon: Compass },
         { label: 'Data Sources', path: '/admin/sources', icon: Database },
         { label: 'Research Jobs', path: '/admin/jobs', icon: Navigation },

@@ -689,19 +689,13 @@ def test_photo_variant_access_and_deletion(client_and_users):
     )
     assert upd_res.status_code == 200, upd_res.text
 
-    # Seller submits for review -> pending_review (photos still stay private!)
-    pub_res = client.post(f"/api/properties/{prop_id}/publish", headers=hdr_a, json={"version": upd_res.json()["version"]})
-    assert pub_res.status_code == 200, pub_res.text
-    assert pub_res.json()["status"] == "pending_review"
+    # Draft photo stays private before publish
     assert client.get(main_url).status_code == 401
 
-    # Admin approves -> published (now original, thumb, med, media_slot, site_plan -> 200 anonymous)
-    adm_pub = client.patch(
-        f"/api/admin/properties/{prop_id}/status",
-        headers=hdr_adm,
-        json={"status": "published", "reason": "Approved"},
-    )
-    assert adm_pub.status_code == 200, adm_pub.text
+    # Seller publishes directly -> published (original, thumb, med, media_slot, site_plan -> 200 anonymous)
+    pub_res = client.post(f"/api/properties/{prop_id}/publish", headers=hdr_a, json={"version": upd_res.json()["version"]})
+    assert pub_res.status_code == 200, pub_res.text
+    assert pub_res.json()["status"] == "published"
 
     # Published original, thumb, med, media_slot, and site_plan -> 200 anonymous
     for u in (main_url, main_thumb, main_med, slot_url, plan_url):
@@ -884,10 +878,7 @@ def test_seller_cannot_self_publish_and_admin_approval_flow(client_and_users):
     assert r_put.status_code == 200
     assert r_put.json()["status"] == "draft"
 
-    # Seller POST /publish -> status becomes "pending_review", NOT public
-    r_sub = client.post(f"/api/properties/{prop_id}/publish", headers=hdr_a, json={"version": r_put.json()["version"]})
-    assert r_sub.status_code == 200
-    assert r_sub.json()["status"] == "pending_review"
+    # Draft cannot be read, wishlisted, or enquired by buyers
     assert prop_id not in [p["id"] for p in client.get("/api/properties").json()]
     assert client.get(f"/api/properties/{prop_id}").status_code == 404
     assert client.get(photo_url).status_code == 401
@@ -896,23 +887,31 @@ def test_seller_cannot_self_publish_and_admin_approval_flow(client_and_users):
         "property_id": prop_id, "buyer_name": "B", "buyer_email": "b@example.com", "message": "hi"
     }).status_code == 400
 
-    # Non-admins cannot approve via admin status endpoint
+    # Non-admins cannot use admin status endpoint
     assert client.patch(f"/api/admin/properties/{prop_id}/status", headers=hdr_a, json={"status": "published"}).status_code == 403
     assert client.patch(f"/api/admin/properties/{prop_id}/status", headers=hdr_b, json={"status": "published"}).status_code == 403
     assert client.patch(f"/api/admin/properties/{prop_id}/status", headers=hdr_buy, json={"status": "published"}).status_code == 403
 
-    # Admin can filter pending_review listings
-    pending_ids = [p["id"] for p in client.get("/api/admin/properties?status=pending_review", headers=hdr_adm).json()]
-    assert prop_id in pending_ids
+    # Seller POST /publish -> status becomes "published" directly
+    r_sub = client.post(f"/api/properties/{prop_id}/publish", headers=hdr_a, json={"version": r_put.json()["version"]})
+    assert r_sub.status_code == 200
+    assert r_sub.json()["status"] == "published"
+    assert prop_id in [p["id"] for p in client.get("/api/properties").json()]
+    assert client.get(photo_url).status_code == 200
 
-    # Seller can unpublish from pending_review -> draft, then re-submit
+    # Admin can view all properties
+    admin_ids = [p["id"] for p in client.get("/api/admin/properties", headers=hdr_adm).json()]
+    assert prop_id in admin_ids
+
+    # Seller can unpublish -> draft, then re-publish
     r_unpub1 = client.post(f"/api/properties/{prop_id}/unpublish", headers=hdr_a)
     assert r_unpub1.status_code == 200
     assert r_unpub1.json()["status"] == "draft"
+    assert client.get(photo_url).status_code == 401
     r_sub2 = client.post(f"/api/properties/{prop_id}/publish", headers=hdr_a, json={"version": r_unpub1.json()["version"]})
-    assert r_sub2.json()["status"] == "pending_review"
+    assert r_sub2.json()["status"] == "published"
 
-    # Admin rejects back to draft with reason -> logged in AuditLog
+    # Admin sets back to draft with reason -> logged in AuditLog
     r_rej = client.patch(
         f"/api/admin/properties/{prop_id}/status",
         headers=hdr_adm,
@@ -923,16 +922,9 @@ def test_seller_cannot_self_publish_and_admin_approval_flow(client_and_users):
     logs = client.get("/api/admin/audit-logs", headers=hdr_adm).json()
     assert any(l["target_id"] == prop_id and "Missing RERA scan" in (l["details"] or "") for l in logs)
 
-    # Seller re-submits -> Admin approves -> public, photos 200, then seller unpublishes -> draft
+    # Seller re-publishes -> public, photos 200, then seller unpublishes -> draft
     r_sub3 = client.post(f"/api/properties/{prop_id}/publish", headers=hdr_a, json={"version": r_rej.json()["version"]})
-    assert r_sub3.json()["status"] == "pending_review"
-    r_app = client.patch(
-        f"/api/admin/properties/{prop_id}/status",
-        headers=hdr_adm,
-        json={"status": "published", "reason": "Approved"},
-    )
-    assert r_app.status_code == 200
-    assert r_app.json()["status"] == "published"
+    assert r_sub3.json()["status"] == "published"
     assert prop_id in [p["id"] for p in client.get("/api/properties").json()]
     assert client.get(photo_url).status_code == 200
 

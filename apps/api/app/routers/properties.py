@@ -430,16 +430,11 @@ def publish_property(
             detail={"message": "Cannot publish until all required fields are complete.", "missing": missing},
         )
 
-    if seller.role == "admin":
-        prop.status = "published"
-        prop.has_unpublished_changes = False
-        prop.published_snapshot = _snapshot_property(prop)
-        audit_action = "PROPERTY_PUBLISHED"
-        audit_detail = f"Admin published property {prop.name} (v{prop.version})"
-    else:
-        prop.status = "pending_review"
-        audit_action = "PROPERTY_SUBMITTED_FOR_REVIEW"
-        audit_detail = f"Seller submitted property {prop.name} for admin review (v{prop.version})"
+    prop.status = "published"
+    prop.has_unpublished_changes = False
+    prop.published_snapshot = _snapshot_property(prop)
+    audit_action = "PROPERTY_PUBLISHED"
+    audit_detail = f"{'Admin' if seller.role == 'admin' else 'Builder'} published property {prop.name} (v{prop.version})"
 
     prop.version = (prop.version or 1) + 1
     db.commit()

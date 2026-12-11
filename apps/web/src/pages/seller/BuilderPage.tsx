@@ -614,7 +614,7 @@ export const BuilderPage: React.FC = () => {
       setPropertyStatus((pub.status as 'draft' | 'pending_review' | 'published') || 'pending_review');
       setHasUnpublishedChanges(false);
       if ((pub as any).version != null) setVersion((pub as any).version);
-      showToast('Submitted for admin review');
+      showToast('Published live! Your listing is now visible to customers.');
       await loadPropertyList();
     } catch (err: any) {
       showToast(err?.response?.data?.detail?.message || 'Publish failed.');
@@ -1052,7 +1052,7 @@ export const BuilderPage: React.FC = () => {
               className="px-4 py-1.5 rounded-md bg-[#10261a] text-white text-xs font-semibold hover:bg-[#1e6b3a] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <CheckCircle size={14} />
-              <span>Submit for review</span>
+              <span>Publish Listing</span>
             </button>
             {!completeness.complete && (
               <button

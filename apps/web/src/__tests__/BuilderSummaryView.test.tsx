@@ -56,7 +56,7 @@ describe('BuilderSummaryView (Field Registry completeness)', () => {
     expect(screen.getAllByText(/Private, never shown to buyers/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Preview as a buyer/i)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /^Submit for review$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Publish Listing$/i }));
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
 });

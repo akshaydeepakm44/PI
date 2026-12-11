@@ -71,16 +71,16 @@ describe('Client Bugfixes Batch (BUG-002, BUG-003, BUG-017, BUG-006)', () => {
     expect(getPropertyCoverPhoto(propFromSlots)).toBe('/uploads/photos/snap.jpg');
   });
 
-  it('BUG-017: AdminListingsPage defaults to pending_review and shows pending count badge', async () => {
+  it('AdminListingsPage shows all listed properties with View & Delete actions only (no listing approval)', async () => {
     vi.spyOn(adminApi, 'getProperties').mockResolvedValue([
       {
         id: 1,
-        name: 'Pending Tower',
+        name: 'Draft Tower',
         seller_name: 'Builder A',
         locality: 'Kokapet',
         city: 'Hyderabad',
         asking_price: '₹1 Cr',
-        status: 'pending_review',
+        status: 'draft',
         verification_status: 'Seller provided',
       } as any,
       {
@@ -104,11 +104,12 @@ describe('Client Bugfixes Batch (BUG-002, BUG-003, BUG-017, BUG-006)', () => {
       </QueryClientProvider>
     );
 
-    expect(await screen.findByText('Pending Tower')).toBeTruthy();
-    expect(screen.queryByText('Live Tower')).toBeNull();
-    const badge = screen.getByTestId('admin-pending-count-badge');
-    expect(badge.textContent).toContain('Pending review');
-    expect(badge.textContent).toContain('1');
+    expect(await screen.findByText('Draft Tower')).toBeTruthy();
+    expect(screen.getByText('Live Tower')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Approve/i })).toBeNull();
+    const badge = screen.getByTestId('admin-listings-count-badge');
+    expect(badge.textContent).toContain('Total properties');
+    expect(badge.textContent).toContain('2');
   });
 
   it('BUG-006: CustomerProfilePage updates full_name via PUT /api/auth/me and refreshes user', async () => {
@@ -369,7 +370,7 @@ describe('Client Bugfixes Batch (BUG-002, BUG-003, BUG-017, BUG-006)', () => {
     expect(await screen.findByText(/authorized rep phone: String should have at least 7 characters/i)).toBeTruthy();
   });
 
-  it('AdminListingsPage shows View All Listings button when pending is 0 and allows Admin to delete any listing', async () => {
+  it('AdminListingsPage allows Admin to view and delete any listing', async () => {
     vi.spyOn(adminApi, 'getProperties').mockResolvedValue([
       { id: 12, name: 'Published Tower', seller_name: 'Builder A', locality: 'Kokapet', city: 'Hyderabad', status: 'published', asking_price: '1.2 Cr', views_count: 5 } as any,
     ]);
@@ -385,9 +386,8 @@ describe('Client Bugfixes Batch (BUG-002, BUG-003, BUG-017, BUG-006)', () => {
       </QueryClientProvider>
     );
 
-    const viewAllBtn = await screen.findByRole('button', { name: /View All Listings \(1\)/i });
-    fireEvent.click(viewAllBtn);
     expect(await screen.findByText('Published Tower')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /View/i }).getAttribute('href')).toBe('/properties/12');
 
     fireEvent.click(screen.getByRole('button', { name: /Delete/i }));
     await waitFor(() => expect(delSpy).toHaveBeenCalledWith(12));
