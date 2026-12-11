@@ -68,7 +68,8 @@ def validate_publish_completeness(prop: models.Property) -> List[Dict[str, str]]
     if not (prop.locality or "").strip() or prop.locality == "Not specified":
         add("project_location", "locality", "Locality / Area")
 
-    if not prop.acreage or float(prop.acreage) <= 0:
+    acreage_val = prop.acreage or ((md.get("master_plan") or {}).get("acreage") if isinstance(md.get("master_plan"), dict) else None) or (prop.area if prop.area_unit == "acres" else None)
+    if not acreage_val or float(acreage_val) <= 0:
         add("scale_density", "acreage", "Project Size (Acres)")
     if not prop.unit_count or int(prop.unit_count) <= 0:
         add("scale_density", "unit_count", "Total Units")

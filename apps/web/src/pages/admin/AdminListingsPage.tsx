@@ -12,6 +12,7 @@ export const AdminListingsPage: React.FC = () => {
   const [targetStatus, setTargetStatus] = useState<string>('suspended');
   const [reason, setReason] = useState<string>('');
   const [modalError, setModalError] = useState<string | null>(null);
+  const [missingFields, setMissingFields] = useState<string[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('pending_review');
   const [cityFilter, setCityFilter] = useState('all');
@@ -32,14 +33,22 @@ export const AdminListingsPage: React.FC = () => {
       setModalProperty(null);
       setReason('');
       setModalError(null);
+      setMissingFields([]);
     },
     onError: (err: any) => {
       const detail = err?.response?.data?.detail;
-      if (typeof detail === 'string') setModalError(detail);
-      else if (detail?.message) {
-        const miss = Array.isArray(detail.missing) ? ` Missing: ${detail.missing.map((m: any) => m.label || m.key || m).join(', ')}` : '';
+      if (typeof detail === 'string') {
+        setMissingFields([]);
+        setModalError(detail);
+      } else if (detail?.message) {
+        const missList = Array.isArray(detail.missing)
+          ? detail.missing.map((m: any) => String(m.label || m.key || m))
+          : [];
+        setMissingFields(missList);
+        const miss = missList.length > 0 ? ` Missing: ${missList.join(', ')}` : '';
         setModalError(`${detail.message}${miss}`);
       } else {
+        setMissingFields([]);
         setModalError('Failed to update listing status.');
       }
     }
@@ -59,6 +68,7 @@ export const AdminListingsPage: React.FC = () => {
     setModalProperty(prop);
     setTargetStatus(newStatus);
     setModalError(null);
+    setMissingFields([]);
     const defaultReasons: Record<string, string> = {
       published: 'Approved after verification.',
       rejected: 'Listing rejected due to incomplete or inaccurate details.',
@@ -283,7 +293,25 @@ export const AdminListingsPage: React.FC = () => {
             </div>
 
             {modalError && (
-              <div className="p-2.5 rounded bg-rose-50 border border-rose-200 text-rose-700 text-xs">{modalError}</div>
+              <div className="p-3 rounded bg-rose-50 border border-rose-200 text-rose-700 text-xs space-y-2">
+                <p>{modalError}</p>
+                {missingFields.length > 0 && targetStatus === 'published' && (
+                  <button
+                    type="button"
+                    disabled={statusMutation.isPending}
+                    onClick={() =>
+                      statusMutation.mutate({
+                        id: modalProperty.id,
+                        status: 'rejected',
+                        reason: `Please complete the missing required fields before re-submitting: ${missingFields.join(', ')}`,
+                      })
+                    }
+                    className="px-3 py-1.5 rounded bg-amber-700 hover:bg-amber-800 text-white font-semibold text-[11px] cursor-pointer disabled:opacity-60"
+                  >
+                    Send Missing Fields Review to Builder
+                  </button>
+                )}
+              </div>
             )}
 
             <div>

@@ -101,7 +101,7 @@ def admin_update_listing_status(
             event_type=f"LISTING_{prop.status.upper()}",
             title=f"Listing {prop.status.replace('_', ' ').title()}",
             message=f"'{prop.name}' status changed to {prop.status}. Reason: {payload.reason or 'Administrative review'}",
-            link_path="/builder/properties",
+            link_path=f"/builder/properties/{prop.id}/edit" if prop.status in ("rejected", "draft") else "/builder/properties",
         ))
     db.commit()
 
