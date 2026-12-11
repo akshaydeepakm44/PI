@@ -55,6 +55,7 @@ export const AppLayout: React.FC = () => {
         { label: 'Documents', path: '/builder/documents', icon: FlaskConical },
         { label: 'Buyer Enquiries', path: '/seller/enquiries', icon: MessageSquare },
         { label: 'Listing Analytics', path: '/seller/analytics', icon: BarChart3 },
+        { label: 'Notifications', path: '/builder/notifications', icon: Bell },
         { label: 'Company Profile', path: '/builder/profile', icon: ShieldAlert },
       ];
     }

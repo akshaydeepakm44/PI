@@ -95,7 +95,7 @@ export const NotificationBell: React.FC = () => {
     role === 'admin'
       ? '/admin/notifications'
       : role === 'seller'
-      ? '/builder/application-status'
+      ? '/builder/notifications'
       : '/customer/notifications';
 
   return (

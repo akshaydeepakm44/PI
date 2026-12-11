@@ -147,6 +147,10 @@ export const PropertyDetailPage: React.FC = () => {
     enabled: propertyId > 0
   });
 
+  const isBuilderViewer =
+    user?.role === 'seller' ||
+    (user?.id != null && property?.seller_id != null && property.seller_id === user.id);
+
   // Scroll spy on sections
   useEffect(() => {
     const handleScroll = () => {
@@ -530,23 +534,37 @@ export const PropertyDetailPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleToggleSave}
-              disabled={saveBusy}
-              className="px-4 py-2 rounded-md border border-[#ddd] bg-white text-xs font-semibold text-[#111] hover:bg-[#f7f7f7] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
-            >
-              <Bookmark size={15} fill={isSaved ? '#10261a' : 'none'} />
-              <span>{isSaved ? 'Saved' : 'Save project'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setContactModalOpen(true)}
-              className="px-4 py-2 rounded-md bg-[#10261a] text-white text-xs font-semibold hover:bg-[#1e6b3a] flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <PhoneCall size={14} />
-              <span>Talk to the developer</span>
-            </button>
+            {!isBuilderViewer ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleToggleSave}
+                  disabled={saveBusy}
+                  className="px-4 py-2 rounded-md border border-[#ddd] bg-white text-xs font-semibold text-[#111] hover:bg-[#f7f7f7] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <Bookmark size={15} fill={isSaved ? '#10261a' : 'none'} />
+                  <span>{isSaved ? 'Saved' : 'Save project'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setContactModalOpen(true)}
+                  className="px-4 py-2 rounded-md bg-[#10261a] text-white text-xs font-semibold hover:bg-[#1e6b3a] flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <PhoneCall size={14} />
+                  <span>Talk to the developer</span>
+                </button>
+              </>
+            ) : (
+              user?.id != null &&
+              property?.seller_id === user.id && (
+                <Link
+                  to={`/builder/properties/${property.id}/edit`}
+                  className="px-4 py-2 rounded-md border border-[#ddd] bg-white text-xs font-semibold text-[#111] hover:bg-[#f7f7f7] flex items-center gap-1.5 transition-colors"
+                >
+                  <span>Edit Listing</span>
+                </Link>
+              )
+            )}
           </div>
         </div>
 
@@ -1167,19 +1185,21 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
 
             {/* CTA Bar */}
-            <div className="cta-bar mt-6">
-              <div>
-                <h3>Prices depend on floor, facing and current offers</h3>
-                <p>Tell us which homes you like and {property?.seller_name || 'the developer'} will contact you with current pricing.</p>
+            {!isBuilderViewer && (
+              <div className="cta-bar mt-6">
+                <div>
+                  <h3>Prices depend on floor, facing and current offers</h3>
+                  <p>Tell us which homes you like and {property?.seller_name || 'the developer'} will contact you with current pricing.</p>
+                </div>
+                <button
+                  type="button"
+                  className="button button--primary"
+                  onClick={() => setContactModalOpen(true)}
+                >
+                  Talk to the developer
+                </button>
               </div>
-              <button
-                type="button"
-                className="button button--primary"
-                onClick={() => setContactModalOpen(true)}
-              >
-                Talk to the developer
-              </button>
-            </div>
+            )}
 
             <SectionAIAnalysis
               propertyId={propertyId}
@@ -1401,24 +1421,36 @@ export const PropertyDetailPage: React.FC = () => {
               <h3>{projectName}</h3>
               <p>by {property?.seller_name || 'Developer'}</p>
               <div className="pt-2 space-y-2">
-                <button
-                  type="button"
-                  className="button button--primary w-full"
-                  onClick={() => setContactModalOpen(true)}
-                >
-                  <PhoneCall size={16} />
-                  <span>Talk to the developer</span>
-                </button>
+                {!isBuilderViewer && (
+                  <>
+                    <button
+                      type="button"
+                      className="button button--primary w-full"
+                      onClick={() => setContactModalOpen(true)}
+                    >
+                      <PhoneCall size={16} />
+                      <span>Talk to the developer</span>
+                    </button>
 
-                <button
-                  type="button"
-                  className="button button--secondary w-full disabled:opacity-60"
-                  onClick={handleToggleSave}
-                  disabled={saveBusy}
-                >
-                  <Bookmark size={16} fill={isSaved ? 'currentColor' : 'none'} />
-                  <span>{isSaved ? 'Project saved' : 'Save project'}</span>
-                </button>
+                    <button
+                      type="button"
+                      className="button button--secondary w-full disabled:opacity-60"
+                      onClick={handleToggleSave}
+                      disabled={saveBusy}
+                    >
+                      <Bookmark size={16} fill={isSaved ? 'currentColor' : 'none'} />
+                      <span>{isSaved ? 'Project saved' : 'Save project'}</span>
+                    </button>
+                  </>
+                )}
+                {isBuilderViewer && user?.id != null && property?.seller_id === user.id && (
+                  <Link
+                    to={`/builder/properties/${property.id}/edit`}
+                    className="button button--secondary w-full text-center block"
+                  >
+                    <span>Edit Listing</span>
+                  </Link>
+                )}
 
                 <button
                   type="button"
@@ -1630,7 +1662,7 @@ export const PropertyDetailPage: React.FC = () => {
       {/* ======================================================== */}
       {/* MODAL 4: CONTACT DEVELOPER FORM                          */}
       {/* ======================================================== */}
-      {contactModalOpen && (
+      {contactModalOpen && !isBuilderViewer && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#eee]">

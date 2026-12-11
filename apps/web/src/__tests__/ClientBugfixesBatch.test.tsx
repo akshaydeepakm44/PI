@@ -13,24 +13,30 @@ import { AuthorizedImage } from '../components/common/AuthorizedImage';
 import { BuilderDashboardPage } from '../pages/builder/BuilderDashboardPage';
 import { BuilderApplicationStatusPage } from '../pages/builder/BuilderApplicationStatusPage';
 import { LocationPicker } from '../components/common/LocationPicker';
+import { NotificationBell } from '../components/common/NotificationBell';
+import { PropertyDetailPage } from '../pages/buyer/PropertyDetailPage';
 import { evaluateBuilderCompleteness } from '../utils/builderCompleteness';
-import api, { adminApi, authApi, builderApi, geocodingApi, propertyApi } from '../services/api';
+import api, { adminApi, authApi, builderApi, geocodingApi, notificationsApi, propertyApi } from '../services/api';
 
 const mockRefreshUser = vi.fn().mockResolvedValue(null);
+
+const defaultBuyerUser = {
+  id: 88,
+  full_name: 'Ananya Rao',
+  email: 'ananya@example.com',
+  phone: '9876543210',
+  role: 'buyer',
+  is_active: true,
+  created_at: '2026-01-01T00:00:00Z',
+};
+
+let mockAuthUser: any = { ...defaultBuyerUser };
 
 vi.mock('../context/AuthContext', () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useAuth: () => ({
-    user: {
-      id: 88,
-      full_name: 'Ananya Rao',
-      email: 'ananya@example.com',
-      phone: '9876543210',
-      role: 'buyer',
-      is_active: true,
-      created_at: '2026-01-01T00:00:00Z',
-    },
-    role: 'buyer',
+    user: mockAuthUser,
+    role: mockAuthUser?.role || 'buyer',
     token: 'tok',
     isAuthenticated: true,
     isLoading: false,
@@ -44,6 +50,7 @@ vi.mock('../context/AuthContext', () => ({
 
 describe('Client Bugfixes Batch (BUG-002, BUG-003, BUG-017, BUG-006)', () => {
   beforeEach(() => {
+    mockAuthUser = { ...defaultBuyerUser };
     localStorage.clear();
     sessionStorage.clear();
     vi.clearAllMocks();
@@ -442,5 +449,88 @@ describe('Client Bugfixes Batch (BUG-002, BUG-003, BUG-017, BUG-006)', () => {
         locality: 'Tivim',
       })
     );
+  });
+
+  it('PropertyDetailPage hides Talk to the developer and Save project for seller/builder viewers', async () => {
+    mockAuthUser = {
+      id: 501,
+      full_name: 'Karthik Builder',
+      email: 'karthik@example.com',
+      role: 'seller',
+      is_active: true,
+      created_at: '2026-01-01T00:00:00Z',
+    };
+    vi.spyOn(propertyApi, 'getProperty').mockResolvedValue({
+      id: 99,
+      name: 'Erica',
+      locality: 'Madhurwada',
+      city: 'Visakhapatnam',
+      seller_id: 501,
+      seller_name: 'karthik',
+      status: 'draft',
+      photos: [],
+      modules_data: {},
+    } as any);
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/properties/99?preview=draft']}>
+          <Routes>
+            <Route path="/properties/:id" element={<PropertyDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Erica', level: 1 })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Talk to the developer/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Save project/i })).toBeNull();
+    expect(screen.getAllByRole('link', { name: /Edit Listing/i }).length).toBeGreaterThan(0);
+  });
+
+  it('NotificationBell opens dropdown on click and navigates to /builder/notifications for seller role', async () => {
+    mockAuthUser = {
+      id: 501,
+      full_name: 'Karthik Builder',
+      email: 'karthik@example.com',
+      role: 'seller',
+      is_active: true,
+      created_at: '2026-01-01T00:00:00Z',
+    };
+    vi.spyOn(notificationsApi, 'list').mockResolvedValue({
+      items: [
+        {
+          id: 1,
+          title: 'Builder Application Approved',
+          message: 'Your builder account has been approved.',
+          is_read: false,
+          link_url: '/builder/dashboard',
+          created_at: '2026-12-11T10:00:00Z',
+        } as any,
+      ],
+      unread_count: 1,
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/builder/dashboard']}>
+          <Routes>
+            <Route path="/builder/dashboard" element={<NotificationBell />} />
+            <Route path="/builder/notifications" element={<div>Builder Notifications Page</div>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    const bellBtn = screen.getByRole('button', { name: /Notifications/i });
+    fireEvent.click(bellBtn);
+
+    const openAllBtn = await screen.findByRole('button', { name: /Open Notifications/i });
+    expect(await screen.findByText('Builder Application Approved')).toBeTruthy();
+
+    fireEvent.click(openAllBtn);
+    expect(await screen.findByText('Builder Notifications Page')).toBeTruthy();
   });
 });

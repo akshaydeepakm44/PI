@@ -249,6 +249,14 @@ export const App: React.FC = () => {
                   }
                 />
                 <Route
+                  path="/builder/notifications"
+                  element={
+                    <RoleGuard allowedRoles={['seller', 'admin']} loginPath="/builder/login">
+                      <NotificationsPage title="Builder Notifications" />
+                    </RoleGuard>
+                  }
+                />
+                <Route
                   path="/builder/properties/create"
                   element={
                     <RoleGuard allowedRoles={['seller', 'admin']} requireApprovedBuilder loginPath="/builder/login">
