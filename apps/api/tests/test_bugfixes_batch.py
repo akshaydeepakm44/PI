@@ -230,3 +230,94 @@ def test_google_builder_signup_stays_incomplete_until_application_submitted(monk
     )
     assert r_ok.status_code == 200, r_ok.text
     assert r_ok.json()["status"] == "pending"
+
+
+def test_published_document_accessible_to_buyers_and_views_count_only_public():
+    """Published brochure documents load for buyers; private docs stay 401/403; views_count skips owner previews."""
+    client = TestClient(app)
+    suffix = uuid.uuid4().hex[:8]
+    db = SessionLocal()
+    try:
+        seller = models.User(
+            email=f"doc_seller_{suffix}@example.com",
+            hashed_password=hash_password("Pass1234!"),
+            full_name="Doc Seller",
+            role="seller",
+            builder_status="approved",
+            is_active=True,
+            is_test=True,
+        )
+        buyer = models.User(
+            email=f"doc_buyer_{suffix}@example.com",
+            hashed_password=hash_password("Pass1234!"),
+            full_name="Doc Buyer",
+            role="buyer",
+            is_active=True,
+            is_test=True,
+        )
+        db.add_all([seller, buyer])
+        db.commit()
+        db.refresh(seller)
+        db.refresh(buyer)
+        seller_id = seller.id
+        seller_h = {"Authorization": f"Bearer {create_access_token({'sub': seller.id, 'email': seller.email, 'role': seller.role})}"}
+        buyer_h = {"Authorization": f"Bearer {create_access_token({'sub': buyer.id, 'email': buyer.email, 'role': buyer.role})}"}
+    finally:
+        db.close()
+
+    r_up = client.post(
+        "/api/uploads/document",
+        headers=seller_h,
+        files={"file": ("catalogue.pdf", b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF", "application/pdf")},
+    )
+    assert r_up.status_code == 200, r_up.text
+    doc_url = r_up.json()["url"]
+
+    # Private before attaching to published property
+    assert client.get(doc_url).status_code == 401
+    assert client.get(doc_url, headers=buyer_h).status_code == 403
+
+    db = SessionLocal()
+    try:
+        prop = models.Property(
+            seller_id=seller_id,
+            name=f"Doc Prop {suffix}",
+            property_type="apartment",
+            city="Hyderabad",
+            locality="Kokapet",
+            address="Plot 1",
+            latitude=17.39,
+            longitude=78.32,
+            area=2.0,
+            area_unit="acres",
+            acreage=2.0,
+            unit_count=10,
+            asking_price="85 L",
+            description="Doc prop",
+            seller_name="Doc Seller",
+            seller_contact="9876543210",
+            brochure_url=doc_url,
+            documents=[{"url": doc_url, "name": "catalogue.pdf"}],
+            status="published",
+            views_count=0,
+            is_test=True,
+        )
+        db.add(prop)
+        db.commit()
+        db.refresh(prop)
+        prop_id = prop.id
+    finally:
+        db.close()
+
+    # Now accessible to buyers
+    assert client.get(doc_url, headers=buyer_h).status_code == 200
+
+    # Owner preview does NOT increment views_count
+    r_own = client.get(f"/api/properties/{prop_id}", headers=seller_h)
+    assert r_own.status_code == 200
+    assert r_own.json()["views_count"] == 0
+
+    # Buyer view DOES increment views_count
+    r_buy = client.get(f"/api/properties/{prop_id}", headers=buyer_h)
+    assert r_buy.status_code == 200
+    assert r_buy.json()["views_count"] == 1

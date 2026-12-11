@@ -372,6 +372,7 @@ export const BuilderPage: React.FC = () => {
   const buildSummaryPropertyData = () => ({
     id: savedPropertyId,
     status: propertyStatus,
+    has_unpublished_changes: hasUnpublishedChanges,
     version,
     name: projectName.trim(),
     property_type: projectType || '',
@@ -953,7 +954,8 @@ export const BuilderPage: React.FC = () => {
   const isSectionComplete = (subId: string): boolean => {
     const missingSet = new Set(completeness.missing.map((m) => m.section));
     if (subId === 'project') return !missingSet.has('project') && !missingSet.has('project_location');
-    if (['scale_density', 'status_ownership', 'phases', 'blocks', 'pricing', 'media', 'unit_configuration'].includes(subId)) {
+    if (subId === 'phases') return phases.length > 0;
+    if (['scale_density', 'status_ownership', 'blocks', 'pricing', 'media', 'unit_configuration'].includes(subId)) {
       return !missingSet.has(subId);
     }
     if (subId === 'neighborhood') return neighborhoodPoints.length > 0;
@@ -1046,13 +1048,25 @@ export const BuilderPage: React.FC = () => {
             )}
             <button
               type="button"
-              disabled={isSaving || !completeness.complete}
-              title={!completeness.complete ? `Missing ${completeness.missing.length} required items` : 'Open summary and submit for review'}
+              disabled={isSaving || !completeness.complete || (propertyStatus === 'published' && !hasUnpublishedChanges)}
+              title={
+                propertyStatus === 'published' && !hasUnpublishedChanges
+                  ? 'Listing is live'
+                  : !completeness.complete
+                  ? `Missing ${completeness.missing.length} required items`
+                  : 'Open summary and publish listing'
+              }
               onClick={handlePublishClick}
               className="px-4 py-1.5 rounded-md bg-[#10261a] text-white text-xs font-semibold hover:bg-[#1e6b3a] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <CheckCircle size={14} />
-              <span>Publish Listing</span>
+              <span>
+                {propertyStatus === 'published' && !hasUnpublishedChanges
+                  ? 'Published ✓'
+                  : propertyStatus === 'published' && hasUnpublishedChanges
+                  ? 'Update Live Listing'
+                  : 'Publish Listing'}
+              </span>
             </button>
             {!completeness.complete && (
               <button

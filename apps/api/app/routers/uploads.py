@@ -343,6 +343,22 @@ async def upload_document(
     }
 
 
+def _is_document_in_published_property(db: Session, file_id: str) -> bool:
+    """Return True if file_id is referenced in brochure_url, site_plan_url, or documents of a published property."""
+    props = db.query(models.Property).filter(models.Property.status == "published").all()
+    for p in props:
+        for u in (p.brochure_url, p.site_plan_url, p.survey_sketch_url):
+            if u and file_id in str(u):
+                return True
+        if isinstance(p.documents, list):
+            for d in p.documents:
+                if isinstance(d, dict) and file_id in str(d.get("url") or ""):
+                    return True
+                elif isinstance(d, str) and file_id in d:
+                    return True
+    return False
+
+
 @router.get("/document/{file_id}")
 def get_private_document(
     file_id: str,
@@ -355,8 +371,9 @@ def get_private_document(
     record = db.query(models.UploadedFile).filter(models.UploadedFile.file_id == safe_name).first()
     if record is None:
         raise HTTPException(status_code=404, detail="Document not found")
-    if record.owner_id != current_user.id and current_user.role != "admin":
-        raise HTTPException(status_code=403, detail="Not authorized to access private builder documents")
+    if not _is_document_in_published_property(db, safe_name):
+        if record.owner_id != current_user.id and current_user.role != "admin":
+            raise HTTPException(status_code=403, detail="Not authorized to access private builder documents")
     storage = get_storage_backend()
     key = f"private_documents/{safe_name}"
     if not storage.exists(key):

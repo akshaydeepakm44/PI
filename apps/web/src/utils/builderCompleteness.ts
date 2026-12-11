@@ -61,18 +61,7 @@ export function evaluateBuilderCompleteness(state: BuilderFormSnapshot): Builder
   if (!state.constructionStatus?.trim()) add('status_ownership', 'Project Status & Ownership', 'construction_status', 'Project Status');
   if (!state.possessionDate?.trim()) add('status_ownership', 'Project Status & Ownership', 'possession_date', 'Possession Date');
 
-  const validPhases = (state.phases || []).filter(
-    (p) =>
-      p &&
-      String(p.name || '').trim() !== '' &&
-      (String(p.reraNo || '').trim() !== '' ||
-        String(p.possessionDate || '').trim() !== '' ||
-        String(p.startDate || '').trim() !== '' ||
-        Number(p.sizeAcres) > 0)
-  );
-  if (validPhases.length < 1) {
-    add('phases', 'Phases', 'phases', 'At least 1 phase (with RERA, dates, or acreage)');
-  }
+  // Phases are optional (saved when provided, not required to publish)
 
   const validBlocks = (state.blocks || []).filter(
     (b) => b && Number(b.floors) > 0 && Number(b.unitsPerFloor ?? b.units_per_floor) > 0

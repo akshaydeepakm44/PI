@@ -104,7 +104,7 @@
 | `GET` | `/api/seller/properties` | `require_role` | seller, admin | filters by seller_id | `default` |
 | `GET` | `/api/seller/properties/{property_id}` | `require_role` | seller, admin | seller_id or admin | `default` |
 | `POST` | `/api/uploads/document` | `none (public)` | public | sets UploadedFile.owner_id | `uploads` |
-| `GET` | `/api/uploads/document/{file_id}` | `get_current_user` | authenticated (any) | UploadedFile.owner_id or admin (404 if missing) | `default` |
+| `GET` | `/api/uploads/document/{file_id}` | `get_current_user` | authenticated (any) | published_doc or UploadedFile.owner_id or admin (404 if missing) | `default` |
 | `DELETE` | `/api/uploads/file` | `get_current_user` | authenticated (any) | UploadedFile.owner_id or admin | `default` |
 | `POST` | `/api/uploads/photo` | `none (public)` | public | sets UploadedFile.owner_id | `uploads` |
 | `GET` | `/api/uploads/photos/{filename}` | `get_current_user_optional` | public (optional auth) | published property photo or owner/admin | `default` |

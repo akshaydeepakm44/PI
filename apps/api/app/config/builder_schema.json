@@ -44,14 +44,6 @@
       ]
     },
     {
-      "id": "phases",
-      "label": "Phases",
-      "min_items": 1,
-      "fields": [
-        { "key": "phases", "label": "At least 1 phase" }
-      ]
-    },
-    {
       "id": "blocks",
       "label": "Blocks",
       "min_items": 1,

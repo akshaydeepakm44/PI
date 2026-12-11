@@ -250,7 +250,7 @@ describe('Client Bugfixes Batch (BUG-002, BUG-003, BUG-017, BUG-006)', () => {
       contactEmail: 'c@example.com',
     });
     const missingSections = res.missing.map((m) => m.section);
-    expect(missingSections).toContain('phases');
+    expect(missingSections).not.toContain('phases');
     expect(missingSections).toContain('blocks');
   });
 

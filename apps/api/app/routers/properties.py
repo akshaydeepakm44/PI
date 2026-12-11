@@ -79,8 +79,7 @@ def validate_publish_completeness(prop: models.Property) -> List[Dict[str, str]]
     if not (prop.possession_date or "").strip() or prop.possession_date == "Not provided":
         add("status_ownership", "possession_date", "Possession Date")
 
-    if len(phases) < 1:
-        add("phases", "phases", "At least 1 phase")
+    # Phases are optional (saved when provided, not required to publish)
 
     valid_blocks = [b for b in blocks if isinstance(b, dict) and int(b.get("floors") or 0) > 0 and int(b.get("unitsPerFloor") or b.get("units_per_floor") or 0) > 0]
     if len(valid_blocks) < 1:
@@ -206,10 +205,11 @@ def get_property_detail(
     if prop.status != "published" and not is_owner:
         raise HTTPException(status_code=404, detail="Property listing not found")
 
-    # Increment view count
-    prop.views_count = (prop.views_count or 0) + 1
-    db.commit()
-    db.refresh(prop)
+    # Increment view count only for public/customer views of published properties (not builder previews)
+    if prop.status == "published" and not is_owner:
+        prop.views_count = (prop.views_count or 0) + 1
+        db.commit()
+        db.refresh(prop)
 
     if prop.status == "published" and isinstance(prop.published_snapshot, dict) and not is_owner:
         snap = dict(prop.published_snapshot)

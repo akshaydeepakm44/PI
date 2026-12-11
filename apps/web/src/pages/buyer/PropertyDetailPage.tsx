@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { propertyApi, wishlistApi, enquiryApi, intelligenceApi, routingApi } from '../../services/api';
+import api, { propertyApi, wishlistApi, enquiryApi, intelligenceApi, routingApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { AIAssistantChat } from '../../components/assistant/AIAssistantChat';
 import { PropertyMap } from '../../components/common/PropertyMap';
@@ -917,29 +917,52 @@ export const PropertyDetailPage: React.FC = () => {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {property?.brochure_url && (
-                    <a
-                      href={property.brochure_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-3 py-1.5 rounded-md bg-[#10261a] text-white text-xs font-semibold hover:bg-[#1e6b3a]"
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const url = String(property.brochure_url);
+                        if (url.startsWith('/api/uploads/') || url.startsWith('/uploads/')) {
+                          try {
+                            const res = await api.get(url, { baseURL: '', responseType: 'blob' });
+                            const blobUrl = URL.createObjectURL(res.data);
+                            window.open(blobUrl, '_blank', 'noopener,noreferrer');
+                            return;
+                          } catch {
+                            /* fallback to direct open */
+                          }
+                        }
+                        window.open(url, '_blank', 'noopener,noreferrer');
+                      }}
+                      className="px-3 py-1.5 rounded-md bg-[#10261a] text-white text-xs font-semibold hover:bg-[#1e6b3a] cursor-pointer"
                     >
                       Open Brochure / Catalogue
-                    </a>
+                    </button>
                   )}
                   {(Array.isArray(property?.documents) ? property.documents : []).map((doc: any, i: number) => {
                     const docUrl = typeof doc === 'string' ? doc : doc?.url;
                     const docLabel = typeof doc === 'string' ? `Document ${i + 1}` : (doc?.filename || doc?.name || `Document ${i + 1}`);
                     if (!docUrl || docUrl === property?.brochure_url) return null;
                     return (
-                      <a
+                      <button
                         key={`${docUrl}-${i}`}
-                        href={docUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-3 py-1.5 rounded-md border border-[#ddd] bg-white text-xs font-semibold text-[#111111] hover:bg-slate-50"
+                        type="button"
+                        onClick={async () => {
+                          if (docUrl.startsWith('/api/uploads/') || docUrl.startsWith('/uploads/')) {
+                            try {
+                              const res = await api.get(docUrl, { baseURL: '', responseType: 'blob' });
+                              const blobUrl = URL.createObjectURL(res.data);
+                              window.open(blobUrl, '_blank', 'noopener,noreferrer');
+                              return;
+                            } catch {
+                              /* fallback to direct open */
+                            }
+                          }
+                          window.open(docUrl, '_blank', 'noopener,noreferrer');
+                        }}
+                        className="px-3 py-1.5 rounded-md border border-[#ddd] bg-white text-xs font-semibold text-[#111111] hover:bg-slate-50 cursor-pointer"
                       >
                         {docLabel}
-                      </a>
+                      </button>
                     );
                   })}
                 </div>

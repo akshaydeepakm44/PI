@@ -31,7 +31,7 @@ routes:
   "DELETE /api/wishlists/{property_id}": { ownership: "buyer_id", rate_limit: "default" }
   "POST /api/uploads/photo": { ownership: "sets UploadedFile.owner_id", rate_limit: "uploads" }
   "POST /api/uploads/document": { ownership: "sets UploadedFile.owner_id", rate_limit: "uploads" }
-  "GET /api/uploads/document/{file_id}": { ownership: "UploadedFile.owner_id or admin (404 if missing)", rate_limit: "default" }
+  "GET /api/uploads/document/{file_id}": { ownership: "published_doc or UploadedFile.owner_id or admin (404 if missing)", rate_limit: "default" }
   "GET /api/uploads/photos/{filename}": { ownership: "published property photo or owner/admin", rate_limit: "default" }
   "GET /uploads/photos/{filename}": { ownership: "published property photo or owner/admin", rate_limit: "default" }
   "DELETE /api/uploads/file": { ownership: "UploadedFile.owner_id or admin", rate_limit: "default" }

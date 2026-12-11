@@ -16,7 +16,7 @@ export const SUMMARY_SECTIONS: Array<{ id: string; label: string; editTarget: st
   { id: 'project_location', label: 'Location', editTarget: 'project', required: true },
   { id: 'scale_density', label: 'Scale & Density', editTarget: 'scale_density', required: true },
   { id: 'status_ownership', label: 'Status & Ownership', editTarget: 'status_ownership', required: true },
-  { id: 'phases', label: 'Phases', editTarget: 'phases', required: true },
+  { id: 'phases', label: 'Phases', editTarget: 'phases', required: false },
   { id: 'blocks', label: 'Blocks', editTarget: 'blocks', required: true },
   { id: 'unit_configuration', label: 'Unit Configurations', editTarget: 'unit_configuration', required: true },
   { id: 'pricing', label: 'Pricing & Offers', editTarget: 'pricing', required: true },
@@ -56,7 +56,7 @@ export const BUILDER_FIELD_REGISTRY: RegistryField[] = [
   { id: 'status.land_title', section: 'status_ownership', sectionLabel: 'Status & Ownership', label: 'Land Title Status (Private, never shown to buyers)', type: 'text', required: false, visibility: 'builder_private', getValue: (d) => d.modules_data?.status_ownership?.landTitleStatus },
 
   // 5. Phases
-  { id: 'phases.list', section: 'phases', sectionLabel: 'Phases', label: 'Project Phases', type: 'table', required: true, visibility: 'public', getValue: (d) => d.modules_data?.phases },
+  { id: 'phases.list', section: 'phases', sectionLabel: 'Phases', label: 'Project Phases', type: 'table', required: false, visibility: 'public', getValue: (d) => d.modules_data?.phases },
 
   // 6. Blocks
   { id: 'blocks.list', section: 'blocks', sectionLabel: 'Blocks', label: 'Towers & Blocks', type: 'table', required: true, visibility: 'public', getValue: (d) => d.modules_data?.towers },

@@ -271,30 +271,51 @@ export const BuilderSummaryView: React.FC<BuilderSummaryViewProps> = ({
         );
       })}
 
-      {/* Bottom Submit for Review Bar */}
-      {onPublish && (
-        <div className="p-4 rounded-xl border border-[#bfddc9] bg-[#eef7f1] flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <strong className="text-sm text-[#1e6b3a] block">
-              {completeness.complete ? 'Ready to Publish Live' : 'Complete required items to publish'}
-            </strong>
-            <span className="text-[11px] text-slate-600">
-              {completeness.complete
-                ? 'All required sections are complete.'
-                : `${completeness.missing.length} required item(s) still missing.`}
-            </span>
+      {/* Bottom Publish Bar */}
+      {onPublish && (() => {
+        const isPublished = propertyData?.status === 'published';
+        const hasChanges = Boolean(propertyData?.has_unpublished_changes);
+        const alreadyLiveNoChanges = isPublished && !hasChanges;
+        return (
+          <div className="p-4 rounded-xl border border-[#bfddc9] bg-[#eef7f1] flex items-center justify-between flex-wrap gap-3">
+            <div>
+              <strong className="text-sm text-[#1e6b3a] block">
+                {alreadyLiveNoChanges
+                  ? 'Published Live'
+                  : isPublished && hasChanges
+                  ? 'Live with Unpublished Edits'
+                  : completeness.complete
+                  ? 'Ready to Publish Live'
+                  : 'Complete required items to publish'}
+              </strong>
+              <span className="text-[11px] text-slate-600">
+                {alreadyLiveNoChanges
+                  ? 'This listing is currently live and visible to customers.'
+                  : !completeness.complete
+                  ? `${completeness.missing.length} required item(s) still missing.`
+                  : 'All required sections are complete.'}
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={!completeness.complete || isPublishing || alreadyLiveNoChanges}
+              onClick={() => setConfirmOpen(true)}
+              className="px-4 py-2 rounded-lg bg-[#10261a] hover:bg-[#1e6b3a] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <CheckCircle2 size={14} />
+              <span>
+                {isPublishing
+                  ? 'Publishing…'
+                  : alreadyLiveNoChanges
+                  ? 'Published ✓'
+                  : isPublished && hasChanges
+                  ? 'Update Live Listing'
+                  : 'Publish Listing'}
+              </span>
+            </button>
           </div>
-          <button
-            type="button"
-            disabled={!completeness.complete || isPublishing}
-            onClick={() => setConfirmOpen(true)}
-            className="px-4 py-2 rounded-lg bg-[#10261a] hover:bg-[#1e6b3a] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <CheckCircle2 size={14} />
-            <span>{isPublishing ? 'Publishing…' : 'Publish Listing'}</span>
-          </button>
-        </div>
-      )}
+        );
+      })()}
 
       {confirmOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
