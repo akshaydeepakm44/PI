@@ -4,7 +4,8 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PropertyDetailPage } from '../pages/buyer/PropertyDetailPage';
-import { propertyApi, wishlistApi } from '../services/api';
+import { SectionAIAnalysis } from '../components/intelligence/SectionAIAnalysis';
+import { propertyApi, wishlistApi, featureIntelligenceApi } from '../services/api';
 
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({
@@ -15,7 +16,15 @@ vi.mock('../context/AuthContext', () => ({
 }));
 
 vi.mock('../components/common/PropertyMap', () => ({
-  PropertyMap: () => <div data-testid="mock-property-map" />,
+  PropertyMap: ({ pois = [] }: { pois?: any[] }) => (
+    <div data-testid="mock-property-map" data-poi-count={pois.length}>
+      {pois.map((p: any, i: number) => (
+        <span key={i} data-source={p.source || 'osm'}>
+          {p.name}
+        </span>
+      ))}
+    </div>
+  ),
 }));
 
 vi.mock('../components/common/AuthorizedImage', () => ({
@@ -231,5 +240,104 @@ describe('R1b Surroundings UI', () => {
 
     expect(screen.getByTestId('local-rating-card-pedestrian_safety')).toBeInTheDocument();
     expect(screen.getByText(/4 \/ 5 · 1 rating/i)).toBeInTheDocument();
+    expect(screen.getByTestId('surroundings-general-feedback')).toBeInTheDocument();
+  });
+
+  it('includes builder-mentioned places in Connectivity map view and renders key highlights in SectionAIAnalysis', async () => {
+    vi.spyOn(propertyApi, 'getProperty').mockResolvedValue({
+      id: 45,
+      seller_id: 9,
+      name: 'Map Builder Places Project',
+      property_type: 'apartment',
+      state: 'Goa',
+      district: 'North Goa',
+      city: 'Thivim',
+      locality: 'Thivim',
+      address: 'Survey 4',
+      latitude: 15.6181,
+      longitude: 73.8438,
+      area: 1.5,
+      area_unit: 'acres',
+      asking_price: '₹70 L',
+      total_price: 7000000,
+      description: 'Test project',
+      photos: [],
+      documents: [],
+      seller_name: 'Karthik',
+      seller_contact: '',
+      possession_date: 'March 2029',
+      construction_status: 'Under Construction',
+      verification_status: 'verified',
+      status: 'published',
+      is_demo: false,
+      views_count: 1,
+      created_at: '2026-12-01T00:00:00Z',
+      updated_at: '2026-12-01T00:00:00Z',
+      modules_data: {
+        neighborhood_points: [
+          {
+            id: 'bp-1',
+            name: 'Builder Listed Metro',
+            category: 'metro',
+            point_type: 'neighbourhood',
+            latitude: 15.621,
+            longitude: 73.845,
+            road_distance_km: 1.4,
+          },
+        ],
+      },
+      surroundings: null,
+    } as any);
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/properties/45']}>
+          <Routes>
+            <Route path="/properties/:id" element={<PropertyDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Map view')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByLabelText('Map view'));
+    const mapEl = screen.getByTestId('mock-property-map');
+    expect(mapEl).toHaveTextContent('Builder Listed Metro');
+
+    vi.spyOn(featureIntelligenceApi, 'getFeatureIntelligence').mockResolvedValue({
+      briefing: 'Builder listed 1 nearby place and OpenStreetMap mapped 3 places.',
+      findings: [],
+      questions: [],
+      key_numbers: {},
+      packet: {
+        results: [
+          {
+            id: 'builder_claims',
+            value: { claims: [{ name: 'Builder Listed Metro' }] },
+          },
+          {
+            id: 'nearby_osm_pois',
+            value: {
+              categories: {
+                'Public Transport': [{ name: 'Thivim Station', distance_km: 1.2 }],
+              },
+            },
+          },
+        ],
+      },
+    } as any);
+
+    render(<SectionAIAnalysis propertyId={45} sectionId="neighbourhood" />);
+    const aiButtons = screen.getAllByRole('button', { name: /AI analysis/i });
+    fireEvent.click(aiButtons[aiButtons.length - 1]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('ai-key-highlights')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Connectivity Highlights & Summary')).toBeInTheDocument();
+    expect(screen.getByText(/Advisory:/i)).toBeInTheDocument();
   });
 });

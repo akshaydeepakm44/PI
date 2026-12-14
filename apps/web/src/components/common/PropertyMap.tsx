@@ -24,6 +24,8 @@ export interface MapPoiItem {
   longitude: number;
   distance_meters?: number;
   distance_km?: number;
+  source?: 'builder' | 'osm';
+  note?: string;
 }
 
 export interface MapRouteItem {
@@ -314,15 +316,16 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
 
       const style = CATEGORY_STYLES[poi.category] || DEFAULT_STYLE;
 
+      const isBuilder = poi.source === 'builder';
       const poiIcon = L.divIcon({
         className: 'custom-poi-pin',
         html: `
-          <div style="background:${style.bg};color:#fff;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,0.25);border:2px solid #fff;cursor:pointer;">
+          <div style="background:${isBuilder ? '#111111' : style.bg};color:#fff;width:${isBuilder ? '30px' : '26px'};height:${isBuilder ? '30px' : '26px'};border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,0.28);border:2px solid ${isBuilder ? '#fbbf24' : '#fff'};cursor:pointer;">
             ${style.svg}
           </div>
         `,
-        iconSize: [26, 26],
-        iconAnchor: [13, 26],
+        iconSize: isBuilder ? [30, 30] : [26, 26],
+        iconAnchor: isBuilder ? [15, 30] : [13, 26],
         popupAnchor: [0, -26]
       });
 
@@ -331,6 +334,8 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
           ? poi.distance_meters >= 1000
             ? `${(poi.distance_meters / 1000).toFixed(1)} km`
             : `${poi.distance_meters} m`
+          : poi.distance_km != null
+          ? `${poi.distance_km} km`
           : '';
 
       const escapedName = poi.name.replace(/'/g, "\\'");
@@ -338,14 +343,16 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
       const marker = L.marker([poi.latitude, poi.longitude], { icon: poiIcon });
       marker.bindPopup(`
         <div style="font-family:sans-serif;padding:6px;min-width:190px">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;flex-wrap:wrap">
             <span style="background:${style.bg};color:#fff;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700">
               ${poi.category}
             </span>
+            ${isBuilder ? `<span style="background:#111111;color:#fbbf24;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700">Builder listed</span>` : ''}
             ${distLabel ? `<span style="font-size:11px;font-weight:700;color:#0f172a;font-family:monospace">${distLabel}</span>` : ''}
           </div>
           <strong style="font-size:12px;color:#0f172a;display:block">${poi.name}</strong>
           ${poi.type ? `<span style="font-size:11px;color:#64748b;display:block;margin-top:2px;text-transform:capitalize">${poi.type.replace('_', ' ')}</span>` : ''}
+          ${poi.note ? `<span style="font-size:11px;color:#475569;display:block;margin-top:2px">${poi.note}</span>` : ''}
           <div style="margin-top:8px;padding-top:6px;border-top:1px solid #e2e8f0">
             <button
               type="button"

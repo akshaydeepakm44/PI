@@ -471,6 +471,59 @@ export const PropertyDetailPage: React.FC = () => {
     return list;
   }, [property]);
 
+  const { connectivityPoisForMap, unpinnedBuilderPlaces } = useMemo(() => {
+    const builderMapped: any[] = [];
+    const unpinned: string[] = [];
+    const builderNames = new Set<string>();
+
+    const osmByName = new Map<string, any>();
+    osmPoisForMap.forEach((o) => {
+      osmByName.set(String(o.name || '').trim().toLowerCase(), o);
+    });
+
+    const relevantBuilderPts = builderPoints.filter((p: any) => {
+      const pt = (p.point_type || 'neighbourhood').toLowerCase();
+      return pt === 'neighbourhood' || pt === 'commute';
+    });
+
+    relevantBuilderPts.forEach((p: any, idx: number) => {
+      const name = String(p.name || '').trim();
+      if (!name) return;
+      const lower = name.toLowerCase();
+      const osmMatch = osmByName.get(lower);
+      const lat = p.latitude ?? p.lat ?? osmMatch?.latitude;
+      const lon = p.longitude ?? p.lon ?? osmMatch?.longitude;
+
+      if (lat != null && lon != null && !Number.isNaN(Number(lat)) && !Number.isNaN(Number(lon))) {
+        builderNames.add(lower);
+        const distKm = p.road_distance_km ?? p.distance_km ?? p.distance ?? osmMatch?.distance_km;
+        builderMapped.push({
+          id: p.id || `builder-poi-${idx}`,
+          name,
+          category: mapBuilderCatToPill(p.category),
+          type: p.category || osmMatch?.type,
+          latitude: Number(lat),
+          longitude: Number(lon),
+          distance_km: distKm != null ? Number(distKm) : undefined,
+          distance_meters: distKm != null ? Math.round(Number(distKm) * 1000) : osmMatch?.distance_meters,
+          source: 'builder' as const,
+          note: p.note || 'Mentioned by builder',
+        });
+      } else {
+        unpinned.push(name);
+      }
+    });
+
+    const osmFiltered = osmPoisForMap
+      .filter((o) => !builderNames.has(String(o.name || '').trim().toLowerCase()))
+      .map((o) => ({ ...o, source: 'osm' as const }));
+
+    return {
+      connectivityPoisForMap: [...builderMapped, ...osmFiltered],
+      unpinnedBuilderPlaces: unpinned,
+    };
+  }, [builderPoints, osmPoisForMap]);
+
   const displayedPlaces: [string, string, string][] = useMemo(() => {
     const out: [string, string, string][] = [];
     const seen = new Set<string>();
@@ -972,14 +1025,21 @@ export const PropertyDetailPage: React.FC = () => {
 
             {/* Place Cards Grid or Interactive Map */}
             {surroundingsViewMode === 'map' ? (
-              <div className="rounded-xl overflow-hidden border border-[#e5e7eb] bg-white">
-                <PropertyMap
-                  latitude={Number(property?.latitude || 0)}
-                  longitude={Number(property?.longitude || 0)}
-                  propertyName={projectName}
-                  pois={osmPoisForMap}
-                  height="360px"
-                />
+              <div className="space-y-2">
+                <div className="rounded-xl overflow-hidden border border-[#e5e7eb] bg-white">
+                  <PropertyMap
+                    latitude={Number(property?.latitude || 0)}
+                    longitude={Number(property?.longitude || 0)}
+                    propertyName={projectName}
+                    pois={connectivityPoisForMap}
+                    height="360px"
+                  />
+                </div>
+                {unpinnedBuilderPlaces.length > 0 && (
+                  <p className="text-[11px] text-[#5c5c5c] px-1">
+                    <strong>Builder-mentioned places (no map coordinates):</strong> {unpinnedBuilderPlaces.join(', ')}
+                  </p>
+                )}
               </div>
             ) : displayedPlaces.length > 0 ? (
               <div className="place-cards">
@@ -1207,7 +1267,11 @@ export const PropertyDetailPage: React.FC = () => {
                       </p>
                       <p className="source">
                         Saved on this device · {summary.latest.role}
+                        {summary.latest.tags?.length > 0 ? ` · ${summary.latest.tags.join(', ')}` : ''}
                       </p>
+                      {summary.latest.comment && (
+                        <p className="text-[11px] text-[#333333] mt-1 line-clamp-2">&ldquo;{summary.latest.comment}&rdquo;</p>
+                      )}
                     </article>
                   );
                 })}
@@ -1215,6 +1279,32 @@ export const PropertyDetailPage: React.FC = () => {
             ) : (
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
                 Liveability ratings, noise, and air quality telemetry: <strong>Not provided</strong> for this property yet.
+              </div>
+            )}
+
+            {Object.values(localRatings).some((arr) => arr.some((e) => e.tags.length > 0 || e.comment)) && (
+              <div className="mt-4 p-4 rounded-xl border border-[#e5e5e5] bg-[#fcfcfc]" data-testid="surroundings-general-feedback">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#5c5c5c] mb-2">
+                  General feedback (saved on this device)
+                </h3>
+                <div className="space-y-2">
+                  {SURROUNDINGS_RATE_ITEMS.flatMap((item) =>
+                    (localRatings[item.id] || [])
+                      .filter((entry) => entry.tags.length > 0 || entry.comment)
+                      .map((entry, idx) => (
+                        <div key={`${item.id}-${idx}`} className="text-xs text-[#111111] flex flex-wrap items-baseline gap-2">
+                          <span className="font-semibold">{item.label}</span>
+                          <span className="text-[#5c5c5c]">({entry.role} · {entry.score}/5)</span>
+                          {entry.tags.length > 0 && (
+                            <span className="text-[#333333]">{entry.tags.join(' · ')}</span>
+                          )}
+                          {entry.comment && (
+                            <span className="text-[#5c5c5c] italic">&ldquo;{entry.comment}&rdquo;</span>
+                          )}
+                        </div>
+                      ))
+                  )}
+                </div>
               </div>
             )}
 

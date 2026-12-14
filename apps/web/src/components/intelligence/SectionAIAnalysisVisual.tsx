@@ -1896,7 +1896,7 @@ export const SectionAIAnalysisVisual: React.FC<SectionAIAnalysisVisualProps> = (
   visual,
   onAddMyPlaces
 }) => {
-  switch (visual.type) {
+  switch (visual.type as string) {
     // -------------------------------------------------------------------------
     // 1. NEIGHBOURHOOD: Listed vs by Road Comparison
     // -------------------------------------------------------------------------
@@ -2480,6 +2480,53 @@ export const SectionAIAnalysisVisual: React.FC<SectionAIAnalysisVisualProps> = (
               </div>
             </div>
           </div>
+        </div>
+      );
+    }
+
+    case 'key_highlights': {
+      const items: Array<{ label: string; value: string; detail?: string }> = (visual as any).highlights || [];
+      const chips: Array<{ name: string; meta: string }> = (visual as any).chips || [];
+      const advisory: string | undefined = (visual as any).advisory;
+      const footerNote: string | undefined = (visual as any).footerNote;
+      return (
+        <div className="my-4 p-4 bg-slate-50/90 border border-slate-200 rounded-xl space-y-3" data-testid="ai-key-highlights">
+          {((visual as any).title) && (
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+              {(visual as any).title}
+            </h4>
+          )}
+          {items.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {items.map((item, idx) => (
+                <div key={idx} className="p-3 bg-white border border-slate-200/80 rounded-lg">
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">{item.label}</div>
+                  <div className="text-sm font-bold text-slate-900 mt-1">{item.value}</div>
+                  {item.detail && <div className="text-[11px] text-slate-600 mt-0.5 leading-snug">{item.detail}</div>}
+                </div>
+              ))}
+            </div>
+          )}
+          {chips.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {chips.map((c, i) => (
+                <span
+                  key={i}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-slate-200 text-[11px] text-slate-800"
+                >
+                  <strong className="font-semibold">{c.name}</strong>
+                  <span className="text-slate-500">{c.meta}</span>
+                </span>
+              ))}
+            </div>
+          )}
+          {advisory && (
+            <div className="p-3 bg-emerald-50/70 border border-emerald-200/80 rounded-lg text-xs text-emerald-950 leading-relaxed">
+              <strong className="font-semibold">Advisory: </strong>
+              {advisory}
+            </div>
+          )}
+          {footerNote && <p className="text-[11px] text-slate-500">{footerNote}</p>}
         </div>
       );
     }

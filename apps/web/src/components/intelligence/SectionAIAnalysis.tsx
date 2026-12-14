@@ -36,8 +36,8 @@ const SECTION_TO_LIVE_MODULE: Record<string, string> = {
 };
 
 const SECTION_TITLES: Record<string, string> = {
-  neighbourhood: 'Surroundings',
-  liveability: 'Liveability',
+  neighbourhood: 'Connectivity',
+  liveability: 'Surroundings',
   commute: 'My Commute',
   'master-plan': 'Master plan',
   towers: 'Towers & blocks',
@@ -135,58 +135,97 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
         const aqResult = liveRes.packet?.results?.find((r: any) => r.id === 'air_quality_metrics')?.value;
         if (sectionId === 'neighbourhood') {
           const osmResult = liveRes.packet?.results?.find((r: any) => r.id === 'nearby_osm_pois')?.value;
+          const builderClaimsRes = liveRes.packet?.results?.find((r: any) => r.id === 'builder_claims')?.value;
+          const claimsCount = Array.isArray(builderClaimsRes?.claims) ? builderClaimsRes.claims.length : 0;
+          const nearestChips: Array<{ name: string; meta: string }> = [];
+          let totalOsm = 0;
           if (osmResult && osmResult.categories) {
-            const mappedPlaces: any[] = [];
             for (const [cat, items] of Object.entries(osmResult.categories as Record<string, any[]>)) {
-              for (const it of (Array.isArray(items) ? items : []).slice(0, 2)) {
-                const straightKm = Number(it.distance_km || 1.0);
-                const roadKm = Math.round(straightKm * 1.28 * 10) / 10;
-                const detourFactor = Math.max(1.0, Math.round((roadKm / Math.max(0.1, straightKm)) * 100) / 100);
-                mappedPlaces.push({
-                  id: `${cat}-${it.name}`.toLowerCase().replace(/[^a-z0-9]+/g, '_'),
-                  name: it.name,
-                  category: cat,
-                  listedKm: straightKm,
-                  roadKm,
-                  detourFactor,
-                  detourReason: `Estimated ${detourFactor}x road network factor from ${straightKm} km straight-line distance.`,
-                  walkMins: Math.max(3, Math.round(roadKm * 12)),
-                  cycleMins: Math.max(2, Math.round(roadKm * 4)),
-                  driveMins: Math.max(2, Math.round(roadKm * 2.5)),
-                  corridor: `${cat} via local road network`,
+              const list = Array.isArray(items) ? items : [];
+              totalOsm += list.length;
+              if (list[0]?.name) {
+                nearestChips.push({
+                  name: list[0].name,
+                  meta: `${cat} · ${list[0].distance_km ?? '—'} km`,
                 });
               }
             }
-            if (mappedPlaces.length > 0) {
-              liveVisual = {
-                type: 'listed_vs_road',
-                places: mappedPlaces.slice(0, 6),
-                footerNote: 'Live OpenStreetMap Overpass spatial discovery around project coordinates.',
-              } as any;
+          }
+          const highlights: Array<{ label: string; value: string; detail?: string }> = [
+            {
+              label: 'Builder-listed places',
+              value: claimsCount > 0 ? `${claimsCount} listed` : 'None listed',
+              detail: claimsCount > 0 ? 'Cross-check distances on the Connectivity map.' : 'Relying on OpenStreetMap discovery.',
+            },
+            {
+              label: 'OSM coverage (5 km)',
+              value: totalOsm > 0 ? `${totalOsm} places mapped` : 'Limited open data',
+              detail: nearestChips.length > 0 ? `${nearestChips.length} categories with nearby options` : 'Verify local amenities on-site.',
+            },
+            {
+              label: 'Distance basis',
+              value: 'Approx. straight-line',
+              detail: 'Actual road travel may be longer depending on turns and traffic.',
+            },
+          ];
+          liveVisual = {
+            type: 'key_highlights',
+            title: 'Connectivity Highlights & Summary',
+            highlights,
+            chips: nearestChips.slice(0, 6),
+            advisory:
+              claimsCount > 0
+                ? 'Compare builder-mentioned landmarks against OpenStreetMap pins in the Map view before shortlisting.'
+                : 'Use the Map view to inspect OpenStreetMap transport, school, and healthcare options around the gate.',
+            footerNote: '© OpenStreetMap contributors · Grounded in live packet data.',
+          } as any;
+        } else if (sectionId === 'liveability') {
+          let localFeedbackSummary = 'No on-device ratings recorded yet.';
+          try {
+            const rawLocal = localStorage.getItem(`hiin_surroundings_ratings_${propertyId}`);
+            if (rawLocal) {
+              const parsed = JSON.parse(rawLocal) as Record<string, Array<{ score: number; tags?: string[] }>>;
+              const allEntries = Object.values(parsed).flat();
+              if (allEntries.length > 0) {
+                const avg = (allEntries.reduce((s, e) => s + Number(e.score || 0), 0) / allEntries.length).toFixed(1);
+                localFeedbackSummary = `${avg} / 5 across ${allEntries.length} rating(s) saved on this device.`;
+              }
+            }
+          } catch {
+            /* ignore localStorage read errors */
+          }
+
+          const highlights: Array<{ label: string; value: string; detail?: string }> = [];
+          if (aqResult) {
+            highlights.push({
+              label: 'Air quality (PM2.5)',
+              value: aqResult.median_pm2_5 != null ? `${Math.round(aqResult.median_pm2_5)} µg/m³` : 'Measured',
+              detail: aqResult.cleanest_3h_window
+                ? `Cleanest: ${aqResult.cleanest_3h_window.label}`
+                : aqResult.nearest_official_monitor?.station_name || 'Open-Meteo CAMS',
+            });
+            if (aqResult.worst_3h_window) {
+              highlights.push({
+                label: 'Peak pollution window',
+                value: aqResult.worst_3h_window.label,
+                detail: `Avg ${Math.round(aqResult.worst_3h_window.average_pm2_5)} µg/m³ PM2.5`,
+              });
             }
           }
-        } else if (aqResult && sectionId === 'liveability') {
-          const rawHourly = aqResult.hourly_24h_medians || aqResult.hourly_profile_24h;
-          const normalizedHourly = Array.isArray(rawHourly)
-            ? rawHourly.map((v: any) =>
-                typeof v === 'object' && v !== null
-                  ? Math.round(Number(v.median_pm2_5 ?? v.pm2_5 ?? v.value ?? 0) * 10) / 10
-                  : Number(v || 0)
-              )
-            : undefined;
+          highlights.push({
+            label: 'Community feedback',
+            value: localFeedbackSummary.startsWith('No ') ? 'No ratings yet' : localFeedbackSummary.split(' across ')[0],
+            detail: localFeedbackSummary,
+          });
+
           liveVisual = {
-            type: 'air_quality_strip',
-            hourly: normalizedHourly,
-            cleanestWindow: aqResult.cleanest_3h_window
-              ? `${aqResult.cleanest_3h_window.label} (cleanest: ${Math.round(aqResult.cleanest_3h_window.average_pm2_5)} µg/m³)`
-              : undefined,
-            worstWindow: aqResult.worst_3h_window
-              ? `${aqResult.worst_3h_window.label} (highest: ${Math.round(aqResult.worst_3h_window.average_pm2_5)} µg/m³)`
-              : undefined,
-            medianPm25: aqResult.median_pm2_5 != null ? Math.round(aqResult.median_pm2_5) : undefined,
-            stationName: aqResult.nearest_official_monitor?.station_name,
-            distanceKm: aqResult.nearest_official_monitor?.distance_km
-          };
+            type: 'key_highlights',
+            title: 'Surroundings Highlights & Advisory',
+            highlights,
+            advisory:
+              'Pair live air-quality readings with an on-site visit at peak hours to check footpath condition, street lighting, and traffic noise.',
+            footerNote: aqResult ? 'Air quality grounded in Open-Meteo CAMS / official station data.' : undefined,
+          } as any;
         } else if (sectionId === 'master-plan') {
           const solarRes = liveRes.packet?.results?.find((r: any) => r.id === 'solar_shadow')?.value;
           if (solarRes) {
