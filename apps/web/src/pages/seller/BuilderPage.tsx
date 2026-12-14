@@ -41,7 +41,7 @@ export const BuilderPage: React.FC = () => {
   const hydratedKeyRef = useRef<string | null>(null);
   const [savedPropertyId, setSavedPropertyId] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [propertyStatus, setPropertyStatus] = useState<'draft' | 'pending_review' | 'published'>('draft');
+  const [propertyStatus, setPropertyStatus] = useState<'draft' | 'pending_review' | 'published' | 'rejected' | 'suspended'>('draft');
   const [version, setVersion] = useState<number>(1);
   const [hasUnpublishedChanges, setHasUnpublishedChanges] = useState<boolean>(false);
   const [autosaveStatus, setAutosaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -993,7 +993,15 @@ export const BuilderPage: React.FC = () => {
                 ? 'bg-blue-100 text-blue-800'
                 : 'bg-amber-100 text-amber-800'
             }`}>
-              {propertyStatus === 'published' ? 'Live' : propertyStatus === 'pending_review' ? 'Pending review' : 'Draft'}
+              {propertyStatus === 'published'
+                ? 'Live'
+                : propertyStatus === 'pending_review'
+                ? 'Pending review'
+                : propertyStatus === 'rejected'
+                ? 'Rejected'
+                : propertyStatus === 'suspended'
+                ? 'Suspended'
+                : 'Draft'}
             </span>
             {propertyStatus === 'published' && hasUnpublishedChanges && (
               <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-800">

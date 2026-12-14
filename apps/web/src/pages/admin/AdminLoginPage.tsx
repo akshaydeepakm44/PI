@@ -17,7 +17,7 @@ export const AdminLoginPage: React.FC = () => {
     setError(null);
     setLoading(true);
     try {
-      const user = await login(email, password);
+      const user = await login(email, password, 'admin');
       if (user.role !== 'admin') {
         logout();
         setError('Access denied: administrator credentials are required.');

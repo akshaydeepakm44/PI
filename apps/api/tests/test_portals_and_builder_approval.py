@@ -222,11 +222,11 @@ def test_google_auth_customer_builder_and_admin_guard(monkeypatch):
     assert r_cust.status_code == 200
     assert r_cust.json()["user"]["role"] == "buyer"
 
-    # 3. Builder Google sign-up -> pending seller, cannot create listing yet
+    # 3. Builder Google sign-up -> incomplete seller until profile/application submitted
     r_bld = client.post("/api/auth/google", json={"credential": "builder-id-token-12345", "portal": "builder"})
     assert r_bld.status_code == 200
     assert r_bld.json()["user"]["role"] == "seller"
-    assert r_bld.json()["user"]["builder_status"] == "pending"
+    assert r_bld.json()["user"]["builder_status"] == "incomplete"
 
     # 4. New unknown user cannot sign into admin portal via Google -> 403
     r_stranger = client.post("/api/auth/google", json={"credential": "newadmin-id-token-12345", "portal": "admin"})
@@ -237,3 +237,38 @@ def test_google_auth_customer_builder_and_admin_guard(monkeypatch):
     r_adm = client.post("/api/auth/google", json={"credential": "admin-id-token-12345", "portal": "admin"})
     assert r_adm.status_code == 200
     assert r_adm.json()["user"]["role"] == "admin"
+
+
+def test_portal_login_role_mismatch_rejected():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.database import SessionLocal
+    from app import models
+    from app.auth import hash_password
+
+    client = TestClient(app)
+
+    db = SessionLocal()
+    try:
+        if not db.query(models.User).filter(models.User.email == "portal_buyer@example.com").first():
+            db.add(models.User(email="portal_buyer@example.com", hashed_password=hash_password("Pass1234!"), full_name="Portal Buyer", role="buyer", is_active=True))
+        if not db.query(models.User).filter(models.User.email == "portal_seller@example.com").first():
+            db.add(models.User(email="portal_seller@example.com", hashed_password=hash_password("Pass1234!"), full_name="Portal Seller", role="seller", builder_status="approved", is_active=True))
+        db.commit()
+    finally:
+        db.close()
+
+    # Customer credentials on Builder portal -> 403
+    r1 = client.post("/api/auth/login", json={"email": "portal_buyer@example.com", "password": "Pass1234!", "portal": "builder"})
+    assert r1.status_code == 403
+    assert "not a builder account" in r1.json()["detail"].lower()
+
+    # Builder credentials on Customer portal -> 403
+    r2 = client.post("/api/auth/login", json={"email": "portal_seller@example.com", "password": "Pass1234!", "portal": "customer"})
+    assert r2.status_code == 403
+    assert "not a customer account" in r2.json()["detail"].lower()
+
+    # Builder credentials on Builder portal -> 200
+    r3 = client.post("/api/auth/login", json={"email": "portal_seller@example.com", "password": "Pass1234!", "portal": "builder"})
+    assert r3.status_code == 200
+    assert r3.json()["user"]["role"] == "seller"

@@ -229,3 +229,60 @@ def test_c4_builder_claims_in_packet_and_narrative(monkeypatch):
     assert res["generated_by"] == "llm"
     assert "builder_claim" in json.dumps(captured_prompts[0])
     assert "builder states" in res["findings"][0]["claim"].lower()
+
+
+def test_bug018_packet_builder_no_hardcoded_24_floors_or_16_5_acres():
+    erica = {
+        "id": 4,
+        "name": "Erica",
+        "floors": 10,
+        "unit_count": 120,
+        "area": 2190,
+        "area_unit": "sq ft",
+        "modules_data": {
+            "pricing_breakdown": {"base_rate": 6800},
+            "configurations": [{"name": "2 BHK", "sbu_sqft": 1050, "carpet_sqft": 735, "price": 15000000}],
+        },
+    }
+    pkt_p = build_calculation_packet(erica, "pricing")
+    assert "24" not in json.dumps(pkt_p.get("results", []))
+
+    pkt_m = build_calculation_packet(erica, "master_plan")
+    assert "1406" not in json.dumps(pkt_m)
+    assert "16.5" not in json.dumps(pkt_m)
+    assert not any(r["id"] == "basement_footprint" for r in pkt_m["results"])
+    assert any(g["field"] == "site_acres" and g.get("status") == "implausible_input" for g in pkt_m["data_gaps"])
+
+
+def test_bug015_admin_list_customers_excludes_test_accounts():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.database import SessionLocal
+    from app import models
+    from app.auth import create_access_token, hash_password
+
+    db = SessionLocal()
+    try:
+        admin = db.query(models.User).filter(models.User.email == "qa_admin_bug15@example.com").first()
+        if not admin:
+            admin = models.User(email="qa_admin_bug15@example.com", hashed_password=hash_password("1234"), full_name="Admin", role="admin", is_active=True, is_test=False)
+            db.add(admin)
+        real_buyer = db.query(models.User).filter(models.User.email == "qa_real_bug15@example.com").first()
+        if not real_buyer:
+            real_buyer = models.User(email="qa_real_bug15@example.com", hashed_password=hash_password("1234"), full_name="Real Buyer", role="buyer", is_active=True, is_test=False)
+            db.add(real_buyer)
+        smoke_buyer = db.query(models.User).filter(models.User.email == "smoke_bug15@example.com").first()
+        if not smoke_buyer:
+            smoke_buyer = models.User(email="smoke_bug15@example.com", hashed_password=hash_password("1234"), full_name="Smoke Buyer", role="buyer", is_active=False, is_test=True)
+            db.add(smoke_buyer)
+        db.commit()
+        token = create_access_token({"sub": str(admin.id), "role": "admin"})
+    finally:
+        db.close()
+
+    client = TestClient(app)
+    res = client.get("/api/admin/customers", headers={"Authorization": f"Bearer {token}"})
+    assert res.status_code == 200
+    emails = [u["email"] for u in res.json()]
+    assert "qa_real_bug15@example.com" in emails
+    assert "smoke_bug15@example.com" not in emails

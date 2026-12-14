@@ -39,7 +39,7 @@ api.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401) {
       const reqUrl = String(error.config?.url || '');
-      const isAuthAttempt = reqUrl.includes('/auth/login') || reqUrl.includes('/auth/register') || reqUrl.includes('/auth/google');
+      const isAuthAttempt = reqUrl.includes('/auth/login') || reqUrl.includes('/auth/register') || reqUrl.includes('/auth/google') || reqUrl.includes('/auth/me');
       const hadAuthHeader = Boolean(error.config?.headers?.Authorization);
       if (hadAuthHeader && !isAuthAttempt) {
         // Clear token only when an authenticated request actually failed with 401
@@ -61,8 +61,8 @@ api.interceptors.response.use(
 
 // --- AUTH SERVICES ---
 export const authApi = {
-  login: async (email: string, password: string): Promise<AuthResponse> => {
-    const res = await api.post<AuthResponse>('/auth/login', { email, password });
+  login: async (email: string, password: string, portal?: 'customer' | 'builder' | 'admin'): Promise<AuthResponse> => {
+    const res = await api.post<AuthResponse>('/auth/login', portal ? { email, password, portal } : { email, password });
     return res.data;
   },
   register: async (data: { email: string; password: string; full_name: string; role: string }): Promise<AuthResponse> => {

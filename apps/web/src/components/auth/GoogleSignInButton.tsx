@@ -50,6 +50,11 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({ portal, 
           setBusy(true);
           try {
             const authRes = await authApi.googleLogin(resp.credential, portal);
+            const expectedRole = portal === 'builder' ? 'seller' : portal === 'admin' ? 'admin' : 'buyer';
+            if (authRes.user.role !== expectedRole) {
+              onError?.(`This Google account is registered as ${authRes.user.role === 'seller' ? 'a Builder' : authRes.user.role === 'admin' ? 'an Admin' : 'a Customer'}. Please use the matching portal.`);
+              return;
+            }
             setSession(authRes.access_token, authRes.user);
             if (authRes.user.role === 'admin') {
               navigate('/admin/dashboard');

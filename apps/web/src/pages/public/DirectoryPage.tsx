@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { propertyApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -49,6 +49,8 @@ export const DirectoryPage: React.FC = () => {
   const { isAuthenticated } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const basePropertyPath = location.pathname.startsWith('/customer') ? '/customer/properties' : '/properties';
 
   const [search, setSearch] = useState(searchParams.get('search') || '');
   const [localityFilter, setLocalityFilter] = useState(searchParams.get('locality') || 'All');
@@ -350,12 +352,12 @@ export const DirectoryPage: React.FC = () => {
             <article
               key={project.id}
               className="listing-card cursor-pointer hover:border-[#10261a]/60 transition-colors"
-              onClick={() => navigate(`/properties/${project.id}`)}
+              onClick={() => navigate(`${basePropertyPath}/${project.id}`)}
             >
               {/* Card Left: Gallery with Photo Dots */}
               <div className="listing-card-gallery">
                 <Link
-                  to={`/properties/${project.id}`}
+                  to={`${basePropertyPath}/${project.id}`}
                   aria-label={`View ${project.name}`}
                   onClick={(e) => e.stopPropagation()}
                   className="block w-full h-full"
@@ -398,7 +400,7 @@ export const DirectoryPage: React.FC = () => {
                       {project.location}, {project.city}
                     </p>
                     <h2>
-                      <Link to={`/properties/${project.id}`}>
+                      <Link to={`${basePropertyPath}/${project.id}`}>
                         {project.name}
                       </Link>
                     </h2>
@@ -467,7 +469,7 @@ export const DirectoryPage: React.FC = () => {
                     {project.configs.map((c) => (
                       <Link
                         key={c.bhk}
-                        to={`/properties/${project.id}#units`}
+                        to={`${basePropertyPath}/${project.id}#units`}
                         onClick={(e) => e.stopPropagation()}
                       >
                         <span>

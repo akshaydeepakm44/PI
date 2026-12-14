@@ -691,7 +691,10 @@ def get_admin_dashboard(
     db: Session = Depends(get_db),
     admin: models.User = Depends(require_role(["admin"])),
 ):
-    total_customers = db.query(models.User).filter(models.User.role == "buyer").count()
+    total_customers = db.query(models.User).filter(
+        models.User.role == "buyer",
+        (models.User.is_test == False) | (models.User.is_test.is_(None)),
+    ).count()
     total_builders = db.query(models.User).filter(models.User.role == "seller").count()
     pending_builders = db.query(models.BuilderApplication).filter(models.BuilderApplication.status == "pending").count()
     approved_builders = db.query(models.BuilderApplication).filter(models.BuilderApplication.status == "approved").count()
@@ -937,10 +940,14 @@ def admin_request_builder_info(
 
 @router.get("/customers")
 def admin_list_customers(
+    include_test: bool = False,
     db: Session = Depends(get_db),
     admin: models.User = Depends(require_role(["admin"])),
 ):
-    customers = db.query(models.User).filter(models.User.role == "buyer").order_by(models.User.created_at.desc()).all()
+    q = db.query(models.User).filter(models.User.role == "buyer")
+    if not include_test:
+        q = q.filter((models.User.is_test == False) | (models.User.is_test.is_(None)))
+    customers = q.order_by(models.User.created_at.desc()).all()
     return [
         {
             "id": c.id,

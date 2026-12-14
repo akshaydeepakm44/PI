@@ -22,8 +22,6 @@ import { RegisterPage } from './pages/public/RegisterPage';
 import { CustomerLoginPage } from './pages/customer/CustomerLoginPage';
 import { CustomerRegisterPage } from './pages/customer/CustomerRegisterPage';
 import { CustomerDashboardPage } from './pages/customer/CustomerDashboardPage';
-import { CustomerPropertiesPage } from './pages/customer/CustomerPropertiesPage';
-import { CustomerPropertyDetailPage } from './pages/customer/CustomerPropertyDetailPage';
 import { CustomerProfilePage } from './pages/customer/CustomerProfilePage';
 import { NotificationsPage } from './pages/common/NotificationsPage';
 
@@ -195,8 +193,8 @@ export const App: React.FC = () => {
                 }
               >
                 <Route path="/customer/dashboard" element={<CustomerDashboardPage />} />
-                <Route path="/customer/properties" element={<CustomerPropertiesPage />} />
-                <Route path="/customer/properties/:propertyId" element={<CustomerPropertyDetailPage />} />
+                <Route path="/customer/properties" element={<DirectoryPage />} />
+                <Route path="/customer/properties/:propertyId" element={<PropertyDetailPage />} />
                 <Route path="/customer/saved" element={<WishlistPage />} />
                 <Route path="/customer/compare" element={<ComparePropertiesPage />} />
                 <Route path="/customer/enquiries" element={<BuyerEnquiriesPage />} />
@@ -209,7 +207,7 @@ export const App: React.FC = () => {
                 <Route path="/shortlists" element={<Navigate to="/customer/saved" replace />} />
                 <Route path="/buyer" element={<Navigate to="/customer/dashboard" replace />} />
                 <Route path="/buyer/assistant" element={<AIAssistantPage />} />
-                <Route path="/buyer/properties/:id" element={<CustomerPropertyDetailPage />} />
+                <Route path="/buyer/properties/:id" element={<PropertyDetailPage />} />
                 <Route path="/buyer/map" element={<Navigate to="/customer/properties" replace />} />
                 <Route path="/buyer/wishlist" element={<WishlistPage />} />
                 <Route path="/buyer/compare" element={<ComparePropertiesPage />} />

@@ -1,4 +1,5 @@
 import os
+from typing import Optional
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
@@ -51,6 +52,21 @@ def register(user_in: schemas.UserCreate, db: Session = Depends(get_db)):
     token = create_access_token(data={"sub": user.id, "email": user.email, "role": user.role})
     return schemas.Token(access_token=token, token_type="bearer", user=schemas.UserOut.model_validate(user))
 
+def _enforce_portal_role(portal: Optional[str], role: str) -> None:
+    if portal == "builder" and role != "seller":
+        raise HTTPException(
+            status_code=403,
+            detail="This account is not a Builder account. Please sign in through the Customer or Admin portal.",
+        )
+    if portal == "customer" and role != "buyer":
+        raise HTTPException(
+            status_code=403,
+            detail="This account is not a Customer account. Please sign in through the Builder or Admin portal.",
+        )
+    if portal == "admin" and role != "admin":
+        raise HTTPException(status_code=403, detail="Administrator account required")
+
+
 @router.post("/login", response_model=schemas.Token, dependencies=[Depends(rate_limit_dep("auth"))])
 def login(credentials: schemas.UserLogin, request: Request, db: Session = Depends(get_db)):
     check_login_throttle(credentials.email, request)
@@ -66,6 +82,7 @@ def login(credentials: schemas.UserLogin, request: Request, db: Session = Depend
         record_login_failure(credentials.email, request)
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
+    _enforce_portal_role(credentials.portal, user.role)
     clear_login_failures(credentials.email, request)
     token = create_access_token(data={"sub": user.id, "email": user.email, "role": user.role})
     return schemas.Token(access_token=token, token_type="bearer", user=schemas.UserOut.model_validate(user))
@@ -247,8 +264,7 @@ def google_auth(payload: schemas.GoogleAuthRequest, db: Session = Depends(get_db
     if user:
         if not user.is_active:
             raise HTTPException(status_code=401, detail="Account is inactive")
-        if payload.portal == "admin" and user.role != "admin":
-            raise HTTPException(status_code=403, detail="Administrator account required")
+        _enforce_portal_role(payload.portal, user.role)
         if not user.google_sub:
             user.google_sub = sub
             db.commit()

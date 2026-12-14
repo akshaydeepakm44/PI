@@ -13,7 +13,6 @@ import {
   Menu,
   X,
   Search,
-  ExternalLink,
   Navigation
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -154,13 +153,6 @@ export const CustomerLayout: React.FC = () => {
 
         {/* Bottom Actions */}
         <div className="p-3 border-t border-white/10 space-y-1">
-          <Link
-            to="/"
-            className="flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-white/5 transition-colors"
-          >
-            <ExternalLink size={15} />
-            <span>Public Website</span>
-          </Link>
           <button
             type="button"
             onClick={handleLogout}
@@ -244,14 +236,7 @@ export const CustomerLayout: React.FC = () => {
                 </Link>
               );
             })}
-            <div className="pt-2 mt-2 border-t border-white/10 flex items-center justify-between">
-              <Link
-                to="/"
-                onClick={() => setMobileMenuOpen(false)}
-                className="text-xs text-zinc-400 hover:text-white px-3 py-1.5"
-              >
-                Public Website
-              </Link>
+            <div className="pt-2 mt-2 border-t border-white/10 flex items-center justify-end">
               <button
                 type="button"
                 onClick={handleLogout}

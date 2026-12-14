@@ -308,6 +308,7 @@ def build_calculation_packet(
         c = configs[0] if configs else None
         p = (c.get("price") or (c.get("price_cr", 0) * 10_000_000)) if c else None
 
+        max_floor = int(clean_prop["floors"]) if clean_prop.get("floors") else None
         if conflict:
             rate_pb = float(conflict["values"]["pricing_breakdown.floor_rise"])
             rate_ac = float(conflict["values"]["additional_charges"])
@@ -324,17 +325,18 @@ def build_calculation_packet(
             # Instead, return labelled scenarios for each conflicting rate.
             for rate, rate_id in [(rate_pb, "scenario_floor_rise_rate_25"), (rate_ac, "scenario_floor_rise_rate_50")]:
                 int_rate = int(rate)
-                # Offer skew scenario
-                sk_scen = offer_skew(
-                    floor_rise_per_sqft=rate,
-                    start_floor=start_floor,
-                    area_sqft=sample_sba,
-                    floors_list=[start_floor + 1, 24] if start_floor < 24 else [5, 24]
-                )
-                sk_scen.id = f"offer_skew_scenario_rate_{int_rate}"
-                sk_scen.status = "scenario"
-                sk_scen.assumptions = [rate_id]
-                results.append(sk_scen)
+                # Offer skew scenario (only when project has more floors than start_floor)
+                if max_floor and max_floor > int(start_floor):
+                    sk_scen = offer_skew(
+                        floor_rise_per_sqft=rate,
+                        start_floor=start_floor,
+                        area_sqft=sample_sba,
+                        floors_list=[int(start_floor) + 1, max_floor]
+                    )
+                    sk_scen.id = f"offer_skew_scenario_rate_{int_rate}"
+                    sk_scen.status = "scenario"
+                    sk_scen.assumptions = [rate_id]
+                    results.append(sk_scen)
 
                 # True cheque scenario
                 if c:
@@ -356,23 +358,28 @@ def build_calculation_packet(
                     tc_scen.assumptions = [rate_id, "premiums_apply"]
                     results.append(tc_scen)
         else:
-            floor_rise = pb.get("floor_rise_per_sqft") or pb.get("floor_rise_rate") or pb.get("floor_rise") or 25.0
-            if isinstance(floor_rise, str):
-                m = re.search(r"(\d+)", floor_rise)
-                floor_rise = float(m.group(1)) if m else 25.0
+            raw_floor_rise = pb.get("floor_rise_per_sqft") or pb.get("floor_rise_rate") or pb.get("floor_rise")
+            floor_rise = None
+            if isinstance(raw_floor_rise, (int, float)):
+                floor_rise = float(raw_floor_rise)
+            elif isinstance(raw_floor_rise, str):
+                m = re.search(r"(\d+(?:\.\d+)?)", raw_floor_rise)
+                floor_rise = float(m.group(1)) if m else None
 
-            skew_res = offer_skew(
-                floor_rise_per_sqft=floor_rise,
-                start_floor=start_floor,
-                area_sqft=sample_sba,
-                floors_list=[start_floor + 1, 24] if start_floor < 24 else [5, 24]
-            )
-            results.append(skew_res)
+            if floor_rise is not None and max_floor and max_floor > int(start_floor):
+                skew_res = offer_skew(
+                    floor_rise_per_sqft=floor_rise,
+                    start_floor=start_floor,
+                    area_sqft=sample_sba,
+                    floors_list=[int(start_floor) + 1, max_floor]
+                )
+                results.append(skew_res)
 
-            if c:
+            if c and floor_rise is not None:
+                target_floor = min(12, max_floor) if max_floor else 1
                 t_res = true_cheque(
                     headline=p,
-                    floor=12,
+                    floor=target_floor,
                     sba=sample_sba,
                     floor_rise=floor_rise,
                     facing_premium=pb.get("facing_premium"),
@@ -385,11 +392,12 @@ def build_calculation_packet(
                 )
                 results.append(t_res)
 
-        lat = clean_prop.get("latitude") or 17.447
-        lon = clean_prop.get("longitude") or 78.318
-        plan_north = float(md.get("plan_north_bearing") or 0.0)
-        po_res = calculate_price_orientation_delta(lat, lon, configs, plan_north)
-        results.append(po_res)
+        lat = clean_prop.get("latitude")
+        lon = clean_prop.get("longitude")
+        if lat is not None and lon is not None and configs:
+            plan_north = float(md.get("plan_north_bearing") or 0.0)
+            po_res = calculate_price_orientation_delta(lat, lon, configs, plan_north)
+            results.append(po_res)
 
     # =========================================================================
     # MODULE: MASTER PLAN (Master plan and towers)
@@ -402,7 +410,7 @@ def build_calculation_packet(
         )
         results.append(d_res)
 
-        u_count = clean_prop.get("unit_count") or clean_prop.get("total_units", 1406)
+        u_count = clean_prop.get("unit_count") or clean_prop.get("total_units")
         c_res = consistency(
             blocks=towers,
             declared_total_units=u_count
@@ -418,7 +426,19 @@ def build_calculation_packet(
                 "description": c_res.value.get("semantic_note", "Builder needs to clarify units_per_floor semantic")
             })
 
-        site_acres = (md.get("master_plan") or {}).get("acreage") or md.get("site_acres") or clean_prop.get("site_acres") or 16.5
+        site_acres = (md.get("master_plan") or {}).get("acreage") or md.get("site_acres") or clean_prop.get("site_acres")
+        if site_acres is None and clean_prop.get("area"):
+            try:
+                raw_area = float(clean_prop["area"])
+                a_unit = str(clean_prop.get("area_unit") or "").lower()
+                if "acre" in a_unit:
+                    site_acres = raw_area
+                elif "sq m" in a_unit or "sqm" in a_unit:
+                    site_acres = round(raw_area / 4046.8564, 4)
+                elif "sq" in a_unit:
+                    site_acres = round(raw_area / 43560.0, 4)
+            except (TypeError, ValueError):
+                site_acres = None
         b_res = basement_footprint(
             unit_count=u_count,
             site_acres=site_acres,

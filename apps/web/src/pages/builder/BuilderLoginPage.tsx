@@ -5,22 +5,21 @@ import { useAuth } from '../../context/AuthContext';
 import { GoogleSignInButton } from '../../components/auth/GoogleSignInButton';
 
 export const BuilderLoginPage: React.FC = () => {
-  const { login } = useAuth();
+  const { login, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const navState = location.state as { from?: { pathname?: string; search?: string }; sessionExpired?: boolean } | null;
-  const expiredNotice =
-    navState?.sessionExpired
-      ? 'Your session expired, please sign in again'
-      : (() => {
-          try {
-            const msg = sessionStorage.getItem('hiin_session_expired_msg');
-            if (msg) sessionStorage.removeItem('hiin_session_expired_msg');
-            return msg;
-          } catch {
-            return null;
-          }
-        })();
+  const expiredNotice = (() => {
+    try {
+      const msg = sessionStorage.getItem('hiin_session_expired_msg');
+      if (msg) sessionStorage.removeItem('hiin_session_expired_msg');
+      if (navState?.sessionExpired) return 'Your session expired, please sign in again';
+      if (navState?.from && msg) return msg;
+      return null;
+    } catch {
+      return navState?.sessionExpired ? 'Your session expired, please sign in again' : null;
+    }
+  })();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(expiredNotice);
@@ -31,16 +30,17 @@ export const BuilderLoginPage: React.FC = () => {
     setError(null);
     setLoading(true);
     try {
-      const user = await login(email, password);
+      const user = await login(email, password, 'builder');
+      if (user.role !== 'seller') {
+        logout();
+        setError('This account is not a Builder account. Please sign in through the Customer or Admin portal.');
+        return;
+      }
       if (navState?.from?.pathname) {
         navigate(`${navState.from.pathname}${navState.from.search || ''}`, { replace: true });
         return;
       }
-      if (user.role === 'admin') {
-        navigate('/admin/dashboard');
-      } else if (user.role === 'buyer') {
-        navigate('/customer/dashboard');
-      } else if (user.builder_status && user.builder_status !== 'approved') {
+      if (user.builder_status && user.builder_status !== 'approved') {
         navigate('/builder/application-status');
       } else {
         navigate('/builder/dashboard');

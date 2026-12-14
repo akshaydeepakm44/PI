@@ -112,42 +112,40 @@ describe('Customer Portal Redesign', () => {
     expect(screen.getAllByText('My Profile').length).toBeGreaterThan(0);
     expect(screen.queryByText('Builder Applications')).toBeNull();
     expect(screen.queryByText('Listing Approvals')).toBeNull();
+    expect(screen.queryByText('Public Website')).toBeNull();
   });
 
-  it('renders Customer Explore Properties and saves a property via wishlistApi', async () => {
+  it('renders Customer Explore Properties with DirectoryPage inside CustomerLayout', async () => {
     window.history.pushState({}, '', '/customer/properties');
     render(<App />);
 
-    expect(await screen.findByText('Showing 1 Property')).toBeTruthy();
-    expect(screen.getByText('Emerald Heights')).toBeTruthy();
-
-    const saveBtn = screen.getByLabelText('Save Emerald Heights');
-    fireEvent.click(saveBtn);
-
-    await waitFor(() => {
-      expect(wishlistApi.addToWishlist).toHaveBeenCalledWith(10);
-    });
+    expect(await screen.findByText('Emerald Heights')).toBeTruthy();
+    expect(screen.getAllByText('Explore Properties').length).toBeGreaterThan(0);
+    // Links stay inside /customer/properties/:id
+    const link = screen.getByRole('link', { name: 'Emerald Heights' });
+    expect(link.getAttribute('href')).toBe('/customer/properties/10');
   });
 
-  it('renders Customer Property Details page and submits a real enquiry', async () => {
+  it('renders Customer Property Details using PropertyDetailPage inside CustomerLayout and submits a real enquiry', async () => {
     window.history.pushState({}, '', '/customer/properties/10');
     render(<App />);
 
-    expect(await screen.findByText('Emerald Heights')).toBeTruthy();
-    expect(screen.getByText('Property Overview')).toBeTruthy();
-    expect(screen.getByText('Configurations & Pricing')).toBeTruthy();
-    expect(screen.getByText('Amenities & Facilities')).toBeTruthy();
-    expect(screen.getByText('Documents & Project Resources')).toBeTruthy();
-    expect(screen.getByText('RERA Certificate')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Emerald Heights', level: 1 })).toBeTruthy();
+    expect(screen.getAllByText('Surroundings').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Master plan').length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: /Back to all projects/i }).getAttribute('href')).toBe('/customer/properties');
 
-    const msgBox = screen.getByPlaceholderText(/I'm interested in Emerald Heights/i);
+    fireEvent.click(screen.getAllByRole('button', { name: /Talk to the developer/i })[0]);
+    fireEvent.change(screen.getByPlaceholderText(/Enter mobile number/i), { target: { value: '9876543210' } });
+    const msgBox = document.querySelector('textarea') as HTMLTextAreaElement;
     fireEvent.change(msgBox, { target: { value: 'Please share floor plans and site visit timings.' } });
-    fireEvent.click(screen.getByRole('button', { name: /Submit Enquiry/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Submit Request/i }));
 
     await waitFor(() => {
       expect(enquiryApi.submitEnquiry).toHaveBeenCalledWith(
         expect.objectContaining({
           property_id: 10,
+          buyer_phone: '9876543210',
           message: 'Please share floor plans and site visit timings.',
         })
       );

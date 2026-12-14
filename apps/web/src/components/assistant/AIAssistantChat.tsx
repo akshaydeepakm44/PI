@@ -312,11 +312,11 @@ export const AIAssistantChat: React.FC<AIAssistantChatProps> = ({
         <div className="flex items-center gap-1.5">
           <button
             onClick={handleResetDemo}
-            title="Reset to initial presentation demo state"
+            title="Reset conversation"
             className="px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 border border-slate-200 flex items-center gap-1 transition-colors"
           >
             <RotateCcw size={12} />
-            <span className="hidden sm:inline">Reset Demo</span>
+            <span className="hidden sm:inline">Reset Chat</span>
           </button>
           <button
             onClick={handleClearChat}

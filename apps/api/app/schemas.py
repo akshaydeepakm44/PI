@@ -14,6 +14,7 @@ class UserCreate(UserBase):
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
+    portal: Optional[str] = None
 
 class UserOut(UserBase):
     id: int

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api, { propertyApi, wishlistApi, enquiryApi, intelligenceApi, routingApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -66,9 +66,11 @@ const SECTIONS = [
 ];
 
 export const PropertyDetailPage: React.FC = () => {
-  const { id } = useParams<{ id: string }>();
+  const { id, propertyId: paramPropertyId } = useParams<{ id?: string; propertyId?: string }>();
   const navigate = useNavigate();
-  const propertyId = parseInt(id || '1', 10);
+  const location = useLocation();
+  const propertyId = parseInt(id || paramPropertyId || '1', 10);
+  const backToProjectsPath = location.pathname.startsWith('/customer') ? '/customer/properties' : '/directory';
   const { user, isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
 
@@ -417,9 +419,18 @@ export const PropertyDetailPage: React.FC = () => {
 
   // Dynamic fields with fallback to Property 1 defaults
   const projectName = property?.name || 'Property details';
+  const hasRera = Boolean(
+    String(property?.survey_number || '').startsWith('P0') ||
+      property?.survey_number ||
+      (property as any)?.rera_number
+  );
   const projectRera = String(property?.survey_number || '').startsWith('P0')
     ? `RERA ${property?.survey_number}`
-    : (property?.survey_number ? String(property.survey_number) : ((property as any)?.rera_number ? `RERA ${(property as any).rera_number}` : 'Not provided'));
+    : (property?.survey_number ? String(property.survey_number) : ((property as any)?.rera_number ? `RERA ${(property as any).rera_number}` : 'RERA not registered'));
+  const hasAcreage = Boolean(
+    property?.modules_data?.master_plan?.acreage ||
+      (property?.area_unit && property.area_unit.toLowerCase().includes('acre'))
+  );
   const projectLocality = property
     ? `${property.locality || ''}, ${property.city || ''} · by ${property.seller_name || ''}`
     : 'Not provided';
@@ -517,14 +528,20 @@ export const PropertyDetailPage: React.FC = () => {
         {/* Breadcrumb + Title */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
           <div>
-            <Link to="/directory" className="text-xs text-[#5c5c5c] hover:text-[#111111] inline-flex items-center gap-1 mb-2 font-medium">
+            <Link to={backToProjectsPath} className="text-xs text-[#5c5c5c] hover:text-[#111111] inline-flex items-center gap-1 mb-2 font-medium">
               ← Back to all projects
             </Link>
             <div className="flex items-center gap-3 flex-wrap">
               <h1 className="text-3xl font-heading font-bold tracking-tight text-[#111111]">
                 {projectName}
               </h1>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#eef7f1] text-[#1e6b3a] border border-[#bfddc9]">
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
+                  hasRera
+                    ? 'bg-[#eef7f1] text-[#1e6b3a] border-[#bfddc9]'
+                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                }`}
+              >
                 {projectRera}
               </span>
             </div>
@@ -598,7 +615,7 @@ export const PropertyDetailPage: React.FC = () => {
           </div>
 
           <div className="key-fact">
-            <p><Layers size={18} /> Acres / Area</p>
+            <p><Layers size={18} /> {hasAcreage ? 'Acres' : 'Site Area'}</p>
             <strong>{projectAcres}</strong>
             <small>Total footprint</small>
           </div>
@@ -1411,15 +1428,9 @@ export const PropertyDetailPage: React.FC = () => {
         {/* ======================================================== */}
         <aside className="sidebar">
           <article className="project-card">
-            <AuthorizedImage
-              className="project-image"
-              src={heroPhoto}
-              alt={`Exterior of ${projectName}`}
-            />
             <div className="project-card-content space-y-3">
               <span className="logo-placeholder">{property?.seller_name || 'Developer'}</span>
-              <h3>{projectName}</h3>
-              <p>by {property?.seller_name || 'Developer'}</p>
+              <p className="text-xs text-[#5c5c5c]">Direct developer &amp; intelligence actions</p>
               <div className="pt-2 space-y-2">
                 {!isBuilderViewer && (
                   <>
@@ -1689,13 +1700,22 @@ export const PropertyDetailPage: React.FC = () => {
                 }
                 setContactError(null);
                 setContactSuccess(null);
+                const rawPhone = contactPhone.trim().replace(/[\s\-()]/g, '');
+                const normalizedPhone = rawPhone.startsWith('+91') ? rawPhone.slice(3) : rawPhone;
+                if (!/^\d{10}$/.test(normalizedPhone) && !/^\+\d{10,15}$/.test(rawPhone)) {
+                  setContactError('Please enter a valid 10-digit mobile number (or +country code format).');
+                  return;
+                }
+                const trimmedMsg = contactMessage.trim();
+                if (trimmedMsg.length < 10) {
+                  setContactError('Please enter a message of at least 10 characters.');
+                  return;
+                }
                 setContactSubmitting(true);
                 try {
                   const fullName = contactName.trim() || user?.full_name || 'Buyer';
                   const msgPrefix = contactConfig ? `[Interested in: ${contactConfig}] ` : '';
-                  const msgBody =
-                    contactMessage.trim() ||
-                    (property?.name ? `Hi, I am interested in ${property.name}. Please share availability.` : 'Interested in this property.');
+                  const msgBody = trimmedMsg;
                   await enquiryApi.submitEnquiry({
                     property_id: propertyId,
                     buyer_name: fullName,

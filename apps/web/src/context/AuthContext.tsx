@@ -8,7 +8,7 @@ interface AuthContextType {
   token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, pass: string) => Promise<User>;
+  login: (email: string, pass: string, portal?: 'customer' | 'builder' | 'admin') => Promise<User>;
   register: (data: { email: string; password: string; full_name: string; role: string }) => Promise<User>;
   setSession: (token: string, user: User) => void;
   refreshUser: () => Promise<User | null>;
@@ -119,8 +119,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => window.removeEventListener('auth-session-expired', onExpired);
   }, [clearSession]);
 
-  const login = async (email: string, pass: string): Promise<User> => {
-    const res = await authApi.login(email, pass);
+  const login = async (email: string, pass: string, portal?: 'customer' | 'builder' | 'admin'): Promise<User> => {
+    const res = await authApi.login(email, pass, portal);
     setSession(res.access_token, res.user);
     return res.user;
   };
