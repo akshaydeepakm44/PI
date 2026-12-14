@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import '@testing-library/jest-dom';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PropertyDetailPage } from '../pages/buyer/PropertyDetailPage';
@@ -158,5 +158,78 @@ describe('R1b Surroundings UI', () => {
       expect(screen.getByTestId('surroundings-preparing')).toBeInTheDocument();
     });
     expect(screen.getByText('Surroundings are being prepared')).toBeInTheDocument();
+  });
+
+  it('displays Connectivity & Surroundings subsections and saves a 3-step Surroundings rating on this device', async () => {
+    localStorage.removeItem('hiin_surroundings_ratings_44');
+    vi.spyOn(propertyApi, 'getProperty').mockResolvedValue({
+      id: 44,
+      seller_id: 9,
+      name: 'Rating Test Project',
+      property_type: 'apartment',
+      state: 'Goa',
+      district: 'North Goa',
+      city: 'Thivim',
+      locality: 'Thivim',
+      address: 'Survey 3',
+      latitude: 15.6181,
+      longitude: 73.8438,
+      area: 1.5,
+      area_unit: 'acres',
+      asking_price: '₹70 L',
+      total_price: 7000000,
+      description: 'Test project',
+      photos: [],
+      documents: [],
+      seller_name: 'Karthik',
+      seller_contact: '',
+      possession_date: 'March 2029',
+      construction_status: 'Under Construction',
+      verification_status: 'verified',
+      status: 'published',
+      is_demo: false,
+      views_count: 1,
+      created_at: '2026-12-01T00:00:00Z',
+      updated_at: '2026-12-01T00:00:00Z',
+      modules_data: {},
+      surroundings: null,
+    } as any);
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/properties/44']}>
+          <Routes>
+            <Route path="/properties/:id" element={<PropertyDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('rate-surroundings-btn')).toBeInTheDocument();
+    });
+    expect(screen.getAllByText('Connectivity').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Surroundings').length).toBeGreaterThan(0);
+
+    // Step 1: open modal and pick Pedestrian safety
+    fireEvent.click(screen.getByTestId('rate-surroundings-btn'));
+    expect(screen.getByText('What would you like to rate?')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(/Pedestrian safety/i));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    // Step 2: pick score 4 (Good), tag, and submit
+    expect(screen.getByText(/How is pedestrian safety\?/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /4\s*Good/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Blocked by parking' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit rating' }));
+
+    // Step 3: confirmation & persistence
+    expect(screen.getByText('Thanks for rating')).toBeInTheDocument();
+    expect(screen.getByText('Your rating has been saved on this device.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+    expect(screen.getByTestId('local-rating-card-pedestrian_safety')).toBeInTheDocument();
+    expect(screen.getByText(/4 \/ 5 · 1 rating/i)).toBeInTheDocument();
   });
 });

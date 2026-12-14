@@ -103,6 +103,107 @@ export const PropertyDetailPage: React.FC = () => {
   const [previewPublishError, setPreviewPublishError] = useState<string | null>(null);
   const [previewPublishSuccess, setPreviewPublishSuccess] = useState<string | null>(null);
 
+  // Surroundings 3-step rating modal (persisted per property on this device)
+  const SURROUNDINGS_RATE_ITEMS = [
+    { id: 'footpaths', label: 'Footpaths', subtitle: 'Condition, width and obstructions' },
+    { id: 'pedestrian_safety', label: 'Pedestrian safety', subtitle: 'Crossings, lighting and traffic speed' },
+    { id: 'parks', label: 'Parks', subtitle: 'Upkeep, shade and crowding' },
+    { id: 'cycle_tracks', label: 'Cycle tracks', subtitle: 'Surface, lanes and how easy they are to reach' },
+  ] as const;
+  const SURROUNDINGS_STANDOUT_TAGS = [
+    'Broken in stretches',
+    'Blocked by parking',
+    'Too narrow',
+    'Well lit',
+    'Good near the metro',
+  ];
+  const SURROUNDINGS_SCORE_OPTIONS = [
+    { value: 1, label: 'Poor' },
+    { value: 2, label: 'Fair' },
+    { value: 3, label: 'Average' },
+    { value: 4, label: 'Good' },
+    { value: 5, label: 'Excellent' },
+  ];
+  type LocalSurroundingsRating = {
+    itemId: string;
+    score: number;
+    tags: string[];
+    comment: string;
+    role: 'Resident' | 'Visitor';
+    updatedAt: string;
+  };
+  const [localRatings, setLocalRatings] = useState<Record<string, LocalSurroundingsRating[]>>({});
+  const [rateModalOpen, setRateModalOpen] = useState(false);
+  const [rateStep, setRateStep] = useState<1 | 2 | 3>(1);
+  const [rateItemId, setRateItemId] = useState<string>('');
+  const [rateScore, setRateScore] = useState<number | null>(null);
+  const [rateTags, setRateTags] = useState<string[]>([]);
+  const [rateComment, setRateComment] = useState<string>('');
+  const [rateRole, setRateRole] = useState<'Resident' | 'Visitor'>('Resident');
+
+  useEffect(() => {
+    if (propertyId <= 0) return;
+    try {
+      const raw = localStorage.getItem(`hiin_surroundings_ratings_${propertyId}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          setLocalRatings(parsed);
+          return;
+        }
+      }
+      setLocalRatings({});
+    } catch {
+      setLocalRatings({});
+    }
+  }, [propertyId]);
+
+  const getLocalRatingSummary = (itemId: string) => {
+    const entries = localRatings[itemId] || [];
+    if (entries.length === 0) return null;
+    const avg = entries.reduce((sum, e) => sum + e.score, 0) / entries.length;
+    return { avg: Number(avg.toFixed(1)), count: entries.length, latest: entries[entries.length - 1] };
+  };
+
+  const openRateModal = () => {
+    setRateStep(1);
+    setRateItemId('');
+    setRateScore(null);
+    setRateTags([]);
+    setRateComment('');
+    setRateRole('Resident');
+    setRateModalOpen(true);
+  };
+
+  const toggleRateTag = (tag: string) => {
+    setRateTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]));
+  };
+
+  const handleRateSubmit = () => {
+    if (!rateItemId || rateScore == null) return;
+    const entry: LocalSurroundingsRating = {
+      itemId: rateItemId,
+      score: rateScore,
+      tags: rateTags,
+      comment: rateComment.trim(),
+      role: rateRole,
+      updatedAt: new Date().toISOString(),
+    };
+    setLocalRatings((prev) => {
+      const next = {
+        ...prev,
+        [rateItemId]: [...(prev[rateItemId] || []), entry],
+      };
+      try {
+        localStorage.setItem(`hiin_surroundings_ratings_${propertyId}`, JSON.stringify(next));
+      } catch {
+        /* ignore storage quota errors */
+      }
+      return next;
+    });
+    setRateStep(3);
+  };
+
   const { data: wishlistItems = [] } = useQuery({
     queryKey: ['user-wishlist'],
     queryFn: () => wishlistApi.getWishlist(),
@@ -808,10 +909,10 @@ export const PropertyDetailPage: React.FC = () => {
               </p>
               <div className="pills mt-4" aria-label="Location subsections">
                 <button type="button" className="pill" onClick={() => scrollToSection('neighbourhood')}>
-                  Surroundings
+                  Connectivity
                 </button>
                 <button type="button" className="pill" onClick={() => scrollToSection('liveability')}>
-                  Liveability
+                  Surroundings
                 </button>
                 <button type="button" className="pill" onClick={() => scrollToSection('commute')}>
                   My Commute
@@ -820,9 +921,9 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
               <div className="space-y-1">
-                <h3 className="text-xl font-heading font-bold text-[#111111]">Surroundings</h3>
+                <h3 className="text-xl font-heading font-bold text-[#111111]">Connectivity</h3>
                 <p className="text-xs text-[#5c5c5c]">
-                  Everything you need day to day, and how far each place is from the main gate.
+                  Explore transport links and everyday essentials, and see how far each place is from the main gate.
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -1007,19 +1108,30 @@ export const PropertyDetailPage: React.FC = () => {
           </section>
 
           {/* ======================================================== */}
-          {/* SECTION 2: LIVEABILITY                                   */}
+          {/* SECTION 2: SURROUNDINGS (FORMERLY LIVEABILITY)           */}
           {/* ======================================================== */}
           <section id="liveability" className="liveability">
-            <div className="space-y-1 mb-6">
-              <h2 className="text-2xl font-heading font-bold text-[#111111]">Liveability</h2>
-              <p className="text-xs text-[#5c5c5c]">
-                What daily life around the project feels like: parks, footpaths, cycling, safety, noise and air.
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+              <div className="space-y-1">
+                <h2 className="text-2xl font-heading font-bold text-[#111111]">Surroundings</h2>
+                <p className="text-xs text-[#5c5c5c]">
+                  What daily life around the project feels like: parks, footpaths, cycling, safety, noise and air.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openRateModal}
+                className="button button--secondary button--sm whitespace-nowrap self-start sm:self-auto"
+                data-testid="rate-surroundings-btn"
+              >
+                Rate surroundings
+              </button>
             </div>
 
             {((property as any)?.air_quality?.us_aqi != null ||
               (Array.isArray(property?.modules_data?.liveability_ratings) && property.modules_data.liveability_ratings.length > 0) ||
               liveabilityPoints.length > 0 ||
+              Object.values(localRatings).some((arr) => arr.length > 0) ||
               Boolean(
                 property?.modules_data?.cycling_infrastructure &&
                 (property.modules_data.cycling_infrastructure.trackLengthMeters ||
@@ -1076,6 +1188,29 @@ export const PropertyDetailPage: React.FC = () => {
                     <p className="source">{lr.source || 'Builder / Public Record'}</p>
                   </article>
                 ))}
+                {SURROUNDINGS_RATE_ITEMS.map((item) => {
+                  const summary = getLocalRatingSummary(item.id);
+                  if (!summary) return null;
+                  const rounded = Math.round(summary.avg);
+                  const scoreWord = SURROUNDINGS_SCORE_OPTIONS.find((o) => o.value === rounded)?.label || 'Rated';
+                  return (
+                    <article key={`local-rating-${item.id}`} className="meter-card" data-testid={`local-rating-card-${item.id}`}>
+                      <h3>{item.label}</h3>
+                      <p className="verdict">{scoreWord}</p>
+                      <div className="meter" aria-hidden="true">
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <span key={n} className={n <= rounded ? 'filled' : ''} />
+                        ))}
+                      </div>
+                      <p className="rating">
+                        {summary.avg} / 5 · {summary.count} {summary.count === 1 ? 'rating' : 'ratings'}
+                      </p>
+                      <p className="source">
+                        Saved on this device · {summary.latest.role}
+                      </p>
+                    </article>
+                  );
+                })}
               </div>
             ) : (
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
@@ -2308,6 +2443,266 @@ export const PropertyDetailPage: React.FC = () => {
           defaultPropertyId={property.id}
           defaultIssueKind="area_concern"
         />
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL 6: RATE SURROUNDINGS (3-STEP FLOW)                 */}
+      {/* ======================================================== */}
+      {rateModalOpen && (
+        <div
+          className="fixed inset-0 z-[2000] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Rate surroundings"
+          data-testid="rate-surroundings-modal"
+        >
+          <div className="bg-white rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl p-6 relative">
+            <div className="flex items-start justify-between gap-4 mb-3">
+              <div className="flex-1">
+                <p className="text-xs text-[#5c5c5c] mb-1.5">Step {rateStep} of 3</p>
+                <div className="step-progress" aria-hidden="true">
+                  <span className={rateStep >= 1 ? 'active' : ''} />
+                  <span className={rateStep >= 2 ? 'active' : ''} />
+                  <span className={rateStep >= 3 ? 'active' : ''} />
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRateModalOpen(false)}
+                className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100"
+                aria-label="Close rating modal"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {rateStep === 1 && (
+              <div>
+                <h3 className="text-xl font-bold text-[#111111]">What would you like to rate?</h3>
+                <p className="text-xs text-[#5c5c5c] mt-0.5 mb-4">Near {projectName}</p>
+
+                <div className="space-y-2.5">
+                  {SURROUNDINGS_RATE_ITEMS.map((item) => {
+                    const summary = getLocalRatingSummary(item.id);
+                    const selected = rateItemId === item.id;
+                    return (
+                      <label
+                        key={item.id}
+                        className={`flow-choice flex items-center gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${
+                          selected ? 'border-[#111111] bg-slate-50' : 'border-[#e5e5e5] hover:border-slate-400'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="surroundings-rate-item"
+                          value={item.id}
+                          checked={selected}
+                          onChange={() => setRateItemId(item.id)}
+                          className="w-4 h-4 accent-[#111111]"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-[#111111]">{item.label}</div>
+                          <div className="text-xs text-[#5c5c5c]">
+                            {item.subtitle} · {summary ? `now ${summary.avg} / 5` : 'no ratings yet'}
+                          </div>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-start gap-2.5 text-xs text-[#5c5c5c]">
+                  <span className="inline-flex items-center justify-center w-4 h-4 rounded-full border border-slate-400 text-[10px] font-bold shrink-0 mt-0.5">
+                    i
+                  </span>
+                  <span>Noise and air quality come from live sensors, so they aren&apos;t rated here.</span>
+                </div>
+
+                <div className="mt-5 flex justify-end">
+                  <button
+                    type="button"
+                    disabled={!rateItemId}
+                    onClick={() => setRateStep(2)}
+                    className="button button--primary disabled:opacity-40"
+                  >
+                    Continue
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {rateStep === 2 && (
+              <div>
+                <h3 className="text-xl font-bold text-[#111111]">
+                  How is {SURROUNDINGS_RATE_ITEMS.find((i) => i.id === rateItemId)?.label.toLowerCase()}?
+                </h3>
+                <p className="text-xs text-[#5c5c5c] mt-0.5 mb-4">Near {projectName}</p>
+
+                <div className="space-y-4">
+                  <div>
+                    <p className="text-xs font-semibold text-[#111111] mb-2">Your rating</p>
+                    <div className="grid grid-cols-5 gap-2">
+                      {SURROUNDINGS_SCORE_OPTIONS.map((opt) => {
+                        const active = rateScore === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setRateScore(opt.value)}
+                            className={`py-2.5 px-1 rounded-xl border text-center transition-colors ${
+                              active
+                                ? 'bg-[#111111] text-white border-[#111111]'
+                                : 'bg-white text-[#111111] border-[#e5e5e5] hover:border-slate-400'
+                            }`}
+                          >
+                            <div className="text-base font-bold leading-tight">{opt.value}</div>
+                            <div className={`text-[11px] ${active ? 'text-white/80' : 'text-[#5c5c5c]'}`}>{opt.label}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="text-xs font-semibold text-[#111111] mb-2">What stands out? (optional, pick any)</p>
+                    <div className="flex flex-wrap gap-2">
+                      {SURROUNDINGS_STANDOUT_TAGS.map((tag) => {
+                        const active = rateTags.includes(tag);
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            onClick={() => toggleRateTag(tag)}
+                            className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+                              active
+                                ? 'bg-[#111111] text-white border-[#111111]'
+                                : 'bg-white text-[#111111] border-[#e5e5e5] hover:border-slate-400'
+                            }`}
+                          >
+                            {tag}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="surroundings-rate-comment" className="block text-xs font-semibold text-[#111111] mb-1.5">
+                      Add a comment (optional)
+                    </label>
+                    <textarea
+                      id="surroundings-rate-comment"
+                      rows={3}
+                      maxLength={280}
+                      value={rateComment}
+                      onChange={(e) => setRateComment(e.target.value)}
+                      placeholder="What should future residents know?"
+                      className="w-full rounded-xl border border-[#e5e5e5] px-3 py-2 text-xs text-[#111111] focus:outline-none focus:border-[#111111]"
+                    />
+                    <p className="text-[11px] text-[#5c5c5c] mt-1">{rateComment.length} / 280</p>
+                  </div>
+
+                  <div>
+                    <p className="text-xs font-semibold text-[#111111] mb-2">You are a</p>
+                    <div className="flex gap-2">
+                      {(['Resident', 'Visitor'] as const).map((role) => (
+                        <button
+                          key={role}
+                          type="button"
+                          onClick={() => setRateRole(role)}
+                          className={`px-4 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                            rateRole === role
+                              ? 'bg-[#111111] text-white border-[#111111]'
+                              : 'bg-white text-[#111111] border-[#e5e5e5] hover:border-slate-400'
+                          }`}
+                        >
+                          {role}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-6 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setRateStep(1)}
+                    className="button button--secondary"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    disabled={rateScore == null}
+                    onClick={handleRateSubmit}
+                    className="button button--primary disabled:opacity-40"
+                  >
+                    Submit rating
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {rateStep === 3 && (
+              <div>
+                <h3 className="text-xl font-bold text-[#111111]">Thanks for rating</h3>
+
+                <div className="my-5 flex justify-center">
+                  <div className="w-12 h-12 rounded-full bg-[#111111] text-white flex items-center justify-center">
+                    <CheckCircle2 size={24} />
+                  </div>
+                </div>
+
+                <p className="text-sm text-[#111111] mb-3">Your rating has been saved on this device.</p>
+
+                <div className="p-4 rounded-xl border border-[#e5e5e5] bg-white space-y-1">
+                  <p className="text-xs text-[#5c5c5c]">
+                    {SURROUNDINGS_RATE_ITEMS.find((i) => i.id === rateItemId)?.label} · {rateRole}
+                  </p>
+                  <p className="text-sm text-[#111111]">
+                    <strong className="text-base font-bold">
+                      {SURROUNDINGS_SCORE_OPTIONS.find((o) => o.value === rateScore)?.label}
+                    </strong>{' '}
+                    {rateScore} / 5
+                  </p>
+                  {rateTags.length > 0 && (
+                    <p className="text-xs text-[#333333]">{rateTags.join(' · ')}</p>
+                  )}
+                  {rateComment.trim() && (
+                    <p className="text-xs text-[#5c5c5c] pt-1">{rateComment.trim()}</p>
+                  )}
+                </div>
+
+                <p className="text-[11px] text-[#5c5c5c] mt-3">
+                  Ratings will be published when the review service is connected.
+                </p>
+
+                <div className="mt-6 flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRateStep(1);
+                      setRateItemId('');
+                      setRateScore(null);
+                      setRateTags([]);
+                      setRateComment('');
+                    }}
+                    className="button button--secondary"
+                  >
+                    Rate something else
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRateModalOpen(false)}
+                    className="button button--primary"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
