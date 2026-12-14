@@ -54,15 +54,12 @@ const NEIGHBOURHOOD_CATEGORIES = [
 ];
 
 const SECTIONS = [
-  { id: 'neighbourhood', label: 'Surroundings' },
-  { id: 'liveability', label: 'Liveability' },
-  { id: 'commute', label: 'My Commute' },
-  { id: 'master-plan', label: 'Master plan' },
-  { id: 'towers', label: 'Towers & blocks' },
-  { id: 'units', label: 'Unit plans & pricing' },
-  { id: 'amenities', label: 'Amenities' },
-  { id: 'sustainability', label: 'Sustainability' },
-  { id: 'safety', label: 'Safety & security' }
+  { id: 'neighbourhood', label: 'Location', groupIds: ['neighbourhood', 'liveability', 'commute'] },
+  { id: 'master-plan', label: 'Master plan', groupIds: ['master-plan'] },
+  { id: 'towers', label: 'Towers/Blocks', groupIds: ['towers'] },
+  { id: 'units', label: 'Unit plans & pricing', groupIds: ['units'] },
+  { id: 'amenities', label: 'Facilities', groupIds: ['amenities', 'sustainability', 'safety'] },
+  { id: 'developers', label: 'Developers', groupIds: ['developers'] }
 ];
 
 export const PropertyDetailPage: React.FC = () => {
@@ -83,6 +80,7 @@ export const PropertyDetailPage: React.FC = () => {
   const [viewAllAmenities, setViewAllAmenities] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
+  const [descExpanded, setDescExpanded] = useState(false);
 
   // Modals state
   const [floorModalUnit, setFloorModalUnit] = useState<any | null>(null);
@@ -158,13 +156,16 @@ export const PropertyDetailPage: React.FC = () => {
     const handleScroll = () => {
       const scrollPos = window.scrollY + 120;
       for (const sec of SECTIONS) {
-        const el = document.getElementById(sec.id);
-        if (el) {
-          const top = el.offsetTop;
-          const height = el.offsetHeight;
-          if (scrollPos >= top && scrollPos < top + height) {
-            setActiveSection(sec.id);
-            break;
+        const idsToCheck = sec.groupIds || [sec.id];
+        for (const subId of idsToCheck) {
+          const el = document.getElementById(subId);
+          if (el) {
+            const top = el.offsetTop;
+            const height = el.offsetHeight;
+            if (scrollPos >= top && scrollPos < top + height) {
+              setActiveSection(sec.id);
+              return;
+            }
           }
         }
       }
@@ -484,7 +485,7 @@ export const PropertyDetailPage: React.FC = () => {
   }
 
   return (
-    <div className="bg-[#fcfcfc] text-[#111111]">
+    <div className="bg-white text-[#111111]">
       {/* Detail Page Hero Header Container */}
       <div className="page-container" style={{ paddingTop: '24px' }}>
         {property && property.status !== 'published' && (
@@ -565,24 +566,38 @@ export const PropertyDetailPage: React.FC = () => {
             <p className="text-xs text-[#5c5c5c] mt-1">
               {projectLocality}
             </p>
+            {(property?.overview || property?.description) && (
+              <div className={`description max-w-2xl mt-2 ${descExpanded ? 'is-expanded' : ''}`}>
+                <p className="text-sm text-[#444] leading-relaxed">
+                  {property.overview || property.description}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setDescExpanded((v) => !v)}
+                  className="text-button read-more text-xs mt-1 cursor-pointer"
+                >
+                  {descExpanded ? '− Show less' : '+ Read more'}
+                </button>
+              </div>
+            )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {!isBuilderViewer ? (
               <>
                 <button
                   type="button"
                   onClick={handleToggleSave}
                   disabled={saveBusy}
-                  className="px-4 py-2 rounded-md border border-[#ddd] bg-white text-xs font-semibold text-[#111] hover:bg-[#f7f7f7] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                  className="px-4 py-2.5 rounded-md border border-[#ddd] bg-white text-xs font-semibold text-[#111] hover:bg-[#f7f7f7] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
                 >
-                  <Bookmark size={15} fill={isSaved ? '#10261a' : 'none'} />
+                  <Bookmark size={15} fill={isSaved ? '#111111' : 'none'} />
                   <span>{isSaved ? 'Saved' : 'Save project'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setContactModalOpen(true)}
-                  className="px-4 py-2 rounded-md bg-[#10261a] text-white text-xs font-semibold hover:bg-[#1e6b3a] flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="px-4 py-2.5 rounded-md bg-[#111111] text-white text-xs font-semibold hover:bg-[#27272a] flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <PhoneCall size={14} />
                   <span>Talk to the developer</span>
@@ -616,6 +631,9 @@ export const PropertyDetailPage: React.FC = () => {
             <span>View all images</span>
           </button>
         </div>
+        <p className="mt-2 text-[11px] text-[#6b7280]">
+          Project details, plans and prices provided by the builder.
+        </p>
 
         {/* Key Facts Metric Strip */}
         <div className="key-facts">
@@ -686,9 +704,20 @@ export const PropertyDetailPage: React.FC = () => {
         <div className="main-column">
 
           {/* ======================================================== */}
-          {/* SECTION 1: NEIGHBOURHOOD                                 */}
+          {/* SECTION 1: LOCATION (Surroundings, Liveability, Commute) */}
           {/* ======================================================== */}
           <section id="neighbourhood" className="neighbourhood">
+            <div className="pills mb-4" aria-label="Location subsections">
+              <button type="button" className="pill is-selected" onClick={() => scrollToSection('neighbourhood')}>
+                Surroundings
+              </button>
+              <button type="button" className="pill" onClick={() => scrollToSection('liveability')}>
+                Liveability
+              </button>
+              <button type="button" className="pill" onClick={() => scrollToSection('commute')}>
+                My Commute
+              </button>
+            </div>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
               <div className="space-y-1">
                 <h2 className="text-2xl font-heading font-bold text-[#111111]">Surroundings</h2>
@@ -1436,6 +1465,17 @@ export const PropertyDetailPage: React.FC = () => {
           {/* SECTION 7: AMENITIES                                     */}
           {/* ======================================================== */}
           <section id="amenities" className="amenities">
+            <div className="pills mb-4" aria-label="Facilities subsections">
+              <button type="button" className="pill is-selected" onClick={() => scrollToSection('amenities')}>
+                Amenities
+              </button>
+              <button type="button" className="pill" onClick={() => scrollToSection('sustainability')}>
+                Sustainability
+              </button>
+              <button type="button" className="pill" onClick={() => scrollToSection('safety')}>
+                Safety &amp; security
+              </button>
+            </div>
             <div className="space-y-1 mb-6">
               <h2 className="text-2xl font-heading font-bold text-[#111111]">Amenities</h2>
               <p className="text-xs text-[#5c5c5c]">
@@ -1628,35 +1668,99 @@ export const PropertyDetailPage: React.FC = () => {
             />
           </section>
 
+          {/* ======================================================== */}
+          {/* SECTION 10: DEVELOPERS                                   */}
+          {/* ======================================================== */}
+          <section id="developers" className="pt-8 border-t border-[#e5e7eb]">
+            <div className="mb-5">
+              <h2 className="text-2xl font-heading font-bold text-[#111111]">Developers</h2>
+              <p className="text-xs text-[#5c5c5c]">Developer and project overview from verified listing details.</p>
+            </div>
+            <div className="p-6 rounded-xl border border-[#e5e7eb] bg-white space-y-5">
+              <div className="flex items-start gap-4">
+                <div className="w-12 h-12 rounded-xl bg-[#f7f7f8] border border-[#e5e7eb] flex items-center justify-center font-heading font-bold text-sm text-[#111111] shrink-0">
+                  {(property?.seller_name || 'DV').slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-[#111111]">{property?.seller_name || 'Developer'}</h3>
+                  <p className="text-xs text-[#5c5c5c]">Developer of this project</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-[#eeeeee] text-xs">
+                <div>
+                  <p className="text-[#6b7280]">Project location</p>
+                  <p className="font-semibold text-[#111111] mt-0.5">{property?.locality || '—'}, {property?.city || ''}</p>
+                </div>
+                <div>
+                  <p className="text-[#6b7280]">Project status</p>
+                  <p className="font-semibold text-[#111111] mt-0.5">{projectStatus}</p>
+                </div>
+                <div>
+                  <p className="text-[#6b7280]">Configurations</p>
+                  <p className="font-semibold text-[#111111] mt-0.5">{unitBhkOptions.length > 0 ? unitBhkOptions.join(', ') : 'Not provided'}</p>
+                </div>
+                <div>
+                  <p className="text-[#6b7280]">Homes</p>
+                  <p className="font-semibold text-[#111111] mt-0.5">{projectUnits}</p>
+                </div>
+              </div>
+              {!isBuilderViewer && (
+                <div className="flex flex-wrap gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setContactModalOpen(true)}
+                    className="px-4 py-2 rounded-md bg-[#111111] text-white text-xs font-semibold hover:bg-[#27272a] cursor-pointer"
+                  >
+                    Talk to the developer
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+
         </div>
 
         {/* ======================================================== */}
         {/* RIGHT COLUMN: STICKY PROJECT CARD & SYSTEM B TRIGGER     */}
         {/* ======================================================== */}
         <aside className="sidebar">
-          <article className="project-card">
-            <div className="project-card-content space-y-3">
-              <span className="logo-placeholder">{property?.seller_name || 'Developer'}</span>
-              <p className="text-xs text-[#5c5c5c]">Direct developer &amp; intelligence actions</p>
-              <div className="pt-2 space-y-2">
+          <article className="project-card overflow-hidden rounded-xl border border-[#e5e7eb] bg-white">
+            <div className="h-36 w-full bg-[#f7f7f8] overflow-hidden">
+              <AuthorizedImage
+                src={heroPhoto}
+                alt="Project preview"
+                className="w-full h-full object-cover"
+              />
+            </div>
+            <div className="project-card-content p-4 space-y-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-lg bg-[#f7f7f8] border border-[#e5e7eb] flex items-center justify-center font-bold text-xs text-[#111111] shrink-0">
+                  {(property?.seller_name || 'DV').slice(0, 2).toUpperCase()}
+                </span>
+                <div className="min-w-0">
+                  <span className="text-xs font-semibold text-[#111111] block truncate">by {property?.seller_name || 'Developer'}</span>
+                  <p className="text-[11px] text-[#6b7280]">Direct developer actions</p>
+                </div>
+              </div>
+              <div className="pt-1 space-y-2">
                 {!isBuilderViewer && (
                   <>
                     <button
                       type="button"
-                      className="button button--primary w-full"
+                      className="w-full py-2.5 px-3 rounded-md bg-[#111111] hover:bg-[#27272a] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                       onClick={() => setContactModalOpen(true)}
                     >
-                      <PhoneCall size={16} />
+                      <PhoneCall size={14} />
                       <span>Talk to the developer</span>
                     </button>
 
                     <button
                       type="button"
-                      className="button button--secondary w-full disabled:opacity-60"
+                      className="w-full py-2.5 px-3 rounded-md border border-[#d4d4d8] bg-white hover:bg-[#f7f7f8] text-[#111111] text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
                       onClick={handleToggleSave}
                       disabled={saveBusy}
                     >
-                      <Bookmark size={16} fill={isSaved ? 'currentColor' : 'none'} />
+                      <Bookmark size={14} fill={isSaved ? 'currentColor' : 'none'} />
                       <span>{isSaved ? 'Project saved' : 'Save project'}</span>
                     </button>
                   </>
@@ -1672,10 +1776,10 @@ export const PropertyDetailPage: React.FC = () => {
 
                 <button
                   type="button"
-                  className="w-full py-2.5 px-3 rounded-lg bg-[#eef7f1] text-[#1e6b3a] font-semibold text-xs border border-[#bfddc9] hover:bg-[#8bcaa0]/20 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="w-full py-2.5 px-3 rounded-md bg-[#f7f7f8] text-[#111111] font-semibold text-xs border border-[#e5e7eb] hover:bg-[#eeeeee] flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   onClick={() => setAiAssistantOpen(true)}
                 >
-                  <Bot size={16} />
+                  <Bot size={14} />
                   <span>Ask Property Intelligence Agent</span>
                 </button>
               </div>
@@ -1691,9 +1795,9 @@ export const PropertyDetailPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setAiAssistantOpen(true)}
-          className="px-5 py-3 rounded-full bg-[#10261a] hover:bg-[#1e6b3a] text-white text-xs font-semibold shadow-lg border border-[#8bcaa0]/40 flex items-center gap-2.5 transition-all hover:scale-105 cursor-pointer"
+          className="px-5 py-3 rounded-full bg-[#111111] hover:bg-[#27272a] text-white text-xs font-semibold shadow-lg border border-white/15 flex items-center gap-2.5 transition-all hover:scale-105 cursor-pointer"
         >
-          <span className="w-5 h-5 rounded-full bg-[#8bcaa0] text-[#10261a] flex items-center justify-center font-bold text-[10px]">
+          <span className="w-5 h-5 rounded-full bg-white text-[#111111] flex items-center justify-center font-bold text-[10px]">
             AI
           </span>
           <span>Ask Property Intelligence Agent</span>

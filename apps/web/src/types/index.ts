@@ -94,6 +94,7 @@ export interface Property {
   maintenance_charges?: string | null;
   availability_date: string;
   description: string;
+  overview?: string | null;
   amenities: string[];
   utilities: string[];
   floors?: number | null;
