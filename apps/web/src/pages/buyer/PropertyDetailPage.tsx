@@ -44,7 +44,9 @@ import {
   Flame,
   UserCheck,
   Video,
-  AlertTriangle
+  AlertTriangle,
+  LayoutGrid,
+  Map as MapIcon
 } from 'lucide-react';
 
 const NEIGHBOURHOOD_CATEGORIES = [
@@ -74,6 +76,7 @@ export const PropertyDetailPage: React.FC = () => {
   // Navigation and active section spy
   const [activeSection, setActiveSection] = useState('neighbourhood');
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [surroundingsViewMode, setSurroundingsViewMode] = useState<'grid' | 'map'>('grid');
   const [mapConcernOpen, setMapConcernOpen] = useState(false);
   const [selectedUnitBhk, setSelectedUnitBhk] = useState<string>('all');
   const [amenityFilter, setAmenityFilter] = useState<'All' | 'Indoor' | 'Outdoor'>('All');
@@ -329,39 +332,114 @@ export const PropertyDetailPage: React.FC = () => {
     }
   };
 
+  const mapOsmToPill = (cat?: string, ptype?: string): string => {
+    const t = (ptype || '').toLowerCase();
+    const c = (cat || '').toLowerCase();
+    if (t.includes('station') || t.includes('subway')) return 'Metro stations';
+    if (t.includes('bus') || c.includes('transport')) return 'Bus stops';
+    if (c.includes('education') || t.includes('school') || t.includes('college') || t.includes('university')) return 'Schools';
+    if (c.includes('daily') || t.includes('supermarket') || t.includes('grocery') || t.includes('convenience') || t.includes('mall')) return 'Groceries';
+    if (c.includes('health') || t.includes('hospital') || t.includes('clinic') || t.includes('pharmacy')) return 'Pharmacies & clinics';
+    if (t.includes('restaurant') || t.includes('cafe') || t.includes('food')) return 'Cafés & restaurants';
+    if (t.includes('park') || t.includes('garden')) return 'Parks';
+    if (t.includes('cycle')) return 'Cycle tracks';
+    return 'Culture & leisure';
+  };
+
+  const osmPoisForMap = useMemo(() => {
+    const cats = property?.surroundings?.categories;
+    if (!cats || typeof cats !== 'object') return [];
+    const list: any[] = [];
+    Object.entries(cats as Record<string, any[]>).forEach(([cat, items]) => {
+      if (!Array.isArray(items)) return;
+      items.forEach((it: any) => {
+        if (it?.name && it?.latitude != null && it?.longitude != null) {
+          list.push({
+            id: it.place_id || it.id || it.name,
+            name: it.name,
+            category: cat,
+            type: it.type,
+            latitude: Number(it.latitude),
+            longitude: Number(it.longitude),
+            distance_meters: it.distance_meters,
+            distance_km: it.distance_km,
+          });
+        }
+      });
+    });
+    return list;
+  }, [property]);
+
   const displayedPlaces: [string, string, string][] = useMemo(() => {
+    const out: [string, string, string][] = [];
+    const seen = new Set<string>();
+
     const neighbourhoodPts = builderPoints.filter((p: any) => (p.point_type || 'neighbourhood') === 'neighbourhood');
     if (neighbourhoodPts.length > 0) {
       const filtered = selectedCategory === 'All'
         ? neighbourhoodPts
         : neighbourhoodPts.filter((p: any) => mapBuilderCatToPill(p.category) === selectedCategory);
-      return filtered.map((p: any) => {
+      filtered.forEach((p: any) => {
         const timePart = !p.route_unavailable && p.driving_minutes != null ? `${p.driving_minutes} min drive` : null;
         const subtitle = [p.category, p.note, timePart].filter(Boolean).join(' · ') || 'Nearby place';
         const dist = p.route_unavailable || p.road_distance_km == null ? '—' : `${p.road_distance_km}`;
-        return [p.name, subtitle, dist];
+        const key = String(p.name || '').toLowerCase();
+        if (key && !seen.has(key)) {
+          seen.add(key);
+          out.push([p.name, subtitle, dist]);
+        }
       });
-    }
-
-    const np = (property?.modules_data?.neighbourhood_places || {}) as Record<string, [string, string, string][]>;
-    if (selectedCategory === 'All') {
-      const all: [string, string, string][] = [];
-      const seen = new Set<string>();
-      Object.values(np).forEach((arr) => {
+    } else {
+      const np = (property?.modules_data?.neighbourhood_places || {}) as Record<string, [string, string, string][]>;
+      if (selectedCategory === 'All') {
+        Object.values(np).forEach((arr) => {
+          if (Array.isArray(arr)) {
+            arr.forEach((item) => {
+              if (Array.isArray(item) && item[0] && !seen.has(item[0].toLowerCase())) {
+                seen.add(item[0].toLowerCase());
+                out.push(item);
+              }
+            });
+          }
+        });
+      } else {
+        const arr = np[selectedCategory] || (selectedCategory === 'Groceries' ? np['Daily Needs'] : undefined);
         if (Array.isArray(arr)) {
           arr.forEach((item) => {
-            if (Array.isArray(item) && item[0] && !seen.has(item[0])) {
-              seen.add(item[0]);
-              all.push(item);
+            if (Array.isArray(item) && item[0] && !seen.has(item[0].toLowerCase())) {
+              seen.add(item[0].toLowerCase());
+              out.push(item);
             }
           });
         }
-      });
-      return all;
+      }
     }
-    if (Array.isArray(np[selectedCategory])) return np[selectedCategory];
-    if (selectedCategory === 'Groceries' && Array.isArray(np['Daily Needs'])) return np['Daily Needs'];
-    return [];
+
+    // Also surface real persisted OpenStreetMap places from property.surroundings.categories
+    const osmCats = property?.surroundings?.categories;
+    if (osmCats && typeof osmCats === 'object') {
+      const osmMatches: Array<{ name: string; subtitle: string; dist: string; distNum: number }> = [];
+      Object.entries(osmCats as Record<string, any[]>).forEach(([cat, items]) => {
+        if (!Array.isArray(items)) return;
+        items.forEach((it: any) => {
+          if (!it?.name) return;
+          const pill = mapOsmToPill(cat, it.type);
+          if (selectedCategory !== 'All' && pill !== selectedCategory) return;
+          const key = String(it.name).toLowerCase();
+          if (seen.has(key)) return;
+          seen.add(key);
+          const distNum = Number(it.distance_km ?? 99);
+          const sub = [it.type ? String(it.type).replace(/_/g, ' ') : cat, 'OpenStreetMap'].filter(Boolean).join(' · ');
+          osmMatches.push({ name: it.name, subtitle: sub, dist: it.distance_km != null ? `${it.distance_km}` : '—', distNum });
+        });
+      });
+      osmMatches.sort((a, b) => a.distNum - b.distNum);
+      osmMatches.slice(0, selectedCategory === 'All' ? 12 : 8).forEach((m) => {
+        out.push([m.name, m.subtitle, m.dist]);
+      });
+    }
+
+    return out;
   }, [property, selectedCategory, builderPoints]);
 
   const liveabilityPoints = useMemo(
@@ -723,32 +801,58 @@ export const PropertyDetailPage: React.FC = () => {
           {/* SECTION 1: LOCATION (Surroundings, Liveability, Commute) */}
           {/* ======================================================== */}
           <section id="neighbourhood" className="neighbourhood">
-            <div className="pills mb-4" aria-label="Location subsections">
-              <button type="button" className="pill is-selected" onClick={() => scrollToSection('neighbourhood')}>
-                Surroundings
-              </button>
-              <button type="button" className="pill" onClick={() => scrollToSection('liveability')}>
-                Liveability
-              </button>
-              <button type="button" className="pill" onClick={() => scrollToSection('commute')}>
-                My Commute
-              </button>
+            <div className="mb-6">
+              <h2 className="text-3xl font-heading font-bold text-[#111111]">Location</h2>
+              <p className="text-xs text-[#5c5c5c] mt-1">
+                Get to know the address, neighbourhood and the area around {projectName}.
+              </p>
+              <div className="pills mt-4" aria-label="Location subsections">
+                <button type="button" className="pill" onClick={() => scrollToSection('neighbourhood')}>
+                  Surroundings
+                </button>
+                <button type="button" className="pill" onClick={() => scrollToSection('liveability')}>
+                  Liveability
+                </button>
+                <button type="button" className="pill" onClick={() => scrollToSection('commute')}>
+                  My Commute
+                </button>
+              </div>
             </div>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
               <div className="space-y-1">
-                <h2 className="text-2xl font-heading font-bold text-[#111111]">Surroundings</h2>
+                <h3 className="text-xl font-heading font-bold text-[#111111]">Surroundings</h3>
                 <p className="text-xs text-[#5c5c5c]">
                   Everything you need day to day, and how far each place is from the main gate.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setMapConcernOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold shrink-0 cursor-pointer"
-              >
-                <AlertTriangle size={13} />
-                <span>Report Map / Area Concern</span>
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setMapConcernOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold cursor-pointer"
+                >
+                  <AlertTriangle size={13} />
+                  <span>Report Map / Area Concern</span>
+                </button>
+                <div className="view-toggle" role="group" aria-label="Surroundings view mode">
+                  <button
+                    type="button"
+                    aria-label="Grid view"
+                    onClick={() => setSurroundingsViewMode('grid')}
+                    className={`icon-button ${surroundingsViewMode === 'grid' ? 'selected' : ''}`}
+                  >
+                    <LayoutGrid size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Map view"
+                    onClick={() => setSurroundingsViewMode('map')}
+                    className={`icon-button ${surroundingsViewMode === 'map' ? 'selected' : ''}`}
+                  >
+                    <MapIcon size={16} />
+                  </button>
+                </div>
+              </div>
             </div>
 
             {/* Category Pills */}
@@ -765,8 +869,18 @@ export const PropertyDetailPage: React.FC = () => {
               ))}
             </div>
 
-            {/* Place Cards Grid */}
-            {displayedPlaces.length > 0 ? (
+            {/* Place Cards Grid or Interactive Map */}
+            {surroundingsViewMode === 'map' ? (
+              <div className="rounded-xl overflow-hidden border border-[#e5e7eb] bg-white">
+                <PropertyMap
+                  latitude={Number(property?.latitude || 0)}
+                  longitude={Number(property?.longitude || 0)}
+                  propertyName={projectName}
+                  pois={osmPoisForMap}
+                  height="360px"
+                />
+              </div>
+            ) : displayedPlaces.length > 0 ? (
               <div className="place-cards">
                 {displayedPlaces.map(([name, subtitle, distance]) => {
                   const auditMatch = Array.isArray(property?.surroundings?.audit?.claim_audits)
@@ -1481,19 +1595,25 @@ export const PropertyDetailPage: React.FC = () => {
           {/* SECTION 7: AMENITIES                                     */}
           {/* ======================================================== */}
           <section id="amenities" className="amenities">
-            <div className="pills mb-4" aria-label="Facilities subsections">
-              <button type="button" className="pill is-selected" onClick={() => scrollToSection('amenities')}>
-                Amenities
-              </button>
-              <button type="button" className="pill" onClick={() => scrollToSection('sustainability')}>
-                Sustainability
-              </button>
-              <button type="button" className="pill" onClick={() => scrollToSection('safety')}>
-                Safety &amp; security
-              </button>
+            <div className="mb-6">
+              <h2 className="text-3xl font-heading font-bold text-[#111111]">Facilities</h2>
+              <p className="text-xs text-[#5c5c5c] mt-1">
+                Everyday amenities, sustainability systems, and security inside the community.
+              </p>
+              <div className="pills mt-4" aria-label="Facilities subsections">
+                <button type="button" className="pill" onClick={() => scrollToSection('amenities')}>
+                  Amenities
+                </button>
+                <button type="button" className="pill" onClick={() => scrollToSection('sustainability')}>
+                  Sustainability
+                </button>
+                <button type="button" className="pill" onClick={() => scrollToSection('safety')}>
+                  Safety &amp; security
+                </button>
+              </div>
             </div>
             <div className="space-y-1 mb-6">
-              <h2 className="text-2xl font-heading font-bold text-[#111111]">Amenities</h2>
+              <h3 className="text-xl font-heading font-bold text-[#111111]">Amenities</h3>
               <p className="text-xs text-[#5c5c5c]">
                 Everything you can use every day without stepping outside the gates.
               </p>
