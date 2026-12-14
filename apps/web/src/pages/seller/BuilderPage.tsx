@@ -49,8 +49,11 @@ export const BuilderPage: React.FC = () => {
   const [isDirty, setIsDirty] = useState<boolean>(false);
   const [conflictLatest, setConflictLatest] = useState<any | null>(null);
   const [showMissingChecklist, setShowMissingChecklist] = useState<boolean>(false);
+  const [highlightPublishUpdate, setHighlightPublishUpdate] = useState<boolean>(false);
   const [existingProperties, setExistingProperties] = useState<any[]>([]);
   const autosaveTimerRef = useRef<number | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+  const topActionsRef = useRef<HTMLDivElement | null>(null);
   const versionRef = useRef<number>(1);
   const savedPropertyIdRef = useRef<number | null>(null);
   const inFlightSaveRef = useRef<Promise<number | null> | null>(null);
@@ -546,7 +549,20 @@ export const BuilderPage: React.FC = () => {
         const now = new Date();
         setSavedAtLabel(now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
         if (!silent) {
-          showToast(`Saved "${projectName}" (ID #${propId}) as Draft.`);
+          if (savedResp?.status === 'published' || savedResp?.has_unpublished_changes) {
+            setHighlightPublishUpdate(true);
+            if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+            highlightTimerRef.current = window.setTimeout(() => {
+              setHighlightPublishUpdate(false);
+            }, 8000);
+            if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+            topActionsRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+            showToast(`Saved changes! Click "Update & Publish" at the top to make them live.`);
+          } else {
+            showToast(`Saved "${projectName}" (ID #${propId}) as Draft.`);
+          }
           loadPropertyList();
         }
         return propId;
@@ -611,10 +627,19 @@ export const BuilderPage: React.FC = () => {
     const propId = await handleSave(false, true);
     if (!propId) return;
     try {
-      const pub = await propertyApi.publishProperty(propId, version);
-      setPropertyStatus((pub.status as 'draft' | 'pending_review' | 'published') || 'pending_review');
+      const pubVer = typeof versionRef.current === 'number' ? versionRef.current : typeof version === 'number' ? version : undefined;
+      const pub = await propertyApi.publishProperty(propId, pubVer);
+      setPropertyStatus((pub.status as 'draft' | 'pending_review' | 'published' | 'rejected' | 'suspended') || 'pending_review');
       setHasUnpublishedChanges(false);
-      if ((pub as any).version != null) setVersion((pub as any).version);
+      setHighlightPublishUpdate(false);
+      if (highlightTimerRef.current) {
+        window.clearTimeout(highlightTimerRef.current);
+        highlightTimerRef.current = null;
+      }
+      if ((pub as any).version != null) {
+        versionRef.current = (pub as any).version;
+        setVersion((pub as any).version);
+      }
       showToast('Published live! Your listing is now visible to customers.');
       await loadPropertyList();
     } catch (err: any) {
@@ -980,7 +1005,7 @@ export const BuilderPage: React.FC = () => {
       )}
 
       {/* Page Title Header matching Image 1 */}
-      <div className="px-8 pt-6 pb-2 space-y-3">
+      <div ref={topActionsRef} className="px-8 pt-6 pb-2 space-y-3">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <h1 className="text-xl font-bold font-heading text-[#111111]">
             {savedPropertyId ? `Edit Property: ${projectName || `#${savedPropertyId}`}` : 'Create Property'}
@@ -1039,9 +1064,14 @@ export const BuilderPage: React.FC = () => {
                 type="button"
                 disabled={isSaving}
                 onClick={handlePublishChangesNow}
-                className="px-3.5 py-1.5 rounded-md bg-blue-700 text-white text-xs font-semibold hover:bg-blue-800 cursor-pointer"
+                className={`px-4 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  highlightPublishUpdate
+                    ? 'bg-amber-600 text-white hover:bg-amber-700 ring-4 ring-amber-300 shadow-lg animate-pulse'
+                    : 'bg-blue-700 text-white hover:bg-blue-800 shadow-sm'
+                }`}
               >
-                Publish changes
+                <CheckCircle size={14} />
+                <span>Update &amp; Publish</span>
               </button>
             )}
             {propertyStatus === 'published' && (
@@ -1054,28 +1084,28 @@ export const BuilderPage: React.FC = () => {
                 Unpublish
               </button>
             )}
-            <button
-              type="button"
-              disabled={isSaving || !completeness.complete || (propertyStatus === 'published' && !hasUnpublishedChanges)}
-              title={
-                propertyStatus === 'published' && !hasUnpublishedChanges
-                  ? 'Listing is live'
-                  : !completeness.complete
-                  ? `Missing ${completeness.missing.length} required items`
-                  : 'Open summary and publish listing'
-              }
-              onClick={handlePublishClick}
-              className="px-4 py-1.5 rounded-md bg-[#10261a] text-white text-xs font-semibold hover:bg-[#1e6b3a] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <CheckCircle size={14} />
-              <span>
-                {propertyStatus === 'published' && !hasUnpublishedChanges
-                  ? 'Published ✓'
-                  : propertyStatus === 'published' && hasUnpublishedChanges
-                  ? 'Update Live Listing'
-                  : 'Publish Listing'}
-              </span>
-            </button>
+            {!(propertyStatus === 'published' && hasUnpublishedChanges) && (
+              <button
+                type="button"
+                disabled={isSaving || !completeness.complete || (propertyStatus === 'published' && !hasUnpublishedChanges)}
+                title={
+                  propertyStatus === 'published' && !hasUnpublishedChanges
+                    ? 'Listing is live'
+                    : !completeness.complete
+                    ? `Missing ${completeness.missing.length} required items`
+                    : 'Open summary and publish listing'
+                }
+                onClick={handlePublishClick}
+                className="px-4 py-1.5 rounded-md bg-[#10261a] text-white text-xs font-semibold hover:bg-[#1e6b3a] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <CheckCircle size={14} />
+                <span>
+                  {propertyStatus === 'published' && !hasUnpublishedChanges
+                    ? 'Published ✓'
+                    : 'Publish Listing'}
+                </span>
+              </button>
+            )}
             {!completeness.complete && (
               <button
                 type="button"
@@ -1093,6 +1123,21 @@ export const BuilderPage: React.FC = () => {
             )}
           </div>
         </div>
+        {propertyStatus === 'published' && hasUnpublishedChanges && highlightPublishUpdate && (
+          <div className="px-4 py-2 rounded-lg bg-amber-50 border border-amber-300 text-amber-950 text-xs flex items-center justify-between gap-3" data-testid="update-publish-callout">
+            <span>
+              <strong>Edits saved as draft.</strong> Your live listing has not been updated yet — click <strong>Update &amp; Publish</strong> above to push these changes to customers.
+            </span>
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={handlePublishChangesNow}
+              className="px-3 py-1 rounded bg-amber-600 text-white font-semibold hover:bg-amber-700 shrink-0 cursor-pointer"
+            >
+              Update &amp; Publish now
+            </button>
+          </div>
+        )}
         {conflictLatest && (
           <div className="max-w-full mx-auto px-8 py-2 bg-red-50 border-t border-red-200 flex items-center justify-between gap-3 text-xs text-red-900" data-testid="conflict-warning-banner">
             <span>Conflict detected: this property was modified in another tab (server version {conflictLatest.version}). Autosave is paused until resolved.</span>
