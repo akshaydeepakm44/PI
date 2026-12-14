@@ -434,7 +434,24 @@ export const PropertyDetailPage: React.FC = () => {
   const projectLocality = property
     ? `${property.locality || ''}, ${property.city || ''} · by ${property.seller_name || ''}`
     : 'Not provided';
-  const projectPrice = property?.asking_price || 'Not provided';
+  const projectPrice = useMemo(() => {
+    if (property?.asking_price) return property.asking_price;
+    const rawConfigs = Array.isArray(property?.modules_data?.unit_configurations)
+      ? property.modules_data.unit_configurations
+      : [];
+    const prices = rawConfigs
+      .map((u: any) => Number(String(u?.price ?? '').replace(/[^0-9.]/g, '')))
+      .filter((n: number) => Number.isFinite(n) && n > 0);
+    if (prices.length > 0) {
+      const minP = Math.min(...prices);
+      const maxP = Math.max(...prices);
+      const fmt = (n: number) => (n >= 10000000 ? `₹${(n / 10000000).toFixed(2).replace(/\.00$/, '')} Cr` : n >= 100000 ? `₹${(n / 100000).toFixed(2).replace(/\.00$/, '')} L` : `₹${n.toLocaleString()}`);
+      return minP === maxP ? fmt(minP) : `${fmt(minP)} – ${fmt(maxP)}`;
+    }
+    const baseRate = property?.modules_data?.pricing_breakdown?.base_rate;
+    if (baseRate) return `₹${Number(baseRate).toLocaleString()} / sq ft`;
+    return 'Not provided';
+  }, [property]);
   const projectStatus = property?.construction_status || 'Not provided';
   const projectPossession = property?.possession_date
     ? `Possession ${property.possession_date}`
@@ -1032,6 +1049,69 @@ export const PropertyDetailPage: React.FC = () => {
               </div>
             )}
 
+            {/* Open Space & Master Plan Area Breakdown */}
+            {(property?.modules_data?.open_space?.landscapedGreenArea ||
+              property?.modules_data?.open_space?.aboutGreenArea ||
+              property?.modules_data?.master_plan_areas?.totalBuiltUpArea ||
+              property?.modules_data?.master_plan_areas?.totalSetbackArea ||
+              property?.modules_data?.master_plan_areas?.drivewaysArea) && (
+              <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {property?.modules_data?.open_space?.landscapedGreenArea && (
+                  <div className="p-3.5 rounded-xl border border-[#e5e5e5] bg-white">
+                    <p className="text-[11px] font-semibold text-[#666]">Landscaped Green Area</p>
+                    <p className="text-sm font-bold text-[#111] mt-0.5">{property.modules_data.open_space.landscapedGreenArea}</p>
+                    {property.modules_data.open_space.aboutGreenArea && (
+                      <p className="text-xs text-[#555] mt-1">{property.modules_data.open_space.aboutGreenArea}</p>
+                    )}
+                  </div>
+                )}
+                {property?.modules_data?.master_plan_areas?.totalBuiltUpArea && (
+                  <div className="p-3.5 rounded-xl border border-[#e5e5e5] bg-white">
+                    <p className="text-[11px] font-semibold text-[#666]">Total Built-up Area</p>
+                    <p className="text-sm font-bold text-[#111] mt-0.5">{property.modules_data.master_plan_areas.totalBuiltUpArea} sq ft</p>
+                  </div>
+                )}
+                {property?.modules_data?.master_plan_areas?.totalSetbackArea && (
+                  <div className="p-3.5 rounded-xl border border-[#e5e5e5] bg-white">
+                    <p className="text-[11px] font-semibold text-[#666]">Total Setback Area</p>
+                    <p className="text-sm font-bold text-[#111] mt-0.5">{property.modules_data.master_plan_areas.totalSetbackArea} sq ft</p>
+                  </div>
+                )}
+                {property?.modules_data?.master_plan_areas?.drivewaysArea && (
+                  <div className="p-3.5 rounded-xl border border-[#e5e5e5] bg-white">
+                    <p className="text-[11px] font-semibold text-[#666]">Driveways &amp; Internal Roads</p>
+                    <p className="text-sm font-bold text-[#111] mt-0.5">{property.modules_data.master_plan_areas.drivewaysArea} sq ft</p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Project Phases */}
+            {Array.isArray(property?.modules_data?.phases) && property.modules_data.phases.length > 0 && (
+              <div className="mt-6">
+                <h3 className="text-sm font-bold text-[#111111] mb-2">Project Phases</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {property.modules_data.phases.map((ph: any, idx: number) => (
+                    <div key={idx} className="p-3.5 rounded-xl border border-[#e5e5e5] bg-white text-xs space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-[#111111]">{ph.name || `Phase ${idx + 1}`}</span>
+                        {ph.status && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#eaf6ee] text-[#10261a] font-semibold text-[11px]">
+                            {ph.status}
+                          </span>
+                        )}
+                      </div>
+                      {ph.reraNo && <p className="text-[#5c5c5c]">RERA: {ph.reraNo}</p>}
+                      <div className="flex flex-wrap gap-3 text-[#5c5c5c]">
+                        {ph.launchDate && <span>Launch: {ph.launchDate}</span>}
+                        {ph.possessionDate && <span>Possession: {ph.possessionDate}</span>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <SectionAIAnalysis
               propertyId={propertyId}
               sectionId="master-plan"
@@ -1138,9 +1218,41 @@ export const PropertyDetailPage: React.FC = () => {
                   : (property?.area ? `${property.area} ${property.area_unit || 'sq ft'}` : 'Not provided')}
               </p>
               {property?.modules_data?.offers?.[0]?.title && (
-                <span className="offer-tag">{property.modules_data.offers[0].title}</span>
+                <span className="offer-tag">
+                  {property.modules_data.offers[0].title}
+                  {property.modules_data.offers[0].valid_till ? ` (Valid till ${property.modules_data.offers[0].valid_till})` : ''}
+                </span>
               )}
             </div>
+            {property?.modules_data?.offers?.[0]?.description && (
+              <p className="mt-2 text-xs text-[#10261a] bg-[#eaf6ee] border border-[#bfddc9] rounded-lg px-3 py-2">
+                {property.modules_data.offers[0].description}
+              </p>
+            )}
+            {(() => {
+              const pb = property?.modules_data?.pricing_breakdown;
+              if (!pb || typeof pb !== 'object') return null;
+              const rows: Array<{ label: string; value: string }> = [];
+              if (pb.pricing_basis) rows.push({ label: 'Pricing Basis', value: String(pb.pricing_basis) });
+              if (pb.floor_rise) rows.push({ label: 'Floor Rise Premium', value: `₹${Number(pb.floor_rise).toLocaleString()} / sq ft` });
+              if (pb.facing_premium_price) rows.push({ label: `Facing Premium (${pb.facing_premium_dir || 'Preferred'})`, value: `₹${Number(pb.facing_premium_price).toLocaleString()} / sq ft` });
+              if (pb.view_premium_price) rows.push({ label: `View Premium (${pb.view_premium_type || 'Special'})`, value: `₹${Number(pb.view_premium_price).toLocaleString()} / sq ft` });
+              if (pb.car_parking_price) rows.push({ label: `Car Parking (${pb.car_parking_type || 'Standard'})`, value: `₹${Number(pb.car_parking_price).toLocaleString()}` });
+              if (pb.corpus_fund_amount) rows.push({ label: 'Corpus Fund', value: `₹${Number(pb.corpus_fund_amount).toLocaleString()} (${pb.corpus_fund_basis === 'lumpsum' ? 'Lump sum' : 'Per sq ft'})` });
+              if (pb.maintenance_deposit) rows.push({ label: 'Maintenance Deposit', value: String(pb.maintenance_deposit) });
+              if (pb.fsi_used) rows.push({ label: 'FSI / FAR Used', value: String(pb.fsi_used) });
+              if (rows.length === 0) return null;
+              return (
+                <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+                  {rows.map((r) => (
+                    <div key={r.label} className="p-2.5 rounded-lg border border-[#e5e5e5] bg-white">
+                      <p className="text-[11px] text-[#666]">{r.label}</p>
+                      <p className="text-xs font-bold text-[#111] mt-0.5">{r.value}</p>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
 
             {/* Configuration Filter Pills */}
             {unitBhkOptions.length > 0 && (

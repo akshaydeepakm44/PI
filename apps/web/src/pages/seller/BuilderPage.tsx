@@ -424,6 +424,22 @@ export const BuilderPage: React.FC = () => {
     },
   });
 
+  const derivedAskingPrice = useMemo(() => {
+    const prices = unitConfigurations
+      .map((u) => Number(String(u?.price ?? '').replace(/[^0-9.]/g, '')))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    if (prices.length > 0) {
+      const minP = Math.min(...prices);
+      const maxP = Math.max(...prices);
+      const fmt = (n: number) => (n >= 10000000 ? `₹${(n / 10000000).toFixed(2).replace(/\.00$/, '')} Cr` : n >= 100000 ? `₹${(n / 100000).toFixed(2).replace(/\.00$/, '')} L` : `₹${n.toLocaleString()}`);
+      return minP === maxP ? fmt(minP) : `${fmt(minP)} – ${fmt(maxP)}`;
+    }
+    if (baseRate && Number(baseRate) > 0) {
+      return `₹${Number(baseRate).toLocaleString()} / sq ft`;
+    }
+    return undefined;
+  }, [unitConfigurations, baseRate]);
+
   const buildPayload = (overrideModules?: Record<string, any>) => ({
     name: projectName.trim(),
     property_type: projectType || 'apartment',
@@ -436,7 +452,7 @@ export const BuilderPage: React.FC = () => {
     longitude: longitude ? parseFloat(longitude) : 0,
     area: parseFloat(projectSizeAcres) || 0,
     area_unit: projectSizeAcres ? 'acres' : 'sq ft',
-    asking_price: undefined,
+    asking_price: derivedAskingPrice,
     total_price: undefined,
     description: projectOverview || projectUSP || projectName,
     seller_name: builderName || contactName || user?.full_name || 'Builder',
@@ -478,6 +494,15 @@ export const BuilderPage: React.FC = () => {
       towers: blocks,
       unit_configurations: unitConfigurations,
       master_plan: { acreage: parseFloat(projectSizeAcres) || undefined, images: masterPlanImages },
+      master_plan_areas: {
+        totalBuiltUpArea,
+        totalSetbackArea,
+        drivewaysArea,
+      },
+      open_space: {
+        landscapedGreenArea,
+        aboutGreenArea,
+      },
       offers: specialOfferText ? [{ title: specialOfferText, valid_till: specialOfferEndDate, description: specialOfferDesc, image_url: offerImages[0]?.url || '' }] : [],
       media_slots: {
         offer_images: offerImages,
@@ -699,8 +724,35 @@ export const BuilderPage: React.FC = () => {
       if (Array.isArray(md.phases)) setPhases(md.phases);
       if (Array.isArray(md.towers)) setBlocks(md.towers);
       if (Array.isArray(md.unit_configurations)) setUnitConfigurations(md.unit_configurations);
-      if (md.pricing_breakdown?.base_rate != null) setBaseRate(String(md.pricing_breakdown.base_rate));
+      if (md.pricing_breakdown) {
+        if (md.pricing_breakdown.base_rate != null) setBaseRate(String(md.pricing_breakdown.base_rate));
+        if (md.pricing_breakdown.floor_rise != null) setFloorRisePremium(String(md.pricing_breakdown.floor_rise));
+        if (md.pricing_breakdown.facing_premium_dir) setFacingPremiumDir(String(md.pricing_breakdown.facing_premium_dir));
+        if (md.pricing_breakdown.facing_premium_price != null) setFacingPremiumPrice(String(md.pricing_breakdown.facing_premium_price));
+        if (md.pricing_breakdown.view_premium_type) setViewPremiumType(String(md.pricing_breakdown.view_premium_type));
+        if (md.pricing_breakdown.view_premium_price != null) setViewPremiumPrice(String(md.pricing_breakdown.view_premium_price));
+        if (md.pricing_breakdown.car_parking_type) setCarParkingType(String(md.pricing_breakdown.car_parking_type));
+        if (md.pricing_breakdown.car_parking_price != null) setCarParkingPrice(String(md.pricing_breakdown.car_parking_price));
+        if (md.pricing_breakdown.corpus_fund_basis) setCorpusFundBasis(md.pricing_breakdown.corpus_fund_basis);
+        if (md.pricing_breakdown.corpus_fund_amount != null) setCorpusFundAmount(String(md.pricing_breakdown.corpus_fund_amount));
+        if (md.pricing_breakdown.fsi_used != null) setFsiUsed(String(md.pricing_breakdown.fsi_used));
+        if (md.pricing_breakdown.maintenance_deposit != null) setMaintenanceDeposit(String(md.pricing_breakdown.maintenance_deposit));
+      }
       if (md.pricing_basis) setPricingBasis(md.pricing_basis);
+      if (md.open_space) {
+        if (md.open_space.landscapedGreenArea != null) setLandscapedGreenArea(String(md.open_space.landscapedGreenArea));
+        if (md.open_space.aboutGreenArea != null) setAboutGreenArea(String(md.open_space.aboutGreenArea));
+      }
+      if (md.master_plan_areas) {
+        if (md.master_plan_areas.totalBuiltUpArea != null) setTotalBuiltUpArea(String(md.master_plan_areas.totalBuiltUpArea));
+        if (md.master_plan_areas.totalSetbackArea != null) setTotalSetbackArea(String(md.master_plan_areas.totalSetbackArea));
+        if (md.master_plan_areas.drivewaysArea != null) setDrivewaysArea(String(md.master_plan_areas.drivewaysArea));
+      }
+      if (Array.isArray(md.offers) && md.offers[0]) {
+        if (md.offers[0].title) setSpecialOfferText(String(md.offers[0].title));
+        if (md.offers[0].valid_till) setSpecialOfferEndDate(String(md.offers[0].valid_till));
+        if (md.offers[0].description) setSpecialOfferDesc(String(md.offers[0].description));
+      }
       if (md.contact) {
         setContactName(md.contact.name || '');
         setContactPhone(md.contact.phone || '');
