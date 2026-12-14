@@ -1364,7 +1364,7 @@ const CommuteRouteMapVisual: React.FC<CommuteRouteMapVisualProps> = ({ visual, o
                       <span className="text-[10px] text-amber-700 font-semibold">(+{currentTime - dest.times['11:00']}m)</span>
                     )}
                   </div>
-                  <span className="text-[10px] text-slate-400">one way</span>
+                  <span className="text-[10px] text-slate-400">{dest.durationNote || 'typical, not live traffic'}</span>
                 </div>
               </div>
             );

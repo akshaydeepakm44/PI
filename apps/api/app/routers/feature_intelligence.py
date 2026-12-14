@@ -586,9 +586,9 @@ async def get_advisor_read_endpoint(
     from app.services.advisor_pipeline import generate_advisor_read
     from app.services.air_quality import fetch_air_quality_7d
 
-    lat = prop_dict.get("latitude") or 17.447
-    lon = prop_dict.get("longitude") or 78.318
-    raw_aq = fetch_air_quality_7d(lat, lon)
+    lat = prop_dict.get("latitude")
+    lon = prop_dict.get("longitude")
+    raw_aq = fetch_air_quality_7d(lat, lon) if (lat is not None and lon is not None) else None
 
     buyer_prof = payload.buyer_profile if payload else None
 

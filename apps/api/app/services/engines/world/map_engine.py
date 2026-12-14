@@ -137,16 +137,24 @@ def compute_map_engine_analysis(
     categories_within_10m_walk = sorted(list(set(p["category"] for p in reachable_10m)))
     categories_within_15m_walk = sorted(list(set(p["category"] for p in reachable_15m)))
 
-    # Categories with nothing within 1 km and nearest distance
+    # Categories with nothing within 1 km: emit explicit data_gap when no real POI data exists
     categories_missing_within_1km = []
     for cat in ["school", "hospital", "metro_station", "mall", "park"]:
         nearest = nearest_per_category.get(cat)
-        if not nearest or nearest["road_dist_m"] > 1000:
-            dist_km = nearest["road_dist_km"] if nearest else 6.8
+        if not nearest:
             categories_missing_within_1km.append({
                 "category": cat,
-                "nearest_distance_km": dist_km,
-                "nearest_name": nearest["name"] if nearest else "Raidurg Metro Station"
+                "status": "data_gap",
+                "reason": "no data for this category in open data",
+                "nearest_distance_km": None,
+                "nearest_name": None,
+            })
+        elif nearest["road_dist_m"] > 1000:
+            categories_missing_within_1km.append({
+                "category": cat,
+                "status": "missing_within_1km",
+                "nearest_distance_km": nearest["road_dist_km"],
+                "nearest_name": nearest["name"],
             })
 
     # listing_vs_map comparison
@@ -182,6 +190,26 @@ def compute_map_engine_analysis(
 
     # Noise sources within 300 m
     noise_sources = NEARBY_NOISE_SOURCES
+
+    if not pois_within_5km:
+        return {
+            "status": "data_gap",
+            "missing_inputs": ["osm_pois"],
+            "reason": "no data for this category in open data",
+            "pois_count": 0,
+            "pois": [],
+            "category_counts": category_counts,
+            "reachable_10m_walk": {"count": 0, "categories": [], "places": []},
+            "reachable_15m_walk": {"count": 0, "categories": [], "places": []},
+            "categories_missing_within_1km": categories_missing_within_1km,
+            "listing_vs_map": listing_vs_map,
+            "direction_spread": direction_counts,
+            "noise_sources_within_300m": noise_sources,
+            "family": "world",
+            "source": "openstreetmap",
+            "date": date_str,
+            "confidence": 0.0,
+        }
 
     return {
         "status": "ok",

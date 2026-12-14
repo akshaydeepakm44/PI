@@ -14,24 +14,20 @@ export interface SavedCommuteAnchor {
 
 const STORAGE_KEY = 'hi_in_saved_commute_destinations';
 
-export const DEFAULT_ANCHORS: SavedCommuteAnchor[] = [
-  { id: '1', name: 'Rushikonda IT SEZ', type: 'Workplace', lat: 17.8180, lng: 83.3850 },
-  { id: '2', name: 'Visakhapatnam Airport', type: 'Transit Hub', lat: 17.7215, lng: 83.2245 },
-  { id: '3', name: 'Visakhapatnam Railway Station', type: 'Transit Hub', lat: 17.7210, lng: 83.2965 }
-];
+export const DEFAULT_ANCHORS: SavedCommuteAnchor[] = [];
 
 export const getSavedCommutes = (): SavedCommuteAnchor[] => {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_ANCHORS;
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
       return parsed;
     }
-    return DEFAULT_ANCHORS;
+    return [];
   } catch (e) {
     console.error('Failed to read saved commutes:', e);
-    return DEFAULT_ANCHORS;
+    return [];
   }
 };
 

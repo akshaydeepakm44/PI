@@ -59,7 +59,7 @@ def test_point_metrics_routing_and_unavailable_fallback(monkeypatch):
 
     monkeypatch.setattr(
         "app.routers.routing.calculate_osrm_route",
-        lambda **kw: {"status": "success", "road_distance_km": 2.4, "estimated_drive_min": 6},
+        lambda **kw: {"status": "success", "road_distance_km": 2.4, "estimated_duration_mins": 6, "straight_line_distance_km": 1.9},
     )
     ok_res = client.post("/api/routing/point-metrics", json={
         "origin_lat": 17.81, "origin_lon": 83.35, "dest_lat": 17.82, "dest_lon": 83.36, "destination_name": "Metro"
@@ -69,10 +69,11 @@ def test_point_metrics_routing_and_unavailable_fallback(monkeypatch):
     assert ok_res.json()["road_distance_km"] == 2.4
     assert ok_res.json()["driving_minutes"] == 6
     assert ok_res.json()["walking_minutes"] == 30
+    assert ok_res.json()["straight_line_distance_km"] == 1.9
 
     monkeypatch.setattr(
         "app.routers.routing.calculate_osrm_route",
-        lambda **kw: {"status": "error", "error_message": "OSRM down"},
+        lambda **kw: {"status": "unavailable", "error": "OSRM down", "road_distance_km": None, "estimated_duration_mins": None, "straight_line_distance_km": 1.9},
     )
     err_res = client.post("/api/routing/point-metrics", json={
         "origin_lat": 17.81, "origin_lon": 83.35, "dest_lat": 17.82, "dest_lon": 83.36, "destination_name": "Metro"
@@ -80,3 +81,5 @@ def test_point_metrics_routing_and_unavailable_fallback(monkeypatch):
     assert err_res.status_code == 200
     assert err_res.json()["route_unavailable"] is True
     assert err_res.json()["road_distance_km"] is None
+    assert err_res.json()["driving_minutes"] is None
+    assert err_res.json()["straight_line_distance_km"] == 1.9

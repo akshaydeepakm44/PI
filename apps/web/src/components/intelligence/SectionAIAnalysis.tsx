@@ -207,29 +207,34 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
         } else if (sectionId === 'commute') {
           const results = liveRes.packet?.results || [];
           const commuteRows = results.filter((r: any) => typeof r.id === 'string' && r.id.startsWith('annual_commute_') && r.value && typeof r.value === 'object');
-          const packetDests = commuteRows.map((r: any, idx: number) => ({
-            id: r.id || `dest-${idx}`,
-            name: r.value.destination_name || `Destination ${idx + 1}`,
-            category: 'Work / Hub',
-            roadDistanceKm: Number(r.value.distance_km || 0),
-            times: {
-              '08:30': Math.round(Number(r.value.one_way_minutes || 20) * 1.35),
-              '11:00': Math.round(Number(r.value.one_way_minutes || 20)),
-              '18:30': Math.round(Number(r.value.one_way_minutes || 20) * 1.3),
-            },
-          }));
+          const packetDests = commuteRows.map((r: any, idx: number) => {
+            const typicalMins = Math.round(Number(r.value.one_way_minutes || 0));
+            return {
+              id: r.id || `dest-${idx}`,
+              name: r.value.destination_name || `Destination ${idx + 1}`,
+              category: 'Work / Hub',
+              roadDistanceKm: Number(r.value.distance_km || 0),
+              durationNote: 'typical, not live traffic',
+              times: {
+                '08:30': typicalMins,
+                '11:00': typicalMins,
+                '18:30': typicalMins,
+              },
+            };
+          });
           const builderDests = (commutePlaces || []).map((p: any, idx: number) => {
-            const baseMins = Number(p.time ?? p.duration_mins ?? p.time_mins ?? 20);
+            const baseMins = Math.round(Number(p.time ?? p.duration_mins ?? p.time_mins ?? 0));
             return {
               id: p.id || `builder-dest-${idx}`,
               name: p.name || `Destination ${idx + 1}`,
               category: p.frequency || p.category || 'Commute',
-              roadDistanceKm: Number(p.distance ?? p.distance_km ?? p.road_distance_km ?? 8.0),
+              roadDistanceKm: Number(p.distance ?? p.distance_km ?? p.road_distance_km ?? 0),
+              durationNote: 'typical, not live traffic',
               coord: (p.lat && p.lon) ? [Number(p.lat), Number(p.lon)] : (p.latitude && p.longitude ? [Number(p.latitude), Number(p.longitude)] : undefined),
               times: {
-                '08:30': Math.round(baseMins * 1.35),
-                '11:00': Math.round(baseMins),
-                '18:30': Math.round(baseMins * 1.3),
+                '08:30': baseMins,
+                '11:00': baseMins,
+                '18:30': baseMins,
               },
             };
           });

@@ -37,11 +37,16 @@ def test_map_engine_plausibility_guards(monkeypatch):
     assert res_gap["status"] == "data_gap"
     assert "coordinates" in res_gap["missing_inputs"]
 
-    # Default empty OSM baseline returns ok with zero fabricated POIs
+    # Default empty OSM baseline returns data_gap with zero fabricated POIs or Raidurg Metro Station
     res_empty = compute_map_engine_analysis(17.447, 78.318)
-    assert res_empty["status"] == "ok"
+    assert res_empty["status"] == "data_gap"
+    assert "osm_pois" in res_empty["missing_inputs"]
     assert res_empty["pois"] == []
     assert res_empty["noise_sources_within_300m"] == []
+    for cat_entry in res_empty["categories_missing_within_1km"]:
+        assert cat_entry["status"] == "data_gap"
+        assert cat_entry["nearest_name"] is None
+        assert cat_entry["nearest_distance_km"] is None
 
     # Patched OSM POIs verify plausibility guards reject invalid distances/durations/speeds
     sample_pois = [
@@ -105,13 +110,32 @@ def test_peer_engine_empty_and_cohort():
 
 
 def test_terrain_engine():
-    res = compute_terrain_elevation_analysis(17.452, 78.365)
+    # Without real elevation data, terrain engine emits data_gap (no synthetic 552.4m formula)
+    res_gap = compute_terrain_elevation_analysis(17.452, 78.365)
+    assert res_gap["status"] == "data_gap"
+    assert "elevation_dem" in res_gap["missing_inputs"]
+    assert res_gap["disclaimer"] == MANDATORY_DISCLAIMER
+
+    # When real elevation data is supplied, computes relative relief metrics
+    res = compute_terrain_elevation_analysis(
+        17.452,
+        78.365,
+        elevation_data={
+            "site_elevation_m": 120.0,
+            "ring_samples": [
+                {"direction": "N", "elevation_m": 115.0},
+                {"direction": "S", "elevation_m": 110.0},
+            ],
+            "nearest_low_point": {"direction": "S", "distance_m": 300, "drop_m": 10.0},
+            "flow_accumulation_path_distance_m": 300,
+        },
+    )
     assert res["status"] == "ok"
     assert res["disclaimer"] == MANDATORY_DISCLAIMER
-    assert res["site_elevation_m"] > 0
-    assert "relative_elevation_delta_m" in res
+    assert res["site_elevation_m"] == 120.0
+    assert res["relative_elevation_delta_m"] == 7.5
     assert 0.0 <= res["percentile_in_1km_ring"] <= 100.0
-    assert res["nearest_low_point"]["drop_m"] > 0
+    assert res["nearest_low_point"]["drop_m"] == 10.0
 
 
 def test_record_source_states():

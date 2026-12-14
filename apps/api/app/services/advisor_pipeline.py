@@ -155,7 +155,7 @@ def gather_candidates(
             ))
 
     # B. Air Engine
-    builder_aqi = property_data.get("aqi") or 35.0
+    builder_aqi = property_data.get("aqi") or property_data.get("air_quality_index")
     air_res = calculate_air_quality_metrics(raw_aq_data, builder_listed_aqi=builder_aqi)
     if air_res.value:
         world_active = True

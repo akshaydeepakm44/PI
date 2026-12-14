@@ -319,6 +319,32 @@ class FindingValidationResult:
     def __repr__(self):
         return f"FindingValidationResult(valid={self.is_valid}, errors={self.errors})"
 
+def _collect_place_names_from_obj(obj: Any, names: Set[str]) -> None:
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k in ("name", "destination_name", "station_name", "nearest_name") and isinstance(v, str) and v.strip():
+                names.add(v.strip().lower())
+            else:
+                _collect_place_names_from_obj(v, names)
+    elif isinstance(obj, list):
+        for item in obj:
+            _collect_place_names_from_obj(item, names)
+
+
+def _extract_packet_place_names(packet: Dict[str, Any]) -> Set[str]:
+    names: Set[str] = set()
+    for res in packet.get("results", []):
+        _collect_place_names_from_obj(res.get("value"), names)
+        _collect_place_names_from_obj(res.get("inputs"), names)
+    return names
+
+
+_PLACE_SUFFIX_RE = re.compile(
+    r"\b([A-Z][A-Za-z0-9'&-]*(?:\s+[A-Z][A-Za-z0-9'&-]*){0,4}\s+"
+    r"(?:School|Hospital|Clinic|Metro\s+Station|Metro|Station|Mall|Park|College|University|Tech\s+Park|IT\s+Park|Airport|Plaza|Supermarket|Academy|Lake|Junction|Highway|Expressway))\b"
+)
+
+
 def validate_finding(finding: Dict[str, Any], packet: Dict[str, Any]) -> FindingValidationResult:
     """
     Validates a FindingItem against the calculation packet and quality rules.
@@ -643,15 +669,26 @@ def validate_finding(finding: Dict[str, Any], packet: Dict[str, Any]) -> Finding
                 "marginal_cost", "offer_skew", "usable_foot", "true_cheque",
                 "density_per_floor", "consistency", "basement_footprint",
                 "annual_commute", "implied_speed", "straight_line_distances",
-                "clubhouse_allocation", "claim_ledger", "solar_shadow"
+                "clubhouse_allocation", "claim_ledger", "solar_shadow",
+                "nearby_osm_pois", "map_engine_analysis", "terrain_elevation_analysis",
+                "air_quality_metrics", "builder_claims"
             ]):
                 val = res.get("value")
-                if val is not None:
+                if val is not None and not (isinstance(val, dict) and val.get("status") == "data_gap"):
                     has_derived_number = True
                     break
 
     if not has_derived_number:
         errors.append("Finding only restates a raw field with no derived calculation")
+
+    # 4b. Place-name grounding for spatial/commute/liveability findings
+    if not is_data_gap_finding and packet.get("module") in ["neighbourhood", "commute", "liveability"]:
+        known_places = _extract_packet_place_names(packet)
+        for m_place in _PLACE_SUFFIX_RE.finditer(f"{claim} {why}"):
+            cand = m_place.group(1).strip()
+            cand_lower = cand.lower()
+            if not any(cand_lower in kp or kp in cand_lower for kp in known_places):
+                errors.append(f"Invented or ungrounded place '{cand}' not found in calculation packet")
 
     # 5e. Reject non-gap finding whose why_it_follows contains no number from the results
     if not is_data_gap_finding:

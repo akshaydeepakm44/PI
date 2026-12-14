@@ -496,6 +496,12 @@ export const MyCommutePage: React.FC = () => {
           )}
 
           {/* Commute Cards Matrix for active origin */}
+          {destinations.length === 0 ? (
+            <div className="p-6 rounded-xl border border-dashed border-slate-300 bg-slate-50 text-center space-y-2">
+              <p className="text-sm font-semibold text-slate-800">No commute destinations saved yet</p>
+              <p className="text-xs text-slate-500">Add a destination above to calculate real OSRM road distances and driving times.</p>
+            </div>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {destinations.map((anchor) => {
               const routeKey = `${activeOrigin.id}_${anchor.id}`;
@@ -563,6 +569,7 @@ export const MyCommutePage: React.FC = () => {
               );
             })}
           </div>
+          )}
 
           {/* Interactive Route Polyline Map */}
           {activeMapRoute && (

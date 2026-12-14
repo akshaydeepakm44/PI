@@ -43,30 +43,10 @@ def forward_geocode(query: str, limit: int = 5) -> List[Dict[str, Any]]:
     try:
         data = _query_nominatim(clean_query)
 
-        # Smart fallback if exact query returned no results (e.g. 'vsnr residency , madhurawada')
-        is_fallback = False
-        fallback_prefix = ''
-        if not data and ',' in clean_query:
-            parts = [p.strip() for p in clean_query.split(',') if p.strip()]
-            if len(parts) > 1:
-                # Try locality part with Visakhapatnam
-                fallback_q = f"{parts[-1]}, Visakhapatnam"
-                nominatim_limiter.wait()
-                data = _query_nominatim(fallback_q)
-                if data:
-                    is_fallback = True
-                    fallback_prefix = f"{parts[0].title()} · "
-
-        if not data and 'visakhapatnam' not in clean_query.lower() and 'vizag' not in clean_query.lower():
-            nominatim_limiter.wait()
-            data = _query_nominatim(f"{clean_query}, Visakhapatnam")
-
         results = []
         for item in data:
             addr = item.get("address", {})
             display_name = item.get("display_name", "")
-            if is_fallback and fallback_prefix:
-                display_name = f"{fallback_prefix}{display_name}"
 
             results.append({
                 "place_id": item.get("place_id"),

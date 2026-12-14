@@ -9,6 +9,7 @@ logger = logging.getLogger(__name__)
 
 OPEN_METEO_AQ_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 USER_AGENT = "HI-IN-Property-Directory/2.0 (research@hi-in.demo)"
+MAX_OFFICIAL_MONITOR_RADIUS_KM = 25.0
 
 # Configured reference official stations (CPCB / State Pollution Control Boards)
 OFFICIAL_MONITORS = [
@@ -112,6 +113,18 @@ def fetch_air_quality_7d(
         end_date = today.isoformat()
 
         nearest_st, st_dist = get_nearest_official_monitor(lat_r, lon_r)
+        monitor_payload = (
+            {
+                "station_name": nearest_st["station_name"],
+                "station_id": nearest_st["station_id"],
+                "coordinates": [nearest_st["latitude"], nearest_st["longitude"]],
+                "distance_km": st_dist,
+                "data_type": "monitor",
+                "operator": nearest_st["operator"]
+            }
+            if st_dist <= MAX_OFFICIAL_MONITOR_RADIUS_KM
+            else None
+        )
 
         result = {
             "provider": "Open-Meteo CAMS Atmospheric Model",
@@ -127,14 +140,12 @@ def fetch_air_quality_7d(
                 }
                 for t, p25, p10, n2, uaqi in zip(times, pm25, pm10, no2, us_aqi)
             ],
-            "nearest_official_monitor": {
-                "station_name": nearest_st["station_name"],
-                "station_id": nearest_st["station_id"],
-                "coordinates": [nearest_st["latitude"], nearest_st["longitude"]],
-                "distance_km": st_dist,
-                "data_type": "monitor",
-                "operator": nearest_st["operator"]
-            }
+            "nearest_official_monitor": monitor_payload,
+            "nearest_official_monitor_note": (
+                None
+                if monitor_payload is not None
+                else f"No configured official monitoring station within {int(MAX_OFFICIAL_MONITOR_RADIUS_KM)} km."
+            ),
         }
 
         air_quality_cache.set(cache_key, result, ttl_seconds=3600)

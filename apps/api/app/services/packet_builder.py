@@ -62,7 +62,12 @@ ALLOWED_PROPERTY_FIELDS = {
     "commute_hubs",
     "amenities",
     "utilities",
-    "construction_status"
+    "construction_status",
+    "air_quality_index",
+    "aqi",
+    "liveability_ratings",
+    "cycling_infrastructure",
+    "outdoor_amenities",
 }
 
 ALLOWED_MODULES_DATA_KEYS = {
@@ -72,12 +77,15 @@ ALLOWED_MODULES_DATA_KEYS = {
     "towers",
     "master_plan",
     "commute_hubs",
+    "commute_places",
     "tower_entrances",
     "clubhouse_coords",
     "tower_footprints",
     "green_space",
     "neighbourhood_places",
     "neighborhood_points",
+    "liveability_ratings",
+    "cycling_infrastructure",
     "indoor_amenities",
     "outdoor_amenities",
     "sustainability",
@@ -108,6 +116,115 @@ def filter_by_allow_list(data: Dict[str, Any]) -> Dict[str, Any]:
                 clean[k] = v
     return clean
 
+def _make_claim_id(point_type: str, idx: int, name: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "_", (name or "item").lower()).strip("_")[:24] or "item"
+    return f"bc_{point_type}_{idx}_{slug}"
+
+
+def _extract_builder_claims(clean_prop: Dict[str, Any], md: Dict[str, Any], target_type: str) -> List[Dict[str, Any]]:
+    """Extracts builder-submitted claims with stable claim_id and source='builder_claim'."""
+    claims: List[Dict[str, Any]] = []
+    pts = md.get("neighborhood_points") or []
+    if isinstance(pts, list):
+        for idx, pt in enumerate(pts):
+            if not isinstance(pt, dict) or not pt.get("name"):
+                continue
+            ptype = (pt.get("point_type") or "neighbourhood").lower()
+            if ptype != target_type:
+                continue
+            claims.append({
+                "claim_id": _make_claim_id(target_type, idx, pt["name"]),
+                "source": "builder_claim",
+                "unverified": True,
+                "point_type": ptype,
+                "name": pt["name"],
+                "category": pt.get("category") or ptype,
+                "stated_distance_km": pt.get("road_distance_km") if pt.get("road_distance_km") is not None else pt.get("distance_km"),
+                "stated_duration_mins": pt.get("driving_minutes") if pt.get("driving_minutes") is not None else pt.get("duration_mins"),
+            })
+
+    if target_type == "neighbourhood":
+        np_legacy = md.get("neighbourhood_places") or {}
+        if isinstance(np_legacy, dict):
+            idx = len(claims)
+            for cat, arr in np_legacy.items():
+                if not isinstance(arr, list):
+                    continue
+                for item in arr:
+                    if isinstance(item, (list, tuple)) and len(item) >= 1 and item[0]:
+                        dist_val = None
+                        if len(item) >= 3 and item[2]:
+                            m = re.search(r"(\d+(?:\.\d+)?)", str(item[2]))
+                            if m:
+                                dist_val = float(m.group(1))
+                        claims.append({
+                            "claim_id": _make_claim_id("neighbourhood", idx, str(item[0])),
+                            "source": "builder_claim",
+                            "unverified": True,
+                            "point_type": "neighbourhood",
+                            "name": str(item[0]),
+                            "category": str(cat),
+                            "stated_distance_km": dist_val,
+                            "stated_duration_mins": None,
+                        })
+                        idx += 1
+
+    elif target_type == "commute":
+        legacy_commute = md.get("commute_hubs") or md.get("commute_places") or clean_prop.get("commute_hubs") or clean_prop.get("transit_routes") or []
+        if isinstance(legacy_commute, list):
+            existing_names = {c["name"].lower() for c in claims}
+            for idx, hub in enumerate(legacy_commute, start=len(claims)):
+                if not isinstance(hub, dict) or not hub.get("name"):
+                    continue
+                if hub["name"].lower() in existing_names:
+                    continue
+                claims.append({
+                    "claim_id": _make_claim_id("commute", idx, hub["name"]),
+                    "source": "builder_claim",
+                    "unverified": True,
+                    "point_type": "commute",
+                    "name": hub["name"],
+                    "category": hub.get("subtitle") or hub.get("category") or "commute",
+                    "stated_distance_km": float(hub["distance_km"]) if hub.get("distance_km") not in (None, "") else None,
+                    "stated_duration_mins": float(hub["duration_mins"]) if hub.get("duration_mins") not in (None, "") else None,
+                })
+
+    elif target_type == "liveability":
+        ratings = md.get("liveability_ratings") or clean_prop.get("liveability_ratings") or []
+        if isinstance(ratings, list):
+            for idx, r in enumerate(ratings):
+                if not isinstance(r, dict):
+                    continue
+                label = r.get("label") or r.get("category")
+                if not label:
+                    continue
+                claims.append({
+                    "claim_id": _make_claim_id("liveability", idx, str(label)),
+                    "source": "builder_claim",
+                    "unverified": True,
+                    "point_type": "liveability",
+                    "name": str(label),
+                    "category": str(r.get("verdict") or "rating"),
+                    "stated_distance_km": None,
+                    "stated_duration_mins": None,
+                    "stated_value": r.get("score_text") or r.get("score") or r.get("value"),
+                })
+        cyc = md.get("cycling_infrastructure") or clean_prop.get("cycling_infrastructure")
+        if isinstance(cyc, dict) and cyc:
+            claims.append({
+                "claim_id": _make_claim_id("liveability", len(claims), "cycling_infrastructure"),
+                "source": "builder_claim",
+                "unverified": True,
+                "point_type": "liveability",
+                "name": "Cycling Infrastructure",
+                "category": "cycling",
+                "stated_distance_km": round(float(cyc["trackLengthMeters"]) / 1000.0, 2) if cyc.get("trackLengthMeters") else None,
+                "stated_duration_mins": None,
+            })
+
+    return claims
+
+
 def build_calculation_packet(
     property_data: Dict[str, Any],
     module: str,
@@ -134,7 +251,16 @@ def build_calculation_packet(
     configs = md.get("configurations") or clean_prop.get("configurations") or clean_prop.get("unit_plans", []) or []
     pb = md.get("pricing_breakdown") or clean_prop.get("pricing_breakdown") or clean_prop.get("pricing_model", {}) or {}
     towers = md.get("towers") or clean_prop.get("towers", []) or []
-    commute = md.get("commute_hubs") or clean_prop.get("transit_routes") or clean_prop.get("commute_hubs", []) or []
+    commute = list(md.get("commute_hubs") or md.get("commute_places") or clean_prop.get("transit_routes") or clean_prop.get("commute_hubs", []) or [])
+    for pt in (md.get("neighborhood_points") or []):
+        if isinstance(pt, dict) and (pt.get("point_type") or "").lower() == "commute" and pt.get("name"):
+            commute.append({
+                "name": pt["name"],
+                "subtitle": pt.get("note") or pt.get("category") or "commute",
+                "distance_km": pt.get("road_distance_km") if pt.get("road_distance_km") is not None else (pt.get("distance_km") or 0),
+                "duration_mins": pt.get("driving_minutes") if pt.get("driving_minutes") is not None else (pt.get("duration_mins") or 0),
+                "source": "builder_claim",
+            })
     amenities = clean_prop.get("amenities", []) or []
     utilities = clean_prop.get("utilities", []) or []
 
@@ -338,6 +464,14 @@ def build_calculation_packet(
     # MODULE: COMMUTE (Neighbourhood and commute)
     # =========================================================================
     elif module == "commute":
+        commute_claims = _extract_builder_claims(clean_prop, md, "commute")
+        if commute_claims:
+            results.append(CalcResult(
+                id="builder_claims_commute",
+                value={"source": "builder_claim", "unverified": True, "claims": commute_claims},
+                formula_text="Builder-stated commute claims (unverified)",
+                inputs={"claims_count": len(commute_claims)}
+            ))
         if commute:
             for hub in commute:
                 h_name = hub.get("name", "Destination")
@@ -489,6 +623,14 @@ def build_calculation_packet(
     # MODULE: NEIGHBOURHOOD (Spatial POIs & Terrain around confirmed pin)
     # =========================================================================
     elif module == "neighbourhood":
+        neigh_claims = _extract_builder_claims(clean_prop, md, "neighbourhood")
+        if neigh_claims:
+            results.append(CalcResult(
+                id="builder_claims_neighbourhood",
+                value={"source": "builder_claim", "unverified": True, "claims": neigh_claims},
+                formula_text="Builder-stated surroundings claims (unverified)",
+                inputs={"claims_count": len(neigh_claims)}
+            ))
         lat = clean_prop.get("latitude")
         lon = clean_prop.get("longitude")
         if lat is None or lon is None:
@@ -555,6 +697,14 @@ def build_calculation_packet(
     # MODULE: LIVEABILITY (Air quality, noise, parks, cycling & outdoor life)
     # =========================================================================
     elif module == "liveability":
+        liv_claims = _extract_builder_claims(clean_prop, md, "liveability")
+        if liv_claims:
+            results.append(CalcResult(
+                id="builder_claims_liveability",
+                value={"source": "builder_claim", "unverified": True, "claims": liv_claims},
+                formula_text="Builder-stated liveability claims (unverified)",
+                inputs={"claims_count": len(liv_claims)}
+            ))
         lat = clean_prop.get("latitude")
         lon = clean_prop.get("longitude")
         if lat is None or lon is None:
@@ -566,21 +716,26 @@ def build_calculation_packet(
             })
         else:
             builder_aqi = None
-            if clean_prop.get("air_quality_index"):
+            raw_b_aqi = clean_prop.get("air_quality_index") or clean_prop.get("aqi")
+            if raw_b_aqi is not None:
                 try:
-                    builder_aqi = float(clean_prop["air_quality_index"])
+                    builder_aqi = float(raw_b_aqi)
                 except Exception:
                     pass
             raw_aq = fetch_air_quality_7d(lat, lon)
+            has_outdoor = bool(clean_prop.get("outdoor_amenities") or md.get("outdoor_amenities"))
             aq_res = calculate_air_quality_metrics(
                 raw_aq,
                 builder_listed_aqi=builder_aqi,
-                has_outdoor_amenities=bool(clean_prop.get("outdoor_amenities")),
+                has_outdoor_amenities=has_outdoor,
                 assumptions_override=assumptions_override
             )
             results.append(aq_res)
 
-        if not clean_prop.get("liveability_ratings") and not clean_prop.get("outdoor_amenities") and not clean_prop.get("cycling_infrastructure"):
+        has_liv_ratings = bool(md.get("liveability_ratings") or clean_prop.get("liveability_ratings"))
+        has_outdoor_any = bool(md.get("outdoor_amenities") or clean_prop.get("outdoor_amenities"))
+        has_cycling = bool(md.get("cycling_infrastructure") or clean_prop.get("cycling_infrastructure"))
+        if not has_liv_ratings and not has_outdoor_any and not has_cycling and not liv_claims:
             data_gaps.append({
                 "field": "liveability_details",
                 "module": "liveability",
@@ -605,9 +760,9 @@ def build_calculation_packet(
     # =========================================================================
     elif module in ["advisor_read", "advisor"]:
         from app.services.advisor_pipeline import generate_advisor_read
-        lat = clean_prop.get("latitude") or 17.447
-        lon = clean_prop.get("longitude") or 78.318
-        raw_aq = fetch_air_quality_7d(lat, lon)
+        lat = clean_prop.get("latitude")
+        lon = clean_prop.get("longitude")
+        raw_aq = fetch_air_quality_7d(lat, lon) if (lat is not None and lon is not None) else None
         adv_res = generate_advisor_read(
             property_data=clean_prop,
             peer_properties=peer_properties or [],
