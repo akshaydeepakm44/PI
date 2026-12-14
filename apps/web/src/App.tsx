@@ -126,6 +126,14 @@ const ScrollToTop: React.FC = () => {
   return null;
 };
 
+const PublicHomeRoute: React.FC = () => {
+  const { isAuthenticated, user } = useAuth();
+  if (isAuthenticated && user?.role === 'buyer') {
+    return <Navigate to="/customer/dashboard" replace />;
+  }
+  return <LandingPage />;
+};
+
 export const App: React.FC = () => {
   return (
     <QueryClientProvider client={queryClient}>
@@ -136,7 +144,7 @@ export const App: React.FC = () => {
             <Routes>
               {/* --- Public Discovery & Auth Entry Routes --- */}
               <Route element={<PublicLayout />}>
-                <Route path="/" element={<LandingPage />} />
+                <Route path="/" element={<PublicHomeRoute />} />
                 <Route path="/privacy" element={<PrivacyPolicyPage />} />
                 <Route path="/terms" element={<TermsOfServicePage />} />
                 <Route path="/directory" element={<DirectoryPage />} />

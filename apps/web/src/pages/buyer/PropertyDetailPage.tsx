@@ -386,12 +386,20 @@ export const PropertyDetailPage: React.FC = () => {
   const sustainabilityFeatures = useMemo(() => {
     const list: Array<{ name: string; detail?: string; unavailable?: boolean }> = [];
     const sust = property?.modules_data?.sustainability as Record<string, any> | undefined;
-    if (sust && typeof sust === 'object' && !Array.isArray(sust)) {
-      if (sust.solarPower) list.push({ name: 'Solar Power', detail: String(sust.solarPower) });
-      if (sust.rainwater) list.push({ name: 'Rainwater Harvesting', detail: String(sust.rainwater) });
-      if (sust.stp) list.push({ name: 'Sewage Treatment Plant (STP)', detail: String(sust.stp) });
-      if (sust.evCharging) list.push({ name: 'EV Charging Infrastructure', detail: String(sust.evCharging) });
-    }
+    const entries = [
+      { key: 'solarPower', name: 'Solar Power' },
+      { key: 'rainwater', name: 'Rainwater Harvesting' },
+      { key: 'stp', name: 'Sewage Treatment Plant (STP)' },
+      { key: 'evCharging', name: 'EV Charging Infrastructure' },
+    ];
+    entries.forEach(({ key, name }) => {
+      const val = sust && typeof sust === 'object' && !Array.isArray(sust) ? sust[key] : null;
+      if (val) {
+        list.push({ name, detail: String(val), unavailable: false });
+      } else {
+        list.push({ name, unavailable: true });
+      }
+    });
     const legacy = (property?.modules_data?.sustainability_features as any[]) || [];
     legacy.forEach((item: any) => {
       if (item?.name) list.push(item);
@@ -402,15 +410,23 @@ export const PropertyDetailPage: React.FC = () => {
   const safetyFeatures = useMemo(() => {
     const list: Array<{ name: string; detail?: string; unavailable?: boolean }> = [];
     const saf = property?.modules_data?.safety as Record<string, any> | undefined;
-    if (saf && typeof saf === 'object' && !Array.isArray(saf)) {
-      if (saf.mannedSecurity24x7) list.push({ name: '24x7 Manned Security', detail: 'Active' });
-      if (saf.cctvCoverage) list.push({ name: 'CCTV Coverage', detail: String(saf.cctvCoverage) });
-      if (saf.accessControl) list.push({ name: 'Access Control', detail: String(saf.accessControl) });
-      if (saf.fireNocStatus) list.push({ name: 'Fire Safety NOC', detail: String(saf.fireNocStatus) });
-      if (saf.seismicZone) list.push({ name: 'Seismic Zone Compliance', detail: String(saf.seismicZone) });
-      if (saf.powerBackup) list.push({ name: 'Power Backup', detail: String(saf.powerBackup) });
-      if (saf.balconyRailingHeightM) list.push({ name: 'Balcony Railing Height', detail: `${saf.balconyRailingHeightM} m` });
-    }
+    const entries = [
+      { key: 'mannedSecurity24x7', name: '24x7 Manned Security', fmt: () => 'Active' },
+      { key: 'cctvCoverage', name: 'CCTV Coverage', fmt: (v: any) => String(v) },
+      { key: 'accessControl', name: 'Access Control', fmt: (v: any) => String(v) },
+      { key: 'fireNocStatus', name: 'Fire Safety NOC', fmt: (v: any) => String(v) },
+      { key: 'seismicZone', name: 'Seismic Zone Compliance', fmt: (v: any) => String(v) },
+      { key: 'powerBackup', name: 'Power Backup', fmt: (v: any) => String(v) },
+      { key: 'balconyRailingHeightM', name: 'Balcony Railing Height', fmt: (v: any) => `${v} m` },
+    ];
+    entries.forEach(({ key, name, fmt }) => {
+      const val = saf && typeof saf === 'object' && !Array.isArray(saf) ? saf[key] : null;
+      if (val) {
+        list.push({ name, detail: fmt(val), unavailable: false });
+      } else {
+        list.push({ name, unavailable: true });
+      }
+    });
     const legacy = (property?.modules_data?.safety_features as any[]) || [];
     legacy.forEach((item: any) => {
       if (item?.name) list.push(item);
@@ -1526,11 +1542,13 @@ export const PropertyDetailPage: React.FC = () => {
               <div className="features-grid">
                 {filteredAmenities.map((item) => (
                   <div key={item.name} className="feature-row amenity-row">
-                    <span className="asset-icon inline-flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs" aria-hidden="true">•</span>
+                    <span className="asset-icon inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#f7f7f8] border border-[#e5e7eb] text-[#111111]" aria-hidden="true">
+                      {item.type === 'Outdoor' ? <Trees size={16} /> : <Sparkles size={16} />}
+                    </span>
                     <div className="feature-copy">
                       <span className="small-tag">{item.type}</span>
                       <h3>{item.name}</h3>
-                      <p>{item.location}</p>
+                      <p>{item.location || 'Available'}</p>
                     </div>
                   </div>
                 ))}
@@ -1586,7 +1604,7 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
 
             <p className="feature-count my-4">
-              {sustainabilityFeatures.length} features provided
+              {sustainabilityFeatures.filter((f: any) => !f.unavailable).length} of {sustainabilityFeatures.length} features
             </p>
 
             {/* Features Grid */}
@@ -1596,7 +1614,9 @@ export const PropertyDetailPage: React.FC = () => {
                   key={item.name}
                   className={`feature-row ${item.unavailable ? 'is-unavailable' : ''}`}
                 >
-                  <span className="asset-icon inline-flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs" aria-hidden="true">•</span>
+                  <span className={`asset-icon inline-flex items-center justify-center w-10 h-10 rounded-full border ${item.unavailable ? 'border-dashed border-[#d4d4d8] bg-white text-[#9ca3af]' : 'border-[#e5e7eb] bg-[#f7f7f8] text-[#111111]'}`} aria-hidden="true">
+                    <Sparkles size={16} />
+                  </span>
                   <div className="feature-copy">
                     <h3>{item.name}</h3>
                     <p>
@@ -1639,7 +1659,7 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
 
             <p className="feature-count my-4">
-              {safetyFeatures.length} features provided
+              {safetyFeatures.filter((f: any) => !f.unavailable).length} of {safetyFeatures.length} features
             </p>
 
             {/* Features Grid */}
@@ -1649,7 +1669,9 @@ export const PropertyDetailPage: React.FC = () => {
                   key={item.name}
                   className={`feature-row ${item.unavailable ? 'is-unavailable' : ''}`}
                 >
-                  <span className="asset-icon inline-flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs" aria-hidden="true">•</span>
+                  <span className={`asset-icon inline-flex items-center justify-center w-10 h-10 rounded-full border ${item.unavailable ? 'border-dashed border-[#d4d4d8] bg-white text-[#9ca3af]' : 'border-[#e5e7eb] bg-[#f7f7f8] text-[#111111]'}`} aria-hidden="true">
+                    <ShieldCheck size={16} />
+                  </span>
                   <div className="feature-copy">
                     <h3>{item.name}</h3>
                     <p>
