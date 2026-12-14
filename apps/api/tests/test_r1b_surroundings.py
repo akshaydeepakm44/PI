@@ -238,8 +238,7 @@ def test_persisted_surroundings_no_live_overpass_on_buyer_request_and_invalidati
     finally:
         db.close()
 
-    # Coordinate change invalidates persisted surroundings (stub background research task to avoid network call)
-    monkeypatch.setattr("app.routers.properties.run_property_research", lambda *a, **kw: None)
+    # Coordinate change invalidates persisted surroundings and enqueues a worker job
     r_put = client.put(
         f"/api/properties/{prop_id}",
         headers=seller_headers,
@@ -249,6 +248,17 @@ def test_persisted_surroundings_no_live_overpass_on_buyer_request_and_invalidati
     r_get2 = client.get(f"/api/properties/{prop_id}")
     assert r_get2.status_code == 200
     assert r_get2.json()["surroundings"] is None
+
+    db = SessionLocal()
+    try:
+        queued_job = db.query(models.AnalysisJob).filter(
+            models.AnalysisJob.property_id == prop_id,
+            models.AnalysisJob.module == "property_research",
+            models.AnalysisJob.status == "queued",
+        ).first()
+        assert queued_job is not None
+    finally:
+        db.close()
 
 
 def test_validator_neighbourhood_requires_place_id_or_claim_id():
@@ -395,14 +405,24 @@ def test_publish_and_coordinate_change_triggers_research_with_rate_limit_and_lim
     finally:
         db.close()
 
-    triggered_ids = []
-    monkeypatch.setattr("app.routers.properties.run_property_research", lambda pid: triggered_ids.append(pid))
-
     r_pub = client.post(f"/api/properties/{prop_id}/publish", headers=admin_headers, json={"version": 1})
     assert r_pub.status_code == 200
-    assert prop_id in triggered_ids
 
-    # Now run pipeline_svc.run_property_research with mocked HTTP providers + nominatim_limiter
+    # Verify AnalysisJob(module="property_research") was enqueued for worker
+    db = SessionLocal()
+    try:
+        pub_job = db.query(models.AnalysisJob).filter(
+            models.AnalysisJob.property_id == prop_id,
+            models.AnalysisJob.module == "property_research",
+            models.AnalysisJob.status == "queued",
+        ).first()
+        assert pub_job is not None
+    finally:
+        db.close()
+
+    # Drain queued worker jobs via app.worker.process_pending_once with mocked HTTP providers + nominatim_limiter
+    from app import worker as worker_mod
+    from app.services.job_queue import run_analysis_job
     limiter_calls = []
     monkeypatch.setattr(nominatim_limiter, "wait", lambda: limiter_calls.append(1))
 
@@ -422,20 +442,47 @@ def test_publish_and_coordinate_change_triggers_research_with_rate_limit_and_lim
     })
     monkeypatch.setattr(pipeline_svc, "calculate_osrm_route", lambda *a, **kw: {"status": "unavailable"})
 
-    res1 = pipeline_svc.run_property_research(prop_id)
-    assert res1["status"] in ("completed", "partially_completed")
+    db = SessionLocal()
+    try:
+        job_to_run = db.query(models.AnalysisJob).filter(
+            models.AnalysisJob.property_id == prop_id,
+            models.AnalysisJob.module == "property_research",
+            models.AnalysisJob.status == "queued",
+        ).first()
+        assert job_to_run is not None
+        run_analysis_job(db, job_to_run)
+        assert job_to_run.status == "completed"
+    finally:
+        db.close()
+
+    assert hasattr(worker_mod, "process_pending_once")
     assert len(limiter_calls) >= 1
 
     # Immediate repeat call is rate-limited
     res2 = pipeline_svc.run_property_research(prop_id)
     assert "Rate-limited" in res2.get("message", "")
 
-    # Coordinate change triggers refresh again
-    triggered_ids.clear()
+    # Admin status change to 'published' on a property with stale/no research also enqueues worker job
     r_put = client.put(
         f"/api/properties/{prop_id}",
         headers=seller_headers,
         json={"latitude": 15.6181, "longitude": 73.8438, "version": 2},
     )
     assert r_put.status_code == 200
-    assert prop_id in triggered_ids
+    r_admin_pub = client.patch(
+        f"/api/admin/properties/{prop_id}/status",
+        headers=admin_headers,
+        json={"status": "published", "reason": "Verified"},
+    )
+    assert r_admin_pub.status_code == 200
+
+    db = SessionLocal()
+    try:
+        jobs = db.query(models.AnalysisJob).filter(
+            models.AnalysisJob.property_id == prop_id,
+            models.AnalysisJob.module == "property_research",
+            models.AnalysisJob.status == "queued",
+        ).all()
+        assert len(jobs) >= 1
+    finally:
+        db.close()

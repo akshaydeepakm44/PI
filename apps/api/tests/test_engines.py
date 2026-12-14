@@ -499,6 +499,7 @@ def test_pricing_floor_rise_conflict_scenario_separation():
 
     prop_data = {
         "id": 999,
+        "floors": 24,
         "additional_charges": "Facing: ₹100/sqft, Floor rise: ₹50/sqft per floor, Corpus: ₹120/sqft",
         "modules_data": {
             "configurations": [

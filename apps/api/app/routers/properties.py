@@ -448,7 +448,8 @@ def update_property(
 
     if prop.status == "published":
         invalidate_published_photo_cache()
-        background_tasks.add_task(run_property_research, prop.id)
+        from app.services.job_queue import enqueue_property_research_job
+        enqueue_property_research_job(db, prop.id)
         db_feature_cache.invalidate_property(db, prop.id)
         background_tasks.add_task(async_precompute_property_intelligence, prop.id)
 
@@ -458,7 +459,6 @@ def update_property(
 @router.post("/properties/{property_id}/publish", response_model=schemas.PropertyOut)
 def publish_property(
     property_id: int,
-    background_tasks: BackgroundTasks,
     payload: Optional[Dict[str, Any]] = Body(default=None),
     db: Session = Depends(get_db),
     seller: models.User = Depends(require_approved_builder),
@@ -508,20 +508,8 @@ def publish_property(
     db.commit()
 
     if prop.latitude is not None and prop.longitude is not None:
-        existing_research = prop.research
-        needs_research = (
-            existing_research is None
-            or existing_research.status == "stale"
-            or not isinstance(existing_research.nearby_pois, dict)
-        )
-        if not needs_research and isinstance(existing_research.source_metadata, dict):
-            r_lat = existing_research.source_metadata.get("latitude")
-            r_lon = existing_research.source_metadata.get("longitude")
-            if r_lat is not None and r_lon is not None:
-                if abs(float(r_lat) - float(prop.latitude)) > 0.001 or abs(float(r_lon) - float(prop.longitude)) > 0.001:
-                    needs_research = True
-        if needs_research:
-            background_tasks.add_task(run_property_research, prop.id)
+        from app.services.job_queue import enqueue_property_research_job
+        enqueue_property_research_job(db, prop.id)
 
     return prop
 

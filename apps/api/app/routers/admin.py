@@ -85,6 +85,9 @@ def admin_update_listing_status(
     db.commit()
     db.refresh(prop)
     invalidate_published_photo_cache()
+    if payload.status == "published" and prop.latitude is not None and prop.longitude is not None:
+        from app.services.job_queue import enqueue_property_research_job
+        enqueue_property_research_job(db, prop.id)
 
     audit = models.AuditLog(
         user_id=admin.id,

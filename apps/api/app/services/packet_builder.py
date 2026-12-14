@@ -426,7 +426,12 @@ def build_calculation_packet(
                 "description": c_res.value.get("semantic_note", "Builder needs to clarify units_per_floor semantic")
             })
 
-        site_acres = (md.get("master_plan") or {}).get("acreage") or md.get("site_acres") or clean_prop.get("site_acres")
+        site_acres = (
+            (md.get("master_plan") or {}).get("acreage")
+            or (md.get("master_plan") or {}).get("site_area_acres")
+            or md.get("site_acres")
+            or clean_prop.get("site_acres")
+        )
         if site_acres is None and clean_prop.get("area"):
             try:
                 raw_area = float(clean_prop["area"])
