@@ -723,25 +723,120 @@ export const PropertyDetailPage: React.FC = () => {
             {/* Place Cards Grid */}
             {displayedPlaces.length > 0 ? (
               <div className="place-cards">
-                {displayedPlaces.map(([name, subtitle, distance]) => (
-                  <article key={name} className="place-card">
-                    <div className="place-copy">
-                      <h3 title={name}>{name}</h3>
-                      <p>{subtitle}</p>
-                    </div>
-                    <div className="distance">
-                      <div>
-                        <strong>{String(distance).replace(/\s*km$/i, '')}</strong>
-                        {distance !== '—' && <span>km</span>}
+                {displayedPlaces.map(([name, subtitle, distance]) => {
+                  const auditMatch = Array.isArray(property?.surroundings?.audit?.claim_audits)
+                    ? property.surroundings.audit.claim_audits.find(
+                        (a: any) => String(a?.name || '').toLowerCase() === String(name).toLowerCase()
+                      )
+                    : null;
+                  const auditLabel =
+                    auditMatch?.audit_status === 'confirmed'
+                      ? 'Confirmed in OSM'
+                      : auditMatch?.audit_status === 'distance_wrong'
+                      ? `OSM: ${auditMatch.osm_km} km`
+                      : auditMatch?.audit_status === 'ambiguous'
+                      ? 'Name did not match'
+                      : auditMatch?.audit_status === 'not_found'
+                      ? `Not found in open data (${auditMatch.category_confidence || 'low'} conf.)`
+                      : null;
+                  const auditCls =
+                    auditMatch?.audit_status === 'confirmed'
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : auditMatch?.audit_status === 'distance_wrong'
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : 'bg-slate-100 text-slate-700 border-slate-200';
+                  return (
+                    <article key={name} className="place-card">
+                      <div className="place-copy">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 title={name}>{name}</h3>
+                          {auditLabel && (
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${auditCls}`}>
+                              {auditLabel}
+                            </span>
+                          )}
+                        </div>
+                        <p>{subtitle}</p>
                       </div>
-                      <small>{distance === '—' ? 'distance n/a' : 'from project'}</small>
-                    </div>
-                  </article>
-                ))}
+                      <div className="distance">
+                        <div>
+                          <strong>{String(distance).replace(/\s*km$/i, '')}</strong>
+                          {distance !== '—' && <span>km</span>}
+                        </div>
+                        <small>{distance === '—' ? 'distance n/a' : 'approx. straight-line distance'}</small>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             ) : (
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
                 No surroundings places added for this category yet.
+              </div>
+            )}
+
+            {/* Persisted OpenStreetMap Discovery & Category Confidence */}
+            {property?.surroundings?.status === 'ok' ? (
+              <div className="mt-5 p-4 rounded-xl border border-[#e5e5e5] bg-white space-y-3" data-testid="osm-surroundings-panel">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#111111]">OpenStreetMap Surroundings Discovery</h3>
+                    <p className="text-[11px] text-[#5c5c5c]">
+                      {property.surroundings.total_pois || 0} places mapped within 5 km · Distances are approx. straight-line distance
+                      {property.surroundings.regional_sanity_downgraded ? ' · Low regional coverage (confidence downgraded)' : ''}
+                    </p>
+                  </div>
+                  <span className="text-[11px] text-[#5c5c5c]">
+                    {property.surroundings.attribution || '© OpenStreetMap contributors'}
+                  </span>
+                </div>
+
+                {property.surroundings.category_scores && (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {Object.entries(property.surroundings.category_scores as Record<string, any>).map(([cat, info]) => (
+                      <div key={cat} className="p-2.5 rounded-lg border border-[#eee] bg-[#fcfcfc] text-xs">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-semibold text-[#111] truncate">{cat}</span>
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                            info?.data_confidence === 'high'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : info?.data_confidence === 'medium'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-slate-100 text-slate-700'
+                          }`}>
+                            {info?.data_confidence || 'low'} conf.
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#5c5c5c] mt-1">
+                          {info?.count_5km ? `${info.count_5km} in 5 km · Score ${info.score ?? '—'}/100` : 'No data in open data'}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {Array.isArray(property.surroundings.audit?.omitted_by_builder) &&
+                  property.surroundings.audit.omitted_by_builder.length > 0 && (
+                    <div className="pt-2 border-t border-[#eee]">
+                      <p className="text-[11px] font-semibold text-[#333] mb-1.5">
+                        Additional nearby places in open data (within 1.5 km, approx. straight-line distance):
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {property.surroundings.audit.omitted_by_builder.slice(0, 6).map((item: any) => (
+                          <span
+                            key={item.place_id || item.name}
+                            className="px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-[11px] text-[#111]"
+                          >
+                            {item.name} · {item.category} ({item.distance_km} km)
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+              </div>
+            ) : (
+              <div className="mt-5 p-4 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600" data-testid="surroundings-preparing">
+                Surroundings are being prepared
               </div>
             )}
 
@@ -1609,7 +1704,7 @@ export const PropertyDetailPage: React.FC = () => {
       {/* MODAL 1: FLOOR PLAN VIEWER (dialog--floor)               */}
       {/* ======================================================== */}
       {floorModalUnit && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[2000] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-[#eee]">
               <div>
@@ -1692,7 +1787,7 @@ export const PropertyDetailPage: React.FC = () => {
       {/* MODAL 2: GALLERY VIEWER                                  */}
       {/* ======================================================== */}
       {galleryModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[2000] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl space-y-4 max-h-[95vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-[#eee]">
               <div>
@@ -1738,7 +1833,7 @@ export const PropertyDetailPage: React.FC = () => {
       {/* MODAL 3: FULL MASTER PLAN MODAL                          */}
       {/* ======================================================== */}
       {masterPlanModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[2000] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-5xl w-full p-6 shadow-2xl space-y-4 max-h-[95vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-[#eee]">
               <div>
@@ -1786,7 +1881,7 @@ export const PropertyDetailPage: React.FC = () => {
       {/* MODAL 4: CONTACT DEVELOPER FORM                          */}
       {/* ======================================================== */}
       {contactModalOpen && !isBuilderViewer && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[2000] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#eee]">
               <div>
@@ -1923,7 +2018,7 @@ export const PropertyDetailPage: React.FC = () => {
       {/* MODAL 5: PROPERTY INTELLIGENCE AGENT (SINGLE ASSISTANT)  */}
       {/* ======================================================== */}
       {aiAssistantOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-end">
+        <div className="fixed inset-0 z-[2000] bg-black/60 backdrop-blur-xs flex items-center justify-end">
           <div className="bg-white w-full max-w-xl h-full shadow-2xl flex flex-col">
             <div className="p-4 bg-[#10261a] text-white flex items-center justify-between">
               <div className="flex items-center gap-2.5">

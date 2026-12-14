@@ -27,7 +27,6 @@ def override_get_db():
     finally:
         db.close()
 
-app.dependency_overrides[get_db] = override_get_db
 client = TestClient(app)
 
 MOCK_AIR_QUALITY_DATA = {
@@ -91,6 +90,8 @@ MOCK_CONNECTIVITY_DATA = {
 
 @pytest.fixture(scope="module", autouse=True)
 def setup_phase3_data():
+    old_override = app.dependency_overrides.get(get_db)
+    app.dependency_overrides[get_db] = override_get_db
     Base.metadata.create_all(bind=engine)
     db = TestingSessionLocal()
 
@@ -221,6 +222,14 @@ def setup_phase3_data():
     db.commit()
 
     db.close()
+
+    try:
+        yield
+    finally:
+        if old_override is not None:
+            app.dependency_overrides[get_db] = old_override
+        else:
+            app.dependency_overrides.pop(get_db, None)
 
 
 def test_evidence_layer_structure():

@@ -110,6 +110,7 @@ export interface Property {
   possession_date: string;
   developer_profile?: string | null;
   modules_data?: Record<string, any> | null;
+  surroundings?: Record<string, any> | null;
   verification_status: string;
   status: 'draft' | 'pending_review' | 'published' | 'rejected' | 'suspended' | 'archived';
   rera_number?: string | null;

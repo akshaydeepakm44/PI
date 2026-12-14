@@ -172,6 +172,33 @@ def property_model_to_dict(prop: models.Property) -> Dict[str, Any]:
     pricing_data = md.get("pricing_breakdown") or md.get("pricing_model")
     commute_data = md.get("commute_hubs") or md.get("transit_routes")
 
+    persisted_surroundings = None
+    research = getattr(prop, "research", None)
+    if research and getattr(research, "status", None) != "stale" and isinstance(getattr(research, "nearby_pois", None), dict):
+        meta = research.source_metadata if isinstance(research.source_metadata, dict) else {}
+        r_lat = meta.get("latitude")
+        r_lon = meta.get("longitude")
+        coords_match = (
+            r_lat is None or r_lon is None or prop.latitude is None or prop.longitude is None or
+            (abs(float(r_lat) - float(prop.latitude)) <= 0.001 and abs(float(r_lon) - float(prop.longitude)) <= 0.001)
+        )
+        if coords_match:
+            cat_scores = meta.get("category_scores")
+            if not isinstance(cat_scores, dict) and isinstance(research.poi_summary, dict):
+                cat_scores = {
+                    k: v for k, v in research.poi_summary.items()
+                    if isinstance(v, dict) and ("score" in v or "data_confidence" in v)
+                }
+            persisted_surroundings = {
+                "status": "success",
+                "categories": research.nearby_pois,
+                "category_scores": cat_scores or {},
+                "tier_counts": meta.get("tier_counts") or {},
+                "regional_sanity_downgraded": bool(meta.get("regional_sanity_downgraded")),
+                "total_pois": meta.get("total_pois") or sum(len(v) for v in research.nearby_pois.values() if isinstance(v, list)),
+                "attribution": meta.get("attribution") or "© OpenStreetMap contributors",
+            }
+
     return {
         "id": prop.id,
         "property_id": prop.id,
@@ -202,6 +229,7 @@ def property_model_to_dict(prop: models.Property) -> Dict[str, Any]:
         "additional_charges": getattr(prop, "additional_charges", None),
         "maintenance_charges": getattr(prop, "maintenance_charges", None),
         "modules_data": prop.modules_data or {},
+        "persisted_surroundings": persisted_surroundings,
         "amenities": prop.amenities or [],
         "utilities": prop.utilities or []
     }

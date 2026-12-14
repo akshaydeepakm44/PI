@@ -25,6 +25,54 @@ def load_builder_schema() -> Dict[str, Any]:
         return json.load(f)
 
 
+def _build_surroundings_from_research(prop: models.Property, modules_data: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    """Builds persisted OSM surroundings + builder claim audit from PropertyResearch without live Overpass calls."""
+    research = getattr(prop, "research", None)
+    if not research or research.status == "stale" or not isinstance(research.nearby_pois, dict):
+        return None
+    meta = research.source_metadata if isinstance(research.source_metadata, dict) else {}
+    r_lat = meta.get("latitude")
+    r_lon = meta.get("longitude")
+    if r_lat is not None and r_lon is not None and prop.latitude is not None and prop.longitude is not None:
+        if abs(float(r_lat) - float(prop.latitude)) > 0.001 or abs(float(r_lon) - float(prop.longitude)) > 0.001:
+            return None
+
+    from app.services.engines.world.surroundings_engine import audit_surroundings_claims, OSM_ATTRIBUTION
+    from app.services.packet_builder import _extract_builder_claims
+
+    md = modules_data if isinstance(modules_data, dict) else (prop.modules_data if isinstance(prop.modules_data, dict) else {})
+    claims = _extract_builder_claims({}, md, "neighbourhood")
+
+    category_scores = meta.get("category_scores")
+    if not isinstance(category_scores, dict) and isinstance(research.poi_summary, dict):
+        category_scores = {
+            k: v for k, v in research.poi_summary.items()
+            if isinstance(v, dict) and ("score" in v or "data_confidence" in v)
+        }
+
+    overpass_payload = {
+        "status": "success",
+        "categories": research.nearby_pois,
+        "category_scores": category_scores or {},
+        "tier_counts": meta.get("tier_counts") or {},
+        "regional_sanity_downgraded": bool(meta.get("regional_sanity_downgraded")),
+        "total_pois": meta.get("total_pois") or sum(len(v) for v in research.nearby_pois.values() if isinstance(v, list)),
+    }
+    audit = audit_surroundings_claims(claims, overpass_payload)
+    return {
+        "status": "ok",
+        "fetched_at": meta.get("fetched_at") or meta.get("last_checked") or (research.last_researched_at.isoformat() if research.last_researched_at else None),
+        "coordinates": {"lat": r_lat if r_lat is not None else prop.latitude, "lon": r_lon if r_lon is not None else prop.longitude},
+        "attribution": meta.get("attribution") or OSM_ATTRIBUTION,
+        "total_pois": overpass_payload["total_pois"],
+        "distance_bands": overpass_payload["tier_counts"],
+        "regional_sanity_downgraded": overpass_payload["regional_sanity_downgraded"],
+        "category_scores": overpass_payload["category_scores"],
+        "categories": research.nearby_pois,
+        "audit": audit,
+    }
+
+
 def _snapshot_property(prop: models.Property) -> Dict[str, Any]:
     snap = schemas.PropertyOut.model_validate(prop).model_dump(mode="json")
     snap["seller_contact"] = None
@@ -215,11 +263,15 @@ def get_property_detail(
         snap = dict(prop.published_snapshot)
         snap["views_count"] = prop.views_count
         snap["seller_contact"] = None
+        snap["surroundings"] = _build_surroundings_from_research(prop, snap.get("modules_data"))
         return schemas.PropertyOut.model_validate(snap)
 
     out = schemas.PropertyOut.model_validate(prop)
+    surroundings_data = _build_surroundings_from_research(prop)
+    updates: Dict[str, Any] = {"surroundings": surroundings_data}
     if not is_owner:
-        out = out.model_copy(update={"seller_contact": None})
+        updates["seller_contact"] = None
+    out = out.model_copy(update=updates)
     return out
 
 
@@ -385,6 +437,9 @@ def update_property(
     ).first()
     if existing_research:
         existing_research.status = "stale"
+        if coords_changed:
+            existing_research.nearby_pois = None
+            existing_research.poi_summary = None
 
     db.query(models.PropertyIntelligenceReport).filter(
         models.PropertyIntelligenceReport.property_id == prop.id
@@ -403,6 +458,7 @@ def update_property(
 @router.post("/properties/{property_id}/publish", response_model=schemas.PropertyOut)
 def publish_property(
     property_id: int,
+    background_tasks: BackgroundTasks,
     payload: Optional[Dict[str, Any]] = Body(default=None),
     db: Session = Depends(get_db),
     seller: models.User = Depends(require_approved_builder),
@@ -450,6 +506,23 @@ def publish_property(
     )
     db.add(audit)
     db.commit()
+
+    if prop.latitude is not None and prop.longitude is not None:
+        existing_research = prop.research
+        needs_research = (
+            existing_research is None
+            or existing_research.status == "stale"
+            or not isinstance(existing_research.nearby_pois, dict)
+        )
+        if not needs_research and isinstance(existing_research.source_metadata, dict):
+            r_lat = existing_research.source_metadata.get("latitude")
+            r_lon = existing_research.source_metadata.get("longitude")
+            if r_lat is not None and r_lon is not None:
+                if abs(float(r_lat) - float(prop.latitude)) > 0.001 or abs(float(r_lon) - float(prop.longitude)) > 0.001:
+                    needs_research = True
+        if needs_research:
+            background_tasks.add_task(run_property_research, prop.id)
+
     return prop
 
 

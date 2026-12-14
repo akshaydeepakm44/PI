@@ -670,40 +670,85 @@ def build_calculation_packet(
                 inputs={"latitude": lat, "longitude": lon}
             ))
 
-            try:
-                from app.services.overpass import fetch_nearby_pois
-                ov = fetch_nearby_pois(lat, lon, max_radius_m=5000)
-                if ov and ov.get("total_pois", 0) > 0:
-                    total_p = ov.get("total_pois", 0)
-                    tiers = ov.get("tier_counts") or {}
-                    under_1km = tiers.get("under_1km", 0)
-                    compact_cats = {
-                        cat: [
-                            {
-                                "name": it.get("name"),
-                                "distance_km": it.get("distance_km"),
-                                "estimated_road_km": round(float(it.get("distance_km") or 0) * 1.28, 2),
-                                "type": it.get("type"),
-                            }
-                            for it in items[:3]
-                        ]
-                        for cat, items in (ov.get("categories") or {}).items()
-                        if items
+            # Read persisted surroundings from PropertyResearch (never call live Overpass on a buyer request)
+            ov = None
+            research = getattr(property_data, "research", None) if not isinstance(property_data, dict) else None
+            if research and getattr(research, "status", None) != "stale" and isinstance(getattr(research, "nearby_pois", None), dict):
+                meta = research.source_metadata if isinstance(research.source_metadata, dict) else {}
+                r_lat = meta.get("latitude")
+                r_lon = meta.get("longitude")
+                coords_match = (
+                    r_lat is None or r_lon is None or
+                    (abs(float(r_lat) - float(lat)) <= 0.001 and abs(float(r_lon) - float(lon)) <= 0.001)
+                )
+                if coords_match:
+                    cat_scores = meta.get("category_scores")
+                    if not isinstance(cat_scores, dict) and isinstance(research.poi_summary, dict):
+                        cat_scores = {
+                            k: v for k, v in research.poi_summary.items()
+                            if isinstance(v, dict) and ("score" in v or "data_confidence" in v)
+                        }
+                    ov = {
+                        "status": "success",
+                        "categories": research.nearby_pois,
+                        "category_scores": cat_scores or {},
+                        "tier_counts": meta.get("tier_counts") or {},
+                        "regional_sanity_downgraded": bool(meta.get("regional_sanity_downgraded")),
+                        "total_pois": meta.get("total_pois") or sum(len(v) for v in research.nearby_pois.values() if isinstance(v, list)),
+                        "attribution": meta.get("attribution") or "© OpenStreetMap contributors",
                     }
-                    results.append(CalcResult(
-                        id="nearby_osm_pois",
-                        value={
-                            "total_pois": total_p,
-                            "under_1km_count": under_1km,
-                            "under_1km_pct": round((under_1km / total_p) * 100.0, 1) if total_p else 0.0,
-                            "tier_counts": tiers,
-                            "categories": compact_cats,
-                        },
-                        formula_text="OpenStreetMap Overpass API 5 km spatial POI discovery & 1.28x road detour estimate",
-                        inputs={"latitude": lat, "longitude": lon, "radius_m": 5000}
-                    ))
-            except Exception:
-                pass
+            elif isinstance(property_data, dict) and isinstance(property_data.get("persisted_surroundings"), dict):
+                ov = property_data.get("persisted_surroundings")
+
+            if ov and ov.get("total_pois", 0) > 0:
+                total_p = ov.get("total_pois", 0)
+                tiers = ov.get("tier_counts") or {}
+                under_1km = tiers.get("under_1km", 0)
+                compact_cats = {
+                    cat: [
+                        {
+                            "place_id": it.get("place_id"),
+                            "name": it.get("name"),
+                            "distance_km": it.get("distance_km"),
+                            "distance_label": "approx. straight-line distance",
+                            "type": it.get("type"),
+                        }
+                        for it in items[:5]
+                    ]
+                    for cat, items in (ov.get("categories") or {}).items()
+                    if items
+                }
+                results.append(CalcResult(
+                    id="nearby_osm_pois",
+                    value={
+                        "attribution": ov.get("attribution") or "© OpenStreetMap contributors",
+                        "total_pois": total_p,
+                        "under_1km_count": under_1km,
+                        "under_1km_pct": round((under_1km / total_p) * 100.0, 1) if total_p else 0.0,
+                        "tier_counts": tiers,
+                        "regional_sanity_downgraded": bool(ov.get("regional_sanity_downgraded")),
+                        "category_scores": ov.get("category_scores") or {},
+                        "categories": compact_cats,
+                    },
+                    formula_text="Persisted OpenStreetMap Overpass 5 km spatial POI discovery (straight-line distance)",
+                    inputs={"latitude": lat, "longitude": lon, "radius_m": 5000}
+                ))
+
+                from app.services.engines.world.surroundings_engine import audit_surroundings_claims
+                audit_res = audit_surroundings_claims(neigh_claims, ov)
+                results.append(CalcResult(
+                    id="surroundings_audit",
+                    value=audit_res,
+                    formula_text="Builder surroundings claim audit against persisted OpenStreetMap POIs",
+                    inputs={"claims_count": len(neigh_claims)}
+                ))
+            else:
+                data_gaps.append({
+                    "field": "osm_pois",
+                    "module": "neighbourhood",
+                    "needed_for": "nearby_osm_pois",
+                    "description": "Persisted OpenStreetMap surroundings data is not available for these coordinates yet."
+                })
 
             terrain_analysis = compute_terrain_elevation_analysis(lat, lon)
             results.append(CalcResult(

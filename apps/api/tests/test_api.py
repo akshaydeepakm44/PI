@@ -22,8 +22,6 @@ def override_get_db():
     finally:
         db.close()
 
-app.dependency_overrides[get_db] = override_get_db
-
 # Mocked responses for deterministic automated tests
 MOCK_GEOCODE_RESULT = {
     "place_id": 250183311,
@@ -99,6 +97,8 @@ def mock_external_providers():
 
 @pytest.fixture(scope="module", autouse=True)
 def setup_database():
+    old_override = app.dependency_overrides.get(get_db)
+    app.dependency_overrides[get_db] = override_get_db
     Base.metadata.create_all(bind=engine)
     db = TestingSessionLocal()
     for table in reversed(Base.metadata.sorted_tables):
@@ -128,13 +128,18 @@ def setup_database():
     db.commit()
     db.close()
 
-    yield
-
-    db = TestingSessionLocal()
-    for table in reversed(Base.metadata.sorted_tables):
-        db.execute(table.delete())
-    db.commit()
-    db.close()
+    try:
+        yield
+    finally:
+        db = TestingSessionLocal()
+        for table in reversed(Base.metadata.sorted_tables):
+            db.execute(table.delete())
+        db.commit()
+        db.close()
+        if old_override is not None:
+            app.dependency_overrides[get_db] = old_override
+        else:
+            app.dependency_overrides.pop(get_db, None)
 
 client = TestClient(app)
 

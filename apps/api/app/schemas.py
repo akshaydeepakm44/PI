@@ -281,6 +281,7 @@ class PropertyOut(PropertyBase):
     fire_noc_date: Optional[str] = None
     data_hash: Optional[str] = None
     field_provenance: Optional[Dict[str, Any]] = None
+    surroundings: Optional[Dict[str, Any]] = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
 

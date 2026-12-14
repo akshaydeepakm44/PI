@@ -3,9 +3,13 @@ import math
 import logging
 import datetime
 from typing import Dict, Any, List
-from app.services.cache import poi_cache
+from app.services.cache import poi_cache, nominatim_limiter
 
 logger = logging.getLogger(__name__)
+
+OSM_ATTRIBUTION = "© OpenStreetMap contributors"
+MIN_REGIONAL_POIS_SANITY = 5
+FALLBACK_NOMINATIM_LIMIT = 5
 
 OVERPASS_MIRRORS = [
     "https://overpass-api.de/api/interpreter",
@@ -70,17 +74,11 @@ def fetch_nominatim_fallback_pois(latitude: float, longitude: float, radius_km: 
 
     search_targets = [
         ("bus stop", "Public Transport", "bus_stop"),
-        ("railway station", "Public Transport", "station"),
         ("school", "Education", "school"),
-        ("college", "Education", "college"),
         ("hospital", "Healthcare", "hospital"),
-        ("clinic", "Healthcare", "clinic"),
         ("supermarket", "Daily Needs", "supermarket"),
-        ("market", "Daily Needs", "marketplace"),
         ("park", "Lifestyle & Recreation", "park"),
-        ("restaurant", "Lifestyle & Recreation", "restaurant"),
-        ("bank", "Public Services", "bank")
-    ]
+    ][:FALLBACK_NOMINATIM_LIMIT]
 
     elements = []
     headers = {"User-Agent": USER_AGENT}
@@ -88,6 +86,7 @@ def fetch_nominatim_fallback_pois(latitude: float, longitude: float, radius_km: 
         with httpx.Client(timeout=8.0) as client:
             for term, category, ptype in search_targets:
                 try:
+                    nominatim_limiter.wait()
                     url = f"https://nominatim.openstreetmap.org/search?q={term}&format=json&bounded=1&viewbox={viewbox}&limit=4"
                     res = client.get(url, headers=headers)
                     if res.status_code == 200:
@@ -134,24 +133,25 @@ def fetch_nearby_pois(latitude: float, longitude: float, max_radius_m: int = 500
 
     query = f"""[out:json][timeout:12];
 (
-  node(around:{max_radius_m},{lat_r},{lon_r})["amenity"~"school|college|university|hospital|clinic|pharmacy|bank|atm|restaurant|cafe|marketplace"];
-  node(around:{max_radius_m},{lat_r},{lon_r})["shop"~"supermarket|convenience|grocery|mall"];
-  node(around:{max_radius_m},{lat_r},{lon_r})["highway"~"bus_stop"];
-  node(around:{max_radius_m},{lat_r},{lon_r})["railway"~"station"];
-  node(around:{max_radius_m},{lat_r},{lon_r})["leisure"~"park|fitness_centre"];
+  nwr(around:{max_radius_m},{lat_r},{lon_r})["amenity"~"school|college|university|hospital|clinic|pharmacy|bank|atm|restaurant|cafe|marketplace"];
+  nwr(around:{max_radius_m},{lat_r},{lon_r})["shop"~"supermarket|convenience|grocery|mall"];
+  nwr(around:{max_radius_m},{lat_r},{lon_r})["highway"~"bus_stop"];
+  nwr(around:{max_radius_m},{lat_r},{lon_r})["railway"~"station"];
+  nwr(around:{max_radius_m},{lat_r},{lon_r})["leisure"~"park|fitness_centre"];
 );
-out body 120;
+out center 200;
 """
 
     headers = {"User-Agent": USER_AGENT}
     raw_elements = []
     active_mirror = None
     retrieval_status = "failed"
+    used_fallback = False
     error_msg = None
 
-    for mirror in OVERPASS_MIRRORS[:2]:
+    for mirror in OVERPASS_MIRRORS[:3]:
         try:
-            with httpx.Client(timeout=2.5) as client:
+            with httpx.Client(timeout=6.0) as client:
                 res = client.post(mirror, data={"data": query}, headers=headers)
                 if res.status_code == 200:
                     data = res.json()
@@ -173,6 +173,7 @@ out body 120;
             raw_elements = fallback_elements
             active_mirror = "https://nominatim.openstreetmap.org/search"
             retrieval_status = "success"
+            used_fallback = True
             error_msg = None
 
     now_iso = datetime.datetime.utcnow().isoformat()
@@ -192,10 +193,15 @@ out body 120;
 
     for el in raw_elements:
         tags = el.get("tags", {})
-        poi_lat = el.get("lat")
-        poi_lon = el.get("lon")
-        if not poi_lat or not poi_lon:
+        center = el.get("center") or {}
+        poi_lat = el.get("lat") if el.get("lat") is not None else center.get("lat")
+        poi_lon = el.get("lon") if el.get("lon") is not None else center.get("lon")
+        if poi_lat is None or poi_lon is None:
             continue
+
+        osm_type = str(el.get("type") or "node").lower()
+        osm_id = el.get("id")
+        place_id = f"osm_{osm_type}_{osm_id}"
 
         raw_name = tags.get("name") or tags.get("name:en")
         classification = classify_osm_element(tags)
@@ -224,6 +230,8 @@ out body 120;
         poi_item = {
             "id": el.get("id"),
             "osm_id": el.get("id"),
+            "osm_type": osm_type,
+            "place_id": place_id,
             "name": name,
             "has_custom_name": bool(raw_name),
             "category": category,
@@ -232,8 +240,9 @@ out body 120;
             "longitude": poi_lon,
             "distance_meters": dist_m,
             "distance_km": dist_km,
+            "distance_label": "approx. straight-line distance",
             "distance_tier": tier,
-            "osm_url": f"https://www.openstreetmap.org/node/{el.get('id')}"
+            "osm_url": f"https://www.openstreetmap.org/{osm_type}/{el.get('id')}"
         }
 
         if category in pois_by_category:
@@ -244,16 +253,53 @@ out body 120;
         pois_by_category[cat].sort(key=lambda x: x["distance_meters"])
 
     total_discovered = sum(len(v) for v in pois_by_category.values())
+    regional_sanity_downgraded = total_discovered < MIN_REGIONAL_POIS_SANITY
+
+    category_scores: Dict[str, Dict[str, Any]] = {}
+    for cat, items in pois_by_category.items():
+        count_5km = len(items)
+        count_3km = sum(1 for it in items if it["distance_meters"] <= 3000)
+        count_1km = sum(1 for it in items if it["distance_meters"] <= 1000)
+        nearest = items[0] if items else None
+        if nearest:
+            nearest_km = nearest["distance_km"]
+            proximity_pts = max(0.0, 60.0 * (1.0 - min(nearest_km, 5.0) / 5.0))
+            density_pts = min(count_3km, 5) * 8.0
+            score = int(round(min(100.0, proximity_pts + density_pts)))
+        else:
+            nearest_km = None
+            score = None
+
+        if regional_sanity_downgraded or count_5km == 0 or retrieval_status != "success":
+            confidence = "low"
+        elif used_fallback or count_5km < 3:
+            confidence = "medium"
+        else:
+            confidence = "high"
+
+        category_scores[cat] = {
+            "score": score,
+            "data_confidence": confidence,
+            "count_5km": count_5km,
+            "count_3km": count_3km,
+            "count_1km": count_1km,
+            "nearest_place_id": nearest["place_id"] if nearest else None,
+            "nearest_name": nearest["name"] if nearest else None,
+            "nearest_km": nearest_km,
+        }
 
     result = {
         "status": retrieval_status,
         "provider": "OpenStreetMap Overpass API",
+        "attribution": OSM_ATTRIBUTION,
         "active_mirror": active_mirror,
         "retrieved_at": now_iso,
         "property_coordinates": {"lat": latitude, "lon": longitude},
         "query_radius_meters": max_radius_m,
         "total_pois": total_discovered,
+        "regional_sanity_downgraded": regional_sanity_downgraded,
         "tier_counts": tier_counts,
+        "category_scores": category_scores,
         "categories": pois_by_category,
         "coverage_disclaimer": "OpenStreetMap coverage varies by region. Absence of a place on OSM does not confirm it does not exist in reality.",
         "error": error_msg if retrieval_status != "success" else None

@@ -65,12 +65,28 @@ def run_property_research(property_id: int, db: Optional[Session] = None) -> Dic
             models.ResearchJob.property_id == property_id
         ).order_by(models.ResearchJob.created_at.desc()).first()
 
-        # Concurrency guard: avoid duplicate concurrent executions if one is actively running (< 30s)
+        # Concurrency & rate-limit guard: avoid duplicate concurrent executions if one is actively running (< 30s)
         if job and job.status == "in_progress" and job.updated_at:
             delta = (datetime.datetime.utcnow() - job.updated_at).total_seconds()
             if delta < 30.0:
                 logger.info(f"Research pipeline already active for property {property_id} ({delta:.1f}s ago). Avoiding duplicate execution.")
                 return {"status": "in_progress", "property_id": property_id, "message": "Research pipeline is already running."}
+
+        existing_res = db.query(models.PropertyResearch).filter(
+            models.PropertyResearch.property_id == property_id
+        ).first()
+        if existing_res and existing_res.status not in ("stale", "failed", "queued") and existing_res.last_researched_at:
+            age_s = (datetime.datetime.utcnow() - existing_res.last_researched_at).total_seconds()
+            meta = existing_res.source_metadata if isinstance(existing_res.source_metadata, dict) else {}
+            r_lat, r_lon = meta.get("latitude"), meta.get("longitude")
+            same_coords = (
+                r_lat is not None and r_lon is not None and prop.latitude is not None and prop.longitude is not None
+                and abs(float(r_lat) - float(prop.latitude)) <= 0.001
+                and abs(float(r_lon) - float(prop.longitude)) <= 0.001
+            )
+            if same_coords and age_s < 30.0:
+                logger.info(f"Research recently completed for property {property_id} ({age_s:.1f}s ago); rate-limited.")
+                return {"status": existing_res.status, "property_id": property_id, "message": "Rate-limited: recent research already persisted."}
 
         if not job:
             job = models.ResearchJob(
@@ -154,7 +170,9 @@ def run_property_research(property_id: int, db: Optional[Session] = None) -> Dic
                 poi_summary[cat] = {
                     "total": len(items),
                     "closest_meters": items[0]["distance_meters"] if items else None,
-                    "closest_name": items[0]["name"] if items else None
+                    "closest_name": items[0]["name"] if items else None,
+                    "score": (poi_result.get("category_scores") or {}).get(cat, {}).get("score"),
+                    "data_confidence": (poi_result.get("category_scores") or {}).get(cat, {}).get("data_confidence"),
                 }
         elif poi_result and poi_result.get("status") != "success":
             poi_summary = {"status": "unavailable", "error": poi_result.get("error", "Overpass provider failed or timed out")}
@@ -175,6 +193,7 @@ def run_property_research(property_id: int, db: Optional[Session] = None) -> Dic
 
         execution_ms = int((time.time() - start_time) * 1000)
 
+        fetched_at = datetime.datetime.utcnow().isoformat()
         source_metadata = {
             "execution_time_ms": execution_ms,
             "providers_contacted": [
@@ -185,7 +204,15 @@ def run_property_research(property_id: int, db: Optional[Session] = None) -> Dic
             ],
             "successful_providers": successful_sections,
             "pipeline_version": "2.0-verified-real",
-            "last_checked": datetime.datetime.utcnow().isoformat()
+            "last_checked": fetched_at,
+            "fetched_at": fetched_at,
+            "latitude": lat,
+            "longitude": lon,
+            "attribution": "© OpenStreetMap contributors",
+            "tier_counts": (poi_result or {}).get("tier_counts") or {},
+            "category_scores": (poi_result or {}).get("category_scores") or {},
+            "regional_sanity_downgraded": bool((poi_result or {}).get("regional_sanity_downgraded")),
+            "total_pois": (poi_result or {}).get("total_pois", 0),
         }
 
         # Update or create PropertyResearch record

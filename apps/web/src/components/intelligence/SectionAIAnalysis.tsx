@@ -408,6 +408,11 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
             onAskFollowUp={onAskFollowUp}
             onAddMyPlaces={() => { window.location.href = '/commute'; }}
           />
+          {sectionId === 'neighbourhood' && (
+            <p className="mt-2 text-[11px] text-slate-500">
+              Spatial POI data: © OpenStreetMap contributors (approx. straight-line distance unless routed).
+            </p>
+          )}
         </div>
       )}
 

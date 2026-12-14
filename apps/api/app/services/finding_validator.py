@@ -339,6 +339,31 @@ def _extract_packet_place_names(packet: Dict[str, Any]) -> Set[str]:
     return names
 
 
+def _collect_place_ids_from_obj(obj: Any, ids: Set[str]) -> None:
+    if isinstance(obj, dict):
+        for key in ("place_id", "claim_id", "matched_place_id", "nearest_place_id"):
+            val = obj.get(key)
+            if isinstance(val, str) and val.strip():
+                ids.add(val.strip())
+        cand_ids = obj.get("candidate_place_ids")
+        if isinstance(cand_ids, list):
+            for cid in cand_ids:
+                if isinstance(cid, str) and cid.strip():
+                    ids.add(cid.strip())
+        for v in obj.values():
+            _collect_place_ids_from_obj(v, ids)
+    elif isinstance(obj, list):
+        for item in obj:
+            _collect_place_ids_from_obj(item, ids)
+
+
+def _extract_packet_place_ids(packet: Dict[str, Any]) -> Set[str]:
+    ids: Set[str] = set()
+    for res in packet.get("results", []):
+        _collect_place_ids_from_obj(res.get("value"), ids)
+    return ids
+
+
 _PLACE_SUFFIX_RE = re.compile(
     r"\b([A-Z][A-Za-z0-9'&-]*(?:\s+[A-Z][A-Za-z0-9'&-]*){0,4}\s+"
     r"(?:School|Hospital|Clinic|Metro\s+Station|Metro|Station|Mall|Park|College|University|Tech\s+Park|IT\s+Park|Airport|Plaza|Supermarket|Academy|Lake|Junction|Highway|Expressway))\b"
@@ -671,7 +696,7 @@ def validate_finding(finding: Dict[str, Any], packet: Dict[str, Any]) -> Finding
                 "annual_commute", "implied_speed", "straight_line_distances",
                 "clubhouse_allocation", "claim_ledger", "solar_shadow",
                 "nearby_osm_pois", "map_engine_analysis", "terrain_elevation_analysis",
-                "air_quality_metrics", "builder_claims"
+                "air_quality_metrics", "builder_claims", "surroundings_audit"
             ]):
                 val = res.get("value")
                 if val is not None and not (isinstance(val, dict) and val.get("status") == "data_gap"):
@@ -681,14 +706,37 @@ def validate_finding(finding: Dict[str, Any], packet: Dict[str, Any]) -> Finding
     if not has_derived_number:
         errors.append("Finding only restates a raw field with no derived calculation")
 
-    # 4b. Place-name grounding for spatial/commute/liveability findings
+    # 4b. Place-name & place_id/claim_id grounding for spatial/commute/liveability findings
     if not is_data_gap_finding and packet.get("module") in ["neighbourhood", "commute", "liveability"]:
         known_places = _extract_packet_place_names(packet)
-        for m_place in _PLACE_SUFFIX_RE.finditer(f"{claim} {why}"):
+        packet_ids = _extract_packet_place_ids(packet) if packet.get("module") == "neighbourhood" else set()
+        cited_raw = []
+        for k in ("cited_place_ids", "cited_ids"):
+            if isinstance(finding.get(k), list):
+                cited_raw.extend(str(x).strip() for x in finding[k] if str(x).strip())
+        for k in ("place_id", "claim_id"):
+            if finding.get(k):
+                cited_raw.append(str(finding[k]).strip())
+        # Also allow inline [osm_node_123] or [bc_neighbourhood_0_...] citations in text
+        for m_id in re.findall(r"\b(?:osm_(?:node|way|relation)_\d+|bc_[a-z]+_\d+_[a-z0-9_]+)\b", f"{claim} {why}"):
+            cited_raw.append(m_id)
+
+        if packet.get("module") == "neighbourhood":
+            for cid in cited_raw:
+                if packet_ids and cid not in packet_ids:
+                    errors.append(f"Cited place_id or claim_id '{cid}' is not present in calculation packet")
+
+        named_places = list(_PLACE_SUFFIX_RE.finditer(f"{claim} {why}"))
+        for m_place in named_places:
             cand = m_place.group(1).strip()
             cand_lower = cand.lower()
             if not any(cand_lower in kp or kp in cand_lower for kp in known_places):
                 errors.append(f"Invented or ungrounded place '{cand}' not found in calculation packet")
+
+        if packet.get("module") == "neighbourhood" and packet_ids and named_places:
+            valid_cited = [cid for cid in cited_raw if cid in packet_ids]
+            if not valid_cited:
+                errors.append("Neighbourhood finding naming a place must cite a valid place_id or claim_id from the packet")
 
     # 5e. Reject non-gap finding whose why_it_follows contains no number from the results
     if not is_data_gap_finding:
