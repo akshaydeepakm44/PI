@@ -19,7 +19,7 @@ def seed_portal_accounts(db: Session):
             "builder_status": "approved",
         },
         {
-            "email": "admin@hiin.com",
+            "email": "ad@hiin.com",
             "full_name": "Admin",
             "role": "admin",
             "builder_status": None,

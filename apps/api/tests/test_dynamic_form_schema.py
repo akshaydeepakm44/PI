@@ -294,7 +294,7 @@ def test_seed_portal_accounts_and_login():
     for email, portal in [
         ("cus@hiin.com", "customer"),
         ("bul@hiin.com", "builder"),
-        ("admin@hiin.com", "admin"),
+        ("ad@hiin.com", "admin"),
     ]:
         r = client.post("/api/auth/login", json={"email": email, "password": "1234", "portal": portal})
         assert r.status_code == 200
@@ -520,7 +520,7 @@ def test_seed_portal_accounts_and_login():
     for email, portal in [
         ("cus@hiin.com", "customer"),
         ("bul@hiin.com", "builder"),
-        ("admin@hiin.com", "admin"),
+        ("ad@hiin.com", "admin"),
     ]:
         r = client.post("/api/auth/login", json={"email": email, "password": "1234", "portal": portal})
         assert r.status_code == 200
@@ -758,7 +758,7 @@ def test_seed_portal_accounts_and_login():
     for email, portal in [
         ("cus@hiin.com", "customer"),
         ("bul@hiin.com", "builder"),
-        ("admin@hiin.com", "admin"),
+        ("ad@hiin.com", "admin"),
     ]:
         r = client.post("/api/auth/login", json={"email": email, "password": "1234", "portal": portal})
         assert r.status_code == 200
@@ -953,7 +953,7 @@ def test_seed_portal_accounts_and_login():
     for email, portal in [
         ("cus@hiin.com", "customer"),
         ("bul@hiin.com", "builder"),
-        ("admin@hiin.com", "admin"),
+        ("ad@hiin.com", "admin"),
     ]:
         r = client.post("/api/auth/login", json={"email": email, "password": "1234", "portal": portal})
         assert r.status_code == 200
@@ -1159,7 +1159,7 @@ def test_seed_portal_accounts_and_login():
     for email, portal in [
         ("cus@hiin.com", "customer"),
         ("bul@hiin.com", "builder"),
-        ("admin@hiin.com", "admin"),
+        ("ad@hiin.com", "admin"),
     ]:
         r = client.post("/api/auth/login", json={"email": email, "password": "1234", "portal": portal})
         assert r.status_code == 200
@@ -1397,7 +1397,7 @@ def test_seed_portal_accounts_and_login():
     for email, portal in [
         ("cus@hiin.com", "customer"),
         ("bul@hiin.com", "builder"),
-        ("admin@hiin.com", "admin"),
+        ("ad@hiin.com", "admin"),
     ]:
         r = client.post("/api/auth/login", json={"email": email, "password": "1234", "portal": portal})
         assert r.status_code == 200
@@ -1592,7 +1592,7 @@ def test_seed_portal_accounts_and_login():
     for email, portal in [
         ("cus@hiin.com", "customer"),
         ("bul@hiin.com", "builder"),
-        ("admin@hiin.com", "admin"),
+        ("ad@hiin.com", "admin"),
     ]:
         r = client.post("/api/auth/login", json={"email": email, "password": "1234", "portal": portal})
         assert r.status_code == 200
