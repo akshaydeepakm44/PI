@@ -308,9 +308,12 @@ describe('R1b Surroundings UI', () => {
     expect(mapEl).toHaveTextContent('Builder Listed Metro');
 
     vi.spyOn(featureIntelligenceApi, 'getFeatureIntelligence').mockResolvedValue({
-      briefing: 'Builder listed 1 nearby place and OpenStreetMap mapped 3 places.',
+      briefing: 'OpenStreetMap shows 3 mapped places.',
       findings: [],
-      questions: [],
+      questions: [
+        'What is the indoor PM2.5 filtration level?',
+        'Confirm bus frequency from the nearest stop.',
+      ],
       key_numbers: {},
       packet: {
         results: [
@@ -322,7 +325,13 @@ describe('R1b Surroundings UI', () => {
             id: 'nearby_osm_pois',
             value: {
               categories: {
-                'Public Transport': [{ name: 'Thivim Station', distance_km: 1.2 }],
+                'Public Transport': [
+                  { name: 'Aldona', type: 'bus_stop', distance_km: 2.23 },
+                  { name: 'Thivim Station', type: 'station', distance_km: 3.1 },
+                ],
+                'Daily Needs': [
+                  { name: 'Martinho Lobo', type: 'supermarket', distance_km: 2.25 },
+                ],
               },
             },
           },
@@ -338,6 +347,12 @@ describe('R1b Surroundings UI', () => {
       expect(screen.getByTestId('ai-key-highlights')).toBeInTheDocument();
     });
     expect(screen.getByText('Connectivity Highlights & Summary')).toBeInTheDocument();
+    expect(screen.getAllByText(/Car \/ Two-Wheeler Dependent/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/· Bus Stop/)).toBeInTheDocument();
+    expect(screen.getByText(/Supermarket/i)).toBeInTheDocument();
+    expect(screen.getByText(/Thivim Station/i)).toBeInTheDocument();
+    expect(screen.getByText(/Confirm bus frequency from the nearest stop\./i)).toBeInTheDocument();
+    expect(screen.queryByText(/PM2\.5 filtration/i)).toBeNull();
     expect(screen.getByText(/Advisory:/i)).toBeInTheDocument();
   });
 });

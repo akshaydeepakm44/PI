@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import api, { geocodingApi, propertyApi, routingApi } from '../../services/api';
+import * as apiServiceModule from '../../services/api';
+import { geocodingApi, propertyApi, routingApi, type FormSectionSchema } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { evaluateBuilderCompleteness } from '../../utils/builderCompleteness';
 import { MediaUploader, type MediaItem } from '../../components/common/MediaUploader';
 import { LocationPicker } from '../../components/common/LocationPicker';
 import { BuilderSummaryView } from '../../components/seller/BuilderSummaryView';
+import { DynamicFields } from '../../components/seller/DynamicFields';
 import {
   Building2,
   Search,
@@ -302,7 +304,44 @@ export const BuilderPage: React.FC = () => {
     showToast(`Added Tower ${nextLetter}`);
   };
 
+  const [activeSchemaSections, setActiveSchemaSections] = useState<FormSectionSchema[]>([]);
+  const [formSchemaVersion, setFormSchemaVersion] = useState<number | null>(null);
+  const [dynamicFields, setDynamicFields] = useState<Record<string, any>>({});
+
+  useEffect(() => {
+    let mounted = true;
+    const loader =
+      'formSchemaApi' in apiServiceModule && apiServiceModule.formSchemaApi?.getActive
+        ? apiServiceModule.formSchemaApi.getActive()
+        : null;
+    if (loader) {
+      loader
+        .then((data) => {
+          if (!mounted || !data) return;
+          setActiveSchemaSections(Array.isArray(data.sections) ? data.sections : []);
+          if (data.version != null) setFormSchemaVersion(data.version);
+        })
+        .catch(() => {
+          /* fallback to static schema when offline or unmocked */
+        });
+    }
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleDynamicFieldChange = (key: string, value: any) => {
+    setDynamicFields((prev) => ({ ...prev, [key]: value }));
+    setIsDirty(true);
+  };
+
   const navigateToSection = (sectionId: string) => {
+    const customSec = activeSchemaSections.find((s) => s.section_key === sectionId && !s.is_system);
+    if (customSec) {
+      setActiveGroup((customSec.group_name as any) || 'project_info_1');
+      setActiveSubItem(customSec.section_key);
+      return;
+    }
     const group2 = new Set([
       'amenities',
       'outdoor_amenities',
@@ -353,11 +392,13 @@ export const BuilderPage: React.FC = () => {
         contactName: contactName || user?.full_name || '',
         contactPhone,
         contactEmail: contactEmail || user?.email || '',
-      }),
+        dynamicFields,
+      }, activeSchemaSections),
     [
       projectName, builderName, user?.full_name, user?.email, projectType, city, area,
       latitude, longitude, projectSizeAcres, noOfUnits, statusOwnership, phases, blocks,
       unitConfigurations, pricingBasis, baseRate, photos, contactName, contactPhone, contactEmail,
+      dynamicFields, activeSchemaSections,
     ]
   );
 
@@ -473,7 +514,9 @@ export const BuilderPage: React.FC = () => {
     brochure_url: documentsList[0]?.url || undefined,
     status: propertyStatus,
     version,
+    form_schema_version: formSchemaVersion || undefined,
     modules_data: {
+      dynamic_fields: dynamicFields,
       pricing_basis: pricingBasis,
       pricing_breakdown: {
         pricing_basis: pricingBasis,
@@ -765,6 +808,11 @@ export const BuilderPage: React.FC = () => {
       if (md.sustainability) setSustainability((prev) => ({ ...prev, ...md.sustainability }));
       if (md.status_ownership) setStatusOwnership((prev) => ({ ...prev, ...md.status_ownership }));
       if (Array.isArray(md.neighborhood_points)) setNeighborhoodPoints(md.neighborhood_points);
+      if (md.dynamic_fields && typeof md.dynamic_fields === 'object') {
+        setDynamicFields(md.dynamic_fields);
+      } else {
+        setDynamicFields({});
+      }
       setActiveGroup('project_info_1');
       setActiveSubItem('project');
       if (p.status === 'rejected') {
@@ -1306,7 +1354,10 @@ export const BuilderPage: React.FC = () => {
                     { id: 'pricing', label: 'Pricing' },
                     { id: 'media', label: 'Media' },
                     { id: 'neighborhood', label: 'Surroundings/Walkability' },
-                    { id: 'summary', label: '📊 View Summary' }
+                    { id: 'summary', label: '📊 View Summary' },
+                    ...activeSchemaSections
+                      .filter((s) => !s.is_system && s.is_active && (s.group_name || 'project_info_1') === 'project_info_1')
+                      .map((s) => ({ id: s.section_key, label: s.title })),
                   ].map((sub) => (
                     <button
                       key={sub.id}
@@ -1360,7 +1411,10 @@ export const BuilderPage: React.FC = () => {
                     { id: 'sustainability', label: 'Sustainability & Smart Infrastructure' },
                     { id: 'outdoor_amenities', label: 'Outdoor Amenities' },
                     { id: 'cycling', label: 'Cycling Infrastructure' },
-                    { id: 'safety_security', label: 'Safety & Security Features' }
+                    { id: 'safety_security', label: 'Safety & Security Features' },
+                    ...activeSchemaSections
+                      .filter((s) => !s.is_system && s.is_active && s.group_name === 'project_info_2')
+                      .map((s) => ({ id: s.section_key, label: s.title })),
                   ].map((sub) => (
                     <button
                       key={sub.id}
@@ -3260,78 +3314,72 @@ export const BuilderPage: React.FC = () => {
           )}
 
           {/* -------------------------------------------------------- */}
-          {/* 10. SUSTAINABILITY & SMART INFRASTRUCTURE (Image 13)     */}
+          {/* 10. SUSTAINABILITY & SMART INFRASTRUCTURE (Schema-driven) */}
           {/* -------------------------------------------------------- */}
-          {activeSubItem === 'sustainability' && (
-            <div className="space-y-6 max-w-4xl">
-              <div>
-                <h2 className="text-base font-bold font-heading text-[#111111]">Sustainability & Smart Infrastructure</h2>
-              </div>
+          {activeSubItem === 'sustainability' && (() => {
+            const susSection = activeSchemaSections.find((s) => s.section_key === 'sustainability');
+            const susKeyToStateKey: Record<string, keyof typeof sustainability> = {
+              solar_power: 'solarPower',
+              rainwater: 'rainwater',
+              stp: 'stp',
+              ev_charging: 'evCharging',
+            };
+            const schemaFields = (susSection?.fields || []).filter((f) => f.is_system && f.is_active);
+            const fallbackFields = [
+              { field_key: 'rainwater', label: 'Rainwater Harvesting', help_text: null },
+              { field_key: 'solar_power', label: 'Solar Power Generation', help_text: 'Whether rooftop or solar panels are installed, KW, etc.' },
+              { field_key: 'stp', label: 'STP (Sewage Treatment Plant)', help_text: 'Treated water reuse for landscaping, flushing. Capacity, etc.' },
+              { field_key: 'ev_charging', label: 'EV Charging Points', help_text: null },
+            ];
+            const fieldsToRender = schemaFields.length > 0 ? schemaFields : fallbackFields;
 
-              {/* Rainwater Harvesting */}
-              <div className="p-4 rounded-xl border border-[#dedede] bg-white space-y-2">
-                <strong className="text-xs text-[#111111] block">Rainwater Harvesting</strong>
-                <input
-                  type="text"
-                  defaultValue={sustainability.rainwater}
-                  className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                />
-              </div>
-
-              {/* Solar Power Generation matching Image 13 */}
-              <div className="p-4 rounded-xl border border-[#dedede] bg-white space-y-3">
-                <div className="flex items-center justify-between">
-                  <strong className="text-xs text-[#111111]">Solar Power Generation</strong>
-                  <input type="radio" checked readOnly className="w-4 h-4 text-indigo-600" />
+            return (
+              <div className="space-y-6 max-w-4xl" data-testid="schema-driven-sustainability">
+                <div>
+                  <h2 className="text-base font-bold font-heading text-[#111111]">
+                    {susSection?.title || 'Sustainability & Smart Infrastructure'}
+                  </h2>
                 </div>
-                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs">
-                  ? Whether rooftop or solar panels are installed, KW, etc.
-                </div>
-                <input
-                  type="text"
-                  defaultValue={sustainability.solarPower}
-                  className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                />
-              </div>
 
-              {/* STP (Sewage Treatment Plant) matching Image 13 */}
-              <div className="p-4 rounded-xl border border-[#dedede] bg-white space-y-3">
-                <div className="flex items-center justify-between">
-                  <strong className="text-xs text-[#111111]">STP (Sewage Treatment Plant)</strong>
-                  <input type="radio" checked readOnly className="w-4 h-4 text-indigo-600" />
-                </div>
-                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs">
-                  ? Treated water reuse for landscaping, flushing. Capacity, etc.
-                </div>
-                <input
-                  type="text"
-                  defaultValue={sustainability.stp}
-                  className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                />
-              </div>
+                {fieldsToRender.map((fld: any) => {
+                  const stateKey = susKeyToStateKey[fld.field_key];
+                  if (!stateKey) return null;
+                  return (
+                    <div key={fld.field_key} className="p-4 rounded-xl border border-[#dedede] bg-white space-y-2">
+                      <strong className="text-xs text-[#111111] block">{fld.label}</strong>
+                      {(fld.help_text || fld.tooltip) && (
+                        <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+                          {fld.help_text || fld.tooltip}
+                        </div>
+                      )}
+                      <input
+                        type="text"
+                        aria-label={fld.label}
+                        value={sustainability[stateKey] || ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setSustainability((prev) => ({ ...prev, [stateKey]: val }));
+                          setIsDirty(true);
+                        }}
+                        className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
+                      />
+                    </div>
+                  );
+                })}
 
-              {/* EV Charging */}
-              <div className="p-4 rounded-xl border border-[#dedede] bg-white space-y-2">
-                <strong className="text-xs text-[#111111] block">EV Charging Points</strong>
-                <input
-                  type="text"
-                  defaultValue={sustainability.evCharging}
-                  className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                />
+                <div className="flex justify-end pt-4">
+                  <button
+                    type="button"
+                    onClick={handleSave}
+                    className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                  >
+                    <Save size={14} />
+                    <span>Save</span>
+                  </button>
+                </div>
               </div>
-
-              <div className="flex justify-end pt-4">
-                <button
-                  type="button"
-                  onClick={handleSave}
-                  className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
-                >
-                  <Save size={14} />
-                  <span>Save</span>
-                </button>
-              </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* -------------------------------------------------------- */}
           {/* 11. AREAS FROM MASTER PLAN (Image 14)                    */}
@@ -3995,6 +4043,43 @@ export const BuilderPage: React.FC = () => {
               </div>
             </div>
           )}
+
+          {/* Admin-added fields for active section (Additional details) */}
+          {(() => {
+            const subToSchemaKey = (sub: string) => {
+              if (sub === 'outdoor_amenities' || sub === 'indoor_amenities') return 'amenities';
+              if (sub === 'blocks') return 'blocks';
+              return sub;
+            };
+            const schemaKey = subToSchemaKey(activeSubItem);
+            const matchedSec = activeSchemaSections.find((s) => s.section_key === schemaKey && s.is_active);
+            if (!matchedSec) return null;
+            if (!matchedSec.is_system) {
+              return (
+                <div className="bg-white rounded-2xl border border-[#e5e5e5] p-6 space-y-4">
+                  <div>
+                    <h2 className="text-xl font-bold text-[#111111]">{matchedSec.title}</h2>
+                    {matchedSec.description && (
+                      <p className="text-xs text-[#5c5c5c] mt-1">{matchedSec.description}</p>
+                    )}
+                  </div>
+                  <DynamicFields
+                    fields={matchedSec.fields}
+                    values={dynamicFields}
+                    onChange={handleDynamicFieldChange}
+                    title={matchedSec.title}
+                  />
+                </div>
+              );
+            }
+            return (
+              <DynamicFields
+                fields={matchedSec.fields}
+                values={dynamicFields}
+                onChange={handleDynamicFieldChange}
+              />
+            );
+          })()}
 
           {/* -------------------------------------------------------- */}
           {/* 13. VIEW SUMMARY TAB (Registry-driven)                   */}

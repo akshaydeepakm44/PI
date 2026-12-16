@@ -78,7 +78,20 @@ def test_shared_builder_schema_matches_backend_and_frontend():
     be = os.path.join(os.path.dirname(os.path.dirname(__file__)), "app", "config", "builder_schema.json")
     fe = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), "apps", "web", "src", "config", "builderSchema.json")
     with open(be, "r", encoding="utf-8") as f1, open(fe, "r", encoding="utf-8") as f2:
-        assert json.load(f1) == json.load(f2)
+        be_json = json.load(f1)
+        fe_json = json.load(f2)
+        assert be_json == fe_json
+
+    from app.database import SessionLocal
+    from app.services.form_schema_service import seed_form_schema, export_legacy_builder_schema
+
+    db = SessionLocal()
+    try:
+        ver = seed_form_schema(db)
+        reconstructed = export_legacy_builder_schema(ver.snapshot_json)
+        assert reconstructed == be_json
+    finally:
+        db.close()
 
 
 def test_state_machine_save_publish_unpublish_snapshot_and_locking(seller_headers, admin_headers):

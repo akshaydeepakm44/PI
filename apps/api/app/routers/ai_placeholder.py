@@ -69,7 +69,7 @@ def get_ai_intelligence_placeholder(property_id: int, db: Session = Depends(get_
         ),
         evidence_metadata={
             "provider_contract_version": "v1.0.0-phase2-ready",
-            "pipeline_target": "OpenStreetMap + Open-Meteo + Qwen-27B",
+            "pipeline_target": "OpenStreetMap + Open-Meteo + Qwen 4",
             "stored_coordinates": {"lat": prop.latitude, "lng": prop.longitude},
             "timestamp": "Phase 1 Baseline Ready"
         }

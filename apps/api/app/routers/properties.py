@@ -88,7 +88,7 @@ def _snapshot_property(prop: models.Property) -> Dict[str, Any]:
     return snap
 
 
-def validate_publish_completeness(prop: models.Property) -> List[Dict[str, str]]:
+def validate_publish_completeness(prop: models.Property, db: Optional[Session] = None) -> List[Dict[str, str]]:
     """Validate every required section/field from builder_schema.json before publishing."""
     md = prop.modules_data if isinstance(prop.modules_data, dict) else {}
     pricing_bd = md.get("pricing_breakdown") if isinstance(md.get("pricing_breakdown"), dict) else {}
@@ -158,6 +158,10 @@ def validate_publish_completeness(prop: models.Property) -> List[Dict[str, str]]
         add("contact", "contact_name", "Contact Name")
     if not (contact_channel or ((prop.seller_contact or "").strip() and prop.seller_contact != "contact@builder.local")):
         add("contact", "contact_channel", "Contact Phone or Email")
+
+    if db is not None:
+        from app.services.form_schema_service import get_missing_dynamic_required_fields
+        missing.extend(get_missing_dynamic_required_fields(db, prop))
 
     return missing
 
@@ -260,17 +264,43 @@ def get_property_detail(
         db.refresh(prop)
 
     if prop.status == "published" and isinstance(prop.published_snapshot, dict) and not is_owner:
+        from app.services.form_schema_service import get_buyer_visible_dynamic_fields
         snap = dict(prop.published_snapshot)
         snap["views_count"] = prop.views_count
         snap["seller_contact"] = None
         snap["surroundings"] = _build_surroundings_from_research(prop, snap.get("modules_data"))
+        dyn_display = get_buyer_visible_dynamic_fields(db, snap.get("modules_data"))
+        snap["dynamic_fields_display"] = dyn_display
+        if isinstance(snap.get("modules_data"), dict) and "dynamic_fields" in snap["modules_data"]:
+            allowed_keys = {d["field_key"] for d in dyn_display}
+            snap["modules_data"] = {
+                **snap["modules_data"],
+                "dynamic_fields": {
+                    k: v for k, v in (snap["modules_data"].get("dynamic_fields") or {}).items()
+                    if k in allowed_keys
+                },
+            }
         return schemas.PropertyOut.model_validate(snap)
 
+    from app.services.form_schema_service import get_buyer_visible_dynamic_fields
     out = schemas.PropertyOut.model_validate(prop)
     surroundings_data = _build_surroundings_from_research(prop)
-    updates: Dict[str, Any] = {"surroundings": surroundings_data}
+    dyn_display = get_buyer_visible_dynamic_fields(db, prop.modules_data)
+    updates: Dict[str, Any] = {
+        "surroundings": surroundings_data,
+        "dynamic_fields_display": dyn_display,
+    }
     if not is_owner:
         updates["seller_contact"] = None
+        if isinstance(out.modules_data, dict) and "dynamic_fields" in out.modules_data:
+            allowed_keys = {d["field_key"] for d in dyn_display}
+            updates["modules_data"] = {
+                **out.modules_data,
+                "dynamic_fields": {
+                    k: v for k, v in (out.modules_data.get("dynamic_fields") or {}).items()
+                    if k in allowed_keys
+                },
+            }
     out = out.model_copy(update=updates)
     return out
 
@@ -284,6 +314,9 @@ def create_property(
     db: Session = Depends(get_db),
     seller: models.User = Depends(require_approved_builder)
 ):
+    from app.services.form_schema_service import validate_dynamic_answers
+    active_schema_ver = validate_dynamic_answers(db, prop_in.modules_data)
+
     # Enforce seller provided / unverified rule
     new_prop = models.Property(
         seller_id=seller.id,
@@ -298,6 +331,10 @@ def create_property(
         longitude=prop_in.longitude,
         area=prop_in.area,
         area_unit=prop_in.area_unit,
+        acreage=prop_in.acreage,
+        rera_number=prop_in.rera_number,
+        usp=prop_in.usp,
+        overview=prop_in.overview,
         road_access_m=prop_in.road_access_m,
         frontage_m=prop_in.frontage_m,
         survey_number=prop_in.survey_number,
@@ -325,6 +362,8 @@ def create_property(
         seller_contact=prop_in.seller_contact or seller.email,
         possession_date=prop_in.possession_date,
         developer_profile=prop_in.developer_profile,
+        modules_data=prop_in.modules_data or {},
+        form_schema_version=prop_in.form_schema_version or active_schema_ver,
         verification_status="Seller provided / Unverified",
         status=prop_in.status if (seller.role == "admin" and prop_in.status in ["draft", "pending_review", "published"]) else "draft",
         is_demo=False
@@ -377,6 +416,11 @@ def update_property(
 
     update_data = prop_in.model_dump(exclude_unset=True)
     expected_version = update_data.pop("version", None)
+
+    from app.services.form_schema_service import validate_dynamic_answers
+    active_schema_ver = validate_dynamic_answers(db, update_data.get("modules_data"))
+    if "form_schema_version" not in update_data or update_data["form_schema_version"] is None:
+        update_data["form_schema_version"] = active_schema_ver
 
     if expected_version is not None and prop.version is not None and int(expected_version) != int(prop.version):
         latest = schemas.PropertyOut.model_validate(prop).model_dump(mode="json")
@@ -479,7 +523,7 @@ def publish_property(
             detail={"message": "Conflict: this property was modified in another tab.", "latest": latest},
         )
 
-    missing = validate_publish_completeness(prop)
+    missing = validate_publish_completeness(prop, db=db)
     if missing:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

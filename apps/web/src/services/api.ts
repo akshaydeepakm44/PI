@@ -626,4 +626,111 @@ export const propertyAnalysisApi = {
   }
 };
 
+export interface FormFieldOptionSchema {
+  id?: number;
+  option_value?: string;
+  option_label: string;
+  sort_order?: number;
+  is_active: boolean;
+}
+
+export interface FormFieldSchema {
+  id: number;
+  section_id: number;
+  section_key: string;
+  field_key: string;
+  label: string;
+  field_type: string;
+  tooltip?: string | null;
+  help_text?: string | null;
+  placeholder?: string | null;
+  is_required: boolean;
+  visible_to_buyers: boolean;
+  is_system: boolean;
+  is_active: boolean;
+  storage_target: string;
+  ai_role_tag: string;
+  validation?: Record<string, any> | null;
+  sort_order: number;
+  options: FormFieldOptionSchema[];
+}
+
+export interface FormSectionSchema {
+  id: number;
+  section_key: string;
+  title: string;
+  description?: string | null;
+  group_name: string;
+  sort_order: number;
+  is_required: boolean;
+  is_system: boolean;
+  is_active: boolean;
+  fields: FormFieldSchema[];
+}
+
+export interface ActiveFormSchemaResponse {
+  version: number;
+  published_at?: string | null;
+  notes?: string | null;
+  uploads: Record<string, any>;
+  sections: FormSectionSchema[];
+  ai_role_tags: string[];
+  field_types: string[];
+}
+
+export const formSchemaApi = {
+  getActive: async (): Promise<ActiveFormSchemaResponse> => {
+    const res = await api.get('/form-schema/active');
+    return res.data;
+  },
+  getDraft: async () => {
+    const res = await api.get('/admin/form-schema/draft');
+    return res.data;
+  },
+  createSection: async (payload: { title: string; description?: string; group_name?: string; is_required?: boolean }) => {
+    const res = await api.post('/admin/form-schema/sections', payload);
+    return res.data;
+  },
+  updateSection: async (sectionId: number, payload: { title?: string; description?: string; group_name?: string; is_required?: boolean; is_active?: boolean }) => {
+    const res = await api.patch(`/admin/form-schema/sections/${sectionId}`, payload);
+    return res.data;
+  },
+  reorderSections: async (sectionIds: number[]) => {
+    const res = await api.put('/admin/form-schema/sections/reorder', { section_ids: sectionIds });
+    return res.data;
+  },
+  createField: async (payload: Record<string, any>) => {
+    const res = await api.post('/admin/form-schema/fields', payload);
+    return res.data;
+  },
+  updateField: async (fieldId: number, payload: Record<string, any>) => {
+    const res = await api.patch(`/admin/form-schema/fields/${fieldId}`, payload);
+    return res.data;
+  },
+  reorderFields: async (sectionId: number, fieldIds: number[]) => {
+    const res = await api.put('/admin/form-schema/fields/reorder', { section_id: sectionId, field_ids: fieldIds });
+    return res.data;
+  },
+  softDeleteField: async (fieldId: number) => {
+    const res = await api.delete(`/admin/form-schema/fields/${fieldId}`);
+    return res.data;
+  },
+  replaceOptions: async (fieldId: number, options: FormFieldOptionSchema[]) => {
+    const res = await api.put(`/admin/form-schema/fields/${fieldId}/options`, { options });
+    return res.data;
+  },
+  getDiff: async () => {
+    const res = await api.get('/admin/form-schema/diff');
+    return res.data;
+  },
+  publish: async (notes?: string) => {
+    const res = await api.post('/admin/form-schema/publish', { notes });
+    return res.data;
+  },
+  rollback: async (versionNumber: number) => {
+    const res = await api.post(`/admin/form-schema/rollback/${versionNumber}`);
+    return res.data;
+  },
+};
+
 export default api;

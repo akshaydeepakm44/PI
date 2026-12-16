@@ -23,6 +23,7 @@ import {
   Bell,
   Sparkles,
   ArrowRightLeft,
+  Layers,
   Bot,
   FlaskConical
 } from 'lucide-react';
@@ -72,6 +73,7 @@ export const AppLayout: React.FC = () => {
         { label: 'Notifications', path: '/admin/notifications', icon: Bell },
         { label: 'Reports & Analytics', path: '/admin/reports', icon: BarChart3 },
         { label: 'Audit Log', path: '/admin/audit-log', icon: History },
+        { label: 'Master Data', path: '/admin/form-schema', icon: Layers },
         { label: 'Settings', path: '/admin/settings', icon: ArrowRightLeft },
       ];
     }

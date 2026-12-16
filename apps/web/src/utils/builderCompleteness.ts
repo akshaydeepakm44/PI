@@ -1,4 +1,5 @@
 import schema from '../config/builderSchema.json';
+import type { FormSectionSchema } from '../services/api';
 
 export interface MissingFieldItem {
   section: string;
@@ -36,9 +37,13 @@ export interface BuilderFormSnapshot {
   contactName: string;
   contactPhone: string;
   contactEmail: string;
+  dynamicFields?: Record<string, any>;
 }
 
-export function evaluateBuilderCompleteness(state: BuilderFormSnapshot): BuilderCompletenessResult {
+export function evaluateBuilderCompleteness(
+  state: BuilderFormSnapshot,
+  dynamicSchemaSections?: FormSectionSchema[]
+): BuilderCompletenessResult {
   const missing: MissingFieldItem[] = [];
   const add = (section: string, sectionLabel: string, field: string, label: string) => {
     missing.push({ section, sectionLabel, field, label });
@@ -94,7 +99,29 @@ export function evaluateBuilderCompleteness(state: BuilderFormSnapshot): Builder
     add('contact', 'Contact', 'contact_channel', 'Contact Phone or Email');
   }
 
-  const totalRequired = schema.required_sections.reduce((acc, s) => acc + s.fields.length, 0);
+  let dynamicRequiredCount = 0;
+  if (Array.isArray(dynamicSchemaSections)) {
+    for (const sec of dynamicSchemaSections) {
+      if (!sec.is_active) continue;
+      for (const fld of sec.fields || []) {
+        if (!fld.is_system && fld.is_active && fld.is_required) {
+          dynamicRequiredCount += 1;
+          const val = state.dynamicFields?.[fld.field_key];
+          const isEmpty =
+            val === undefined ||
+            val === null ||
+            (typeof val === 'string' && val.trim() === '') ||
+            (Array.isArray(val) && val.length === 0);
+          if (isEmpty) {
+            add(sec.section_key, sec.title, fld.field_key, fld.label);
+          }
+        }
+      }
+    }
+  }
+
+  const totalRequired =
+    schema.required_sections.reduce((acc, s) => acc + s.fields.length, 0) + dynamicRequiredCount;
   const completedCount = Math.max(0, totalRequired - missing.length);
   const percent = totalRequired > 0 ? Math.round((completedCount / totalRequired) * 100) : 100;
 

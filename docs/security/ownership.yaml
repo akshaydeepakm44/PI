@@ -78,3 +78,16 @@ routes:
   "POST /api/v1/property-analysis/{job_id}/run": { ownership: "job.user_id or admin", rate_limit: "scrape" }
   "GET /api/v1/property-analysis/{job_id}": { ownership: "job.user_id or admin", rate_limit: "default" }
   "POST /api/v1/property-analysis/{job_id}/cancel": { ownership: "job.user_id or admin", rate_limit: "default" }
+  "GET /api/form-schema/active": { ownership: "n.a. (authenticated read)", rate_limit: "default" }
+  "GET /api/admin/form-schema/draft": { ownership: "n.a. (admin)", rate_limit: "default" }
+  "POST /api/admin/form-schema/sections": { ownership: "n.a. (admin)", rate_limit: "default" }
+  "PATCH /api/admin/form-schema/sections/{section_id}": { ownership: "n.a. (admin)", rate_limit: "default" }
+  "PUT /api/admin/form-schema/sections/reorder": { ownership: "n.a. (admin)", rate_limit: "default" }
+  "POST /api/admin/form-schema/fields": { ownership: "n.a. (admin)", rate_limit: "default" }
+  "PATCH /api/admin/form-schema/fields/{field_id}": { ownership: "n.a. (admin)", rate_limit: "default" }
+  "PUT /api/admin/form-schema/fields/reorder": { ownership: "n.a. (admin)", rate_limit: "default" }
+  "DELETE /api/admin/form-schema/fields/{field_id}": { ownership: "n.a. (admin)", rate_limit: "default" }
+  "PUT /api/admin/form-schema/fields/{field_id}/options": { ownership: "n.a. (admin)", rate_limit: "default" }
+  "GET /api/admin/form-schema/diff": { ownership: "n.a. (admin)", rate_limit: "default" }
+  "POST /api/admin/form-schema/publish": { ownership: "n.a. (admin)", rate_limit: "default" }
+  "POST /api/admin/form-schema/rollback/{version_number}": { ownership: "n.a. (admin)", rate_limit: "default" }

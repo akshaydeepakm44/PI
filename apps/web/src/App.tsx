@@ -59,6 +59,7 @@ import { AdminBuilderDetailPage } from './pages/admin/AdminBuilderDetailPage';
 import { AdminCustomersPage } from './pages/admin/AdminCustomersPage';
 import { AdminReportsPage } from './pages/admin/AdminReportsPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
+import { AdminFormSchemaPage } from './pages/admin/AdminFormSchemaPage';
 import { AdminListingsPage } from './pages/admin/AdminListingsPage';
 import { ResearchJobsPage } from './pages/admin/ResearchJobsPage';
 import { DataSourcesPage } from './pages/admin/DataSourcesPage';
@@ -463,6 +464,14 @@ export const App: React.FC = () => {
                   element={
                     <RoleGuard allowedRoles={['admin']} loginPath="/admin/login">
                       <AdminSettingsPage />
+                    </RoleGuard>
+                  }
+                />
+                <Route
+                  path="/admin/form-schema"
+                  element={
+                    <RoleGuard allowedRoles={['admin']} loginPath="/admin/login">
+                      <AdminFormSchemaPage />
                     </RoleGuard>
                   }
                 />

@@ -1,0 +1,492 @@
+import uuid
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.database import SessionLocal
+from app.services.form_schema_service import (
+    seed_form_schema,
+    export_legacy_builder_schema,
+    load_seed_builder_schema,
+    invalidate_schema_cache,
+)
+
+
+def test_seed_form_schema_reproduces_legacy_builder_schema_idempotently():
+    db = SessionLocal()
+    try:
+        v1 = seed_form_schema(db)
+        v2 = seed_form_schema(db)
+        assert v1.version_number == v2.version_number >= 1
+        reproduced = export_legacy_builder_schema(db)
+        assert reproduced == load_seed_builder_schema()
+    finally:
+        db.close()
+
+
+def test_active_form_schema_requires_auth_and_supports_etag(seller_headers):
+    invalidate_schema_cache()
+    client = TestClient(app)
+
+    r_unauth = client.get("/api/form-schema/active")
+    assert r_unauth.status_code == 401
+
+    r_ok = client.get("/api/form-schema/active", headers=seller_headers)
+    assert r_ok.status_code == 200
+    body = r_ok.json()
+    assert body["version"] >= 1
+    assert len(body["sections"]) == 16
+    assert "ETag" in r_ok.headers
+
+    r_304 = client.get(
+        "/api/form-schema/active",
+        headers={**seller_headers, "If-None-Match": r_ok.headers["ETag"]},
+    )
+    assert r_304.status_code == 304
+
+
+def test_admin_form_schema_draft_is_admin_only(seller_headers, admin_headers):
+    client = TestClient(app)
+    r_seller = client.get("/api/admin/form-schema/draft", headers=seller_headers)
+    assert r_seller.status_code == 403
+
+    r_admin = client.get("/api/admin/form-schema/draft", headers=admin_headers)
+    assert r_admin.status_code == 200
+    data = r_admin.json()
+    assert data["published_version"] >= 1
+    assert len(data["sections"]) >= 16
+    assert "surroundings_claim" in data["ai_role_tags"]
+
+
+def test_admin_crud_validation_publish_diff_and_rollback(seller_headers, admin_headers):
+    client = TestClient(app)
+
+    # Non-admin blocked from all mutations
+    assert client.post("/api/admin/form-schema/sections", headers=seller_headers, json={"title": "Test"}).status_code == 403
+
+    # HTML rejection in label/title/tooltip
+    r_html = client.post(
+        "/api/admin/form-schema/sections",
+        headers=admin_headers,
+        json={"title": "<script>alert(1)</script>Bad"},
+    )
+    assert r_html.status_code == 422
+
+    # Create section -> create select field -> edit -> soft delete -> diff -> publish -> rollback
+    suffix = uuid.uuid4().hex[:6]
+    sec_title = f"Vaastu Compliance {suffix}"
+    fld_label = f"Main Entrance Facing {suffix}"
+    r_sec = client.post(
+        "/api/admin/form-schema/sections",
+        headers=admin_headers,
+        json={"title": sec_title, "group_name": "project_info_1"},
+    )
+    assert r_sec.status_code == 200
+    sec_id = r_sec.json()["id"]
+    sec_key = r_sec.json()["section_key"]
+
+    r_fld = client.post(
+        "/api/admin/form-schema/fields",
+        headers=admin_headers,
+        json={
+            "section_id": sec_id,
+            "label": fld_label,
+            "field_type": "select",
+            "tooltip": "Direction of the main door",
+            "is_required": True,
+            "visible_to_buyers": True,
+            "ai_role_tag": "orientation",
+            "options": [
+                {"option_label": "East"},
+                {"option_label": "North"},
+            ],
+        },
+    )
+    assert r_fld.status_code == 200
+    fld = r_fld.json()
+    assert fld["field_key"].startswith("main_entrance_facing")
+    assert len(fld["options"]) == 2
+
+    # Mass assignment of immutable field_key rejected (extra="forbid")
+    r_mass = client.patch(
+        f"/api/admin/form-schema/fields/{fld['id']}",
+        headers=admin_headers,
+        json={"field_key": "hacked_key"},
+    )
+    assert r_mass.status_code == 422
+
+    # Diff shows added section & field before publish
+    r_diff = client.get("/api/admin/form-schema/diff", headers=admin_headers)
+    assert r_diff.status_code == 200
+    assert r_diff.json()["has_changes"] is True
+    assert sec_key in r_diff.json()["added_sections"]
+
+    # Publish bumps version
+    r_pub = client.post("/api/admin/form-schema/publish", headers=admin_headers, json={"notes": "D2 test"})
+    assert r_pub.status_code == 200
+    v_new = r_pub.json()["version"]
+    assert v_new >= 2
+
+    # Active schema now includes the new section & field
+    r_active = client.get("/api/form-schema/active", headers=seller_headers)
+    assert r_active.status_code == 200
+    assert any(s["section_key"] == sec_key for s in r_active.json()["sections"])
+
+    # Soft delete preserves row with is_active=False
+    r_del = client.delete(f"/api/admin/form-schema/fields/{fld['id']}", headers=admin_headers)
+    assert r_del.status_code == 200
+    assert r_del.json()["is_active"] is False
+
+    # Rollback to v1 restores v1 state
+    r_rb = client.post("/api/admin/form-schema/rollback/1", headers=admin_headers)
+    assert r_rb.status_code == 200
+    assert r_rb.json()["version"] == v_new + 1
+    assert not any(s["section_key"] == sec_key for s in r_rb.json()["schema"]["sections"])
+
+
+def test_property_create_preserves_acreage_rera_usp_overview_and_modules_data(seller_headers):
+    client = TestClient(app)
+    r = client.post(
+        "/api/properties",
+        headers=seller_headers,
+        json={
+            "name": "Create Full Fields Project",
+            "property_type": "apartment",
+            "locality": "Thivim",
+            "city": "Goa",
+            "address": "Survey 10",
+            "latitude": 15.6181,
+            "longitude": 73.8438,
+            "area": 2.5,
+            "area_unit": "acres",
+            "acreage": 2.5,
+            "rera_number": "PRGO123456",
+            "usp": "Near Station",
+            "overview": "Detailed overview text",
+            "description": "Detailed overview text",
+            "seller_name": "Karthik",
+            "seller_contact": "karthik@example.com",
+            "modules_data": {"pricing_basis": "Carpet Area"},
+        },
+    )
+    assert r.status_code == 201
+    data = r.json()
+    assert data["acreage"] == 2.5
+    assert data["rera_number"] == "PRGO123456"
+    assert data["usp"] == "Near Station"
+    assert data["overview"] == "Detailed overview text"
+    assert data["modules_data"]["pricing_basis"] == "Carpet Area"
+    assert data["form_schema_version"] >= 1
+
+
+def _sample_complete_payload():
+    return {
+        "name": "Horizon Test Towers",
+        "property_type": "apartment",
+        "state": "Goa",
+        "district": "North Goa",
+        "city": "Goa",
+        "locality": "Thivim",
+        "address": "Survey 1",
+        "latitude": 15.6181,
+        "longitude": 73.8438,
+        "area": 3.5,
+        "area_unit": "acres",
+        "acreage": 3.5,
+        "unit_count": 120,
+        "construction_status": "Under Construction",
+        "possession_date": "December 2028",
+        "asking_price": "₹85 Lakhs",
+        "description": "Complete test property",
+        "seller_name": "Horizon Builders",
+        "seller_contact": "sales@horizon.example",
+        "photos": [{"url": "/uploads/photos/sample.jpg", "caption": "Main"}],
+        "modules_data": {
+            "pricing_basis": "Super Built-up Area",
+            "pricing_breakdown": {"pricing_basis": "Super Built-up Area", "base_rate": 6500},
+            "towers": [{"name": "Tower A", "floors": 15, "unitsPerFloor": 4}],
+            "unit_configurations": [
+                {"label": "3 BHK East", "bhk": "3 BHK", "area": 1650, "area_type": "super_built_up", "price": 10725000}
+            ],
+            "contact": {"name": "Horizon Sales", "phone": "+91 9876543210", "email": "sales@horizon.example"},
+        },
+    }
+
+
+def test_dynamic_answers_validation_and_publish_grandfathering(seller_headers, admin_headers):
+    client = TestClient(app)
+
+    # First publish a valid complete property BEFORE adding a new required field
+    payload = _sample_complete_payload()
+    r_c = client.post("/api/properties", headers=seller_headers, json=payload)
+    assert r_c.status_code == 201
+    live_id = r_c.json()["id"]
+    r_u = client.put(f"/api/properties/{live_id}", headers=seller_headers, json={**payload, "version": r_c.json()["version"]})
+    assert r_u.status_code == 200
+    r_p = client.post(f"/api/properties/{live_id}/publish", headers=seller_headers, json={"version": r_u.json()["version"]})
+    assert r_p.status_code == 200
+
+    # Admin adds a required select field to 'project' and publishes
+    draft = client.get("/api/admin/form-schema/draft", headers=admin_headers).json()
+    proj_sec = next(s for s in draft["sections"] if s["section_key"] == "project")
+    r_fld = client.post(
+        "/api/admin/form-schema/fields",
+        headers=admin_headers,
+        json={
+            "section_id": proj_sec["id"],
+            "label": f"Water Source {uuid.uuid4().hex[:6]}",
+            "field_type": "select",
+            "is_required": True,
+            "visible_to_buyers": True,
+            "ai_role_tag": "livability_input",
+            "options": [{"option_label": "Municipal"}, {"option_label": "Borewell"}],
+        },
+    )
+    assert r_fld.status_code == 200
+    fkey = r_fld.json()["field_key"]
+    assert client.post("/api/admin/form-schema/publish", headers=admin_headers, json={"notes": "D3 test"}).status_code == 200
+
+    # Unknown dynamic key rejected with 422
+    r_unk = client.put(
+        f"/api/properties/{live_id}",
+        headers=seller_headers,
+        json={"modules_data": {"dynamic_fields": {"nonexistent_key": "abc"}}, "version": r_p.json()["version"]},
+    )
+    assert r_unk.status_code == 422
+
+    # Invalid select option rejected with 422
+    r_bad_opt = client.put(
+        f"/api/properties/{live_id}",
+        headers=seller_headers,
+        json={"modules_data": {"dynamic_fields": {fkey: "invalid_option"}}, "version": r_p.json()["version"]},
+    )
+    assert r_bad_opt.status_code == 422
+
+    # Already-published listing is grandfathered (re-publish still succeeds without new required field)
+    r_repub = client.post(f"/api/properties/{live_id}/publish", headers=seller_headers, json={"version": r_p.json()["version"]})
+    assert r_repub.status_code == 200
+
+    # New draft listing IS blocked with 422 until required dynamic field is supplied
+    r_d = client.post("/api/properties", headers=seller_headers, json=payload)
+    assert r_d.status_code == 201
+    draft_id = r_d.json()["id"]
+    r_du = client.put(f"/api/properties/{draft_id}", headers=seller_headers, json={**payload, "version": r_d.json()["version"]})
+    r_dp = client.post(f"/api/properties/{draft_id}/publish", headers=seller_headers, json={"version": r_du.json()["version"]})
+    assert r_dp.status_code == 422
+    assert any(m["field"] == fkey for m in r_dp.json()["detail"]["missing"])
+
+    # Rollback to v1 so subsequent tests see clean schema
+    assert client.post("/api/admin/form-schema/rollback/1", headers=admin_headers).status_code == 200
+
+
+def test_buyer_visibility_and_ai_packet_tags_and_deactivation(seller_headers, admin_headers, buyer_headers):
+    client = TestClient(app)
+    from app.services.packet_builder import build_calculation_packet
+    from app.database import SessionLocal
+    from app import models
+
+    draft = client.get("/api/admin/form-schema/draft", headers=admin_headers).json()
+    proj_sec = next(s for s in draft["sections"] if s["section_key"] == "project")
+    suffix = uuid.uuid4().hex[:6]
+
+    # 1. Tagged + buyer-visible field
+    f_tagged = client.post(
+        "/api/admin/form-schema/fields",
+        headers=admin_headers,
+        json={
+            "section_id": proj_sec["id"],
+            "label": f"Rainwater Tank {suffix}",
+            "field_type": "text",
+            "visible_to_buyers": True,
+            "ai_role_tag": "livability_input",
+        },
+    ).json()
+
+    # 2. Untagged ('none') + buyer-visible field
+    f_none = client.post(
+        "/api/admin/form-schema/fields",
+        headers=admin_headers,
+        json={
+            "section_id": proj_sec["id"],
+            "label": f"Marketing Tagline {suffix}",
+            "field_type": "text",
+            "visible_to_buyers": True,
+            "ai_role_tag": "none",
+        },
+    ).json()
+
+    # 3. Private (visible_to_buyers=False) + tagged field (must NEVER reach buyer or AI)
+    f_priv = client.post(
+        "/api/admin/form-schema/fields",
+        headers=admin_headers,
+        json={
+            "section_id": proj_sec["id"],
+            "label": f"Internal Margin {suffix}",
+            "field_type": "text",
+            "visible_to_buyers": False,
+            "ai_role_tag": "pricing",
+        },
+    ).json()
+
+    assert client.post("/api/admin/form-schema/publish", headers=admin_headers, json={"notes": "D4 test"}).status_code == 200
+
+    payload = _sample_complete_payload()
+    payload["modules_data"]["dynamic_fields"] = {
+        f_tagged["field_key"]: "50,000 L",
+        f_none["field_key"]: "Best Homes",
+        f_priv["field_key"]: "22% secret",
+    }
+    r_c = client.post("/api/properties", headers=seller_headers, json=payload)
+    assert r_c.status_code == 201
+    prop_id = r_c.json()["id"]
+    r_u = client.put(f"/api/properties/{prop_id}", headers=seller_headers, json={**payload, "version": r_c.json()["version"]})
+    assert r_u.status_code == 200
+    r_p = client.post(f"/api/properties/{prop_id}/publish", headers=seller_headers, json={"version": r_u.json()["version"]})
+    assert r_p.status_code == 200
+
+    # Buyer view shows tagged & untagged buyer-visible fields, NEVER private
+    r_buy = client.get(f"/api/properties/{prop_id}", headers=buyer_headers)
+    assert r_buy.status_code == 200
+    disp_keys = {d["field_key"] for d in (r_buy.json().get("dynamic_fields_display") or [])}
+    assert f_tagged["field_key"] in disp_keys
+    assert f_none["field_key"] in disp_keys
+    assert f_priv["field_key"] not in disp_keys
+
+    # AI packet includes ONLY tagged non-private field as builder_claim
+    pkt_liv = build_calculation_packet(r_u.json(), "liveability")
+    claims = next((r["value"]["claims"] for r in pkt_liv["results"] if r["id"] == "dynamic_builder_claims"), [])
+    claim_keys = {c["field_key"] for c in claims}
+    assert f_tagged["field_key"] in claim_keys
+    assert f_none["field_key"] not in claim_keys
+    assert f_priv["field_key"] not in claim_keys
+
+    pkt_price = build_calculation_packet(r_u.json(), "pricing")
+    price_claims = next((r["value"]["claims"] for r in pkt_price["results"] if r["id"] == "dynamic_builder_claims"), [])
+    assert f_priv["field_key"] not in {c["field_key"] for c in price_claims}
+
+    # Rename label keeps key stable; deactivating hides from buyer & AI while DB keeps value
+    r_ren = client.patch(
+        f"/api/admin/form-schema/fields/{f_tagged['id']}",
+        headers=admin_headers,
+        json={"label": f"Renamed Tank {suffix}"},
+    )
+    assert r_ren.status_code == 200
+    assert r_ren.json()["field_key"] == f_tagged["field_key"]
+
+    assert client.delete(f"/api/admin/form-schema/fields/{f_tagged['id']}", headers=admin_headers).status_code == 200
+    assert client.post("/api/admin/form-schema/publish", headers=admin_headers, json={"notes": "D4 deactivate"}).status_code == 200
+
+    r_buy2 = client.get(f"/api/properties/{prop_id}", headers=buyer_headers)
+    disp_keys2 = {d["field_key"] for d in (r_buy2.json().get("dynamic_fields_display") or [])}
+    assert f_tagged["field_key"] not in disp_keys2
+
+    pkt_liv2 = build_calculation_packet(r_u.json(), "liveability")
+    claims2 = next((r["value"]["claims"] for r in pkt_liv2["results"] if r["id"] == "dynamic_builder_claims"), [])
+    assert f_tagged["field_key"] not in {c["field_key"] for c in claims2}
+
+    # Stored value still exists in DB!
+    db = SessionLocal()
+    try:
+        db_prop = db.query(models.Property).filter(models.Property.id == prop_id).first()
+        assert db_prop.modules_data["dynamic_fields"][f_tagged["field_key"]] == "50,000 L"
+    finally:
+        db.close()
+
+    # Rollback to v1
+    assert client.post("/api/admin/form-schema/rollback/1", headers=admin_headers).status_code == 200
+
+
+def test_end_to_end_dynamic_form_lifecycle(seller_headers, admin_headers, buyer_headers):
+    """
+    End-to-end SQLite lifecycle:
+    admin creates section + select field with options -> publishes ->
+    builder sees in /form-schema/active -> builder saves & publishes ->
+    buyer sees in GET /properties/{id} -> AI packet includes as builder_claim ->
+    admin deactivates & publishes -> builder & buyer no longer see it ->
+    stored value remains in DB.
+    """
+    client = TestClient(app)
+    from app.services.packet_builder import build_calculation_packet
+    from app.database import SessionLocal
+    from app import models
+
+    suffix = uuid.uuid4().hex[:6]
+    r_sec = client.post(
+        "/api/admin/form-schema/sections",
+        headers=admin_headers,
+        json={"title": f"Clubhouse Extras {suffix}", "group_name": "project_info_2"},
+    )
+    assert r_sec.status_code == 200
+    sec_id = r_sec.json()["id"]
+    sec_key = r_sec.json()["section_key"]
+
+    r_fld = client.post(
+        "/api/admin/form-schema/fields",
+        headers=admin_headers,
+        json={
+            "section_id": sec_id,
+            "label": f"Pool Type {suffix}",
+            "field_type": "select",
+            "is_required": True,
+            "visible_to_buyers": True,
+            "ai_role_tag": "amenity",
+            "options": [{"option_label": "Temperature Controlled"}, {"option_label": "Infinity Edge"}],
+        },
+    )
+    assert r_fld.status_code == 200
+    fld = r_fld.json()
+    fkey = fld["field_key"]
+    opt_val = fld["options"][0]["option_value"]
+
+    assert client.post("/api/admin/form-schema/publish", headers=admin_headers, json={"notes": "E2E publish"}).status_code == 200
+
+    # Builder sees new section & field in /api/form-schema/active
+    r_act = client.get("/api/form-schema/active", headers=seller_headers)
+    assert r_act.status_code == 200
+    act_sec = next((s for s in r_act.json()["sections"] if s["section_key"] == sec_key), None)
+    assert act_sec is not None
+    assert any(f["field_key"] == fkey for f in act_sec["fields"])
+
+    # Builder saves value & publishes
+    payload = _sample_complete_payload()
+    payload["modules_data"]["dynamic_fields"] = {fkey: opt_val}
+    r_c = client.post("/api/properties", headers=seller_headers, json=payload)
+    assert r_c.status_code == 201
+    pid = r_c.json()["id"]
+    r_u = client.put(f"/api/properties/{pid}", headers=seller_headers, json={**payload, "version": r_c.json()["version"]})
+    assert r_u.status_code == 200
+    r_p = client.post(f"/api/properties/{pid}/publish", headers=seller_headers, json={"version": r_u.json()["version"]})
+    assert r_p.status_code == 200
+
+    # Buyer sees it
+    r_buy = client.get(f"/api/properties/{pid}", headers=buyer_headers)
+    assert r_buy.status_code == 200
+    disp = {d["field_key"]: d["display_value"] for d in (r_buy.json().get("dynamic_fields_display") or [])}
+    assert disp.get(fkey) == "Temperature Controlled"
+
+    # AI packet includes it when tagged
+    pkt = build_calculation_packet(r_u.json(), "amenities")
+    claims = next((r["value"]["claims"] for r in pkt["results"] if r["id"] == "dynamic_builder_claims"), [])
+    assert any(c["field_key"] == fkey and c["source"] == "builder_claim" for c in claims)
+
+    # Admin deactivates field & publishes
+    assert client.delete(f"/api/admin/form-schema/fields/{fld['id']}", headers=admin_headers).status_code == 200
+    assert client.post("/api/admin/form-schema/publish", headers=admin_headers, json={"notes": "E2E deactivate"}).status_code == 200
+
+    # Builder & buyer no longer see it
+    r_act2 = client.get("/api/form-schema/active", headers=seller_headers)
+    act_sec2 = next((s for s in r_act2.json()["sections"] if s["section_key"] == sec_key), None)
+    assert act_sec2 is None or not any(f["field_key"] == fkey for f in act_sec2["fields"])
+
+    r_buy2 = client.get(f"/api/properties/{pid}", headers=buyer_headers)
+    assert fkey not in {d["field_key"] for d in (r_buy2.json().get("dynamic_fields_display") or [])}
+
+    # Stored value still exists in DB
+    db = SessionLocal()
+    try:
+        prop_db = db.query(models.Property).filter(models.Property.id == pid).first()
+        assert prop_db.modules_data["dynamic_fields"][fkey] == opt_val
+    finally:
+        db.close()
+
+    # Rollback to v1
+    assert client.post("/api/admin/form-schema/rollback/1", headers=admin_headers).status_code == 200

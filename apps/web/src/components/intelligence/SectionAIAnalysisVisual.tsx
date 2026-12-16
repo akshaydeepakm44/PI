@@ -2487,6 +2487,11 @@ export const SectionAIAnalysisVisual: React.FC<SectionAIAnalysisVisualProps> = (
     case 'key_highlights': {
       const items: Array<{ label: string; value: string; detail?: string }> = (visual as any).highlights || [];
       const chips: Array<{ name: string; meta: string }> = (visual as any).chips || [];
+      const categoryGroups: Array<{
+        category: string;
+        count: number;
+        places: Array<{ name: string; typeLabel: string; travelLabel: string }>;
+      }> = (visual as any).categoryGroups || [];
       const advisory: string | undefined = (visual as any).advisory;
       const footerNote: string | undefined = (visual as any).footerNote;
       return (
@@ -2497,7 +2502,7 @@ export const SectionAIAnalysisVisual: React.FC<SectionAIAnalysisVisualProps> = (
             </h4>
           )}
           {items.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className={`grid grid-cols-1 ${items.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-2.5`}>
               {items.map((item, idx) => (
                 <div key={idx} className="p-3 bg-white border border-slate-200/80 rounded-lg">
                   <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">{item.label}</div>
@@ -2507,7 +2512,32 @@ export const SectionAIAnalysisVisual: React.FC<SectionAIAnalysisVisualProps> = (
               ))}
             </div>
           )}
-          {chips.length > 0 && (
+          {categoryGroups.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+              {categoryGroups.map((grp) => (
+                <div key={grp.category} className="p-3 bg-white border border-slate-200/80 rounded-lg">
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="text-xs font-bold text-slate-900">{grp.category}</span>
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                      {grp.count} mapped
+                    </span>
+                  </div>
+                  <ul className="space-y-1.5">
+                    {grp.places.map((p, idx) => (
+                      <li key={idx} className="text-[11px] flex items-baseline justify-between gap-2 border-t border-slate-100 pt-1 first:border-t-0 first:pt-0">
+                        <span className="text-slate-800 min-w-0">
+                          <strong className="font-semibold">{p.name}</strong>
+                          <span className="text-slate-500"> · {p.typeLabel}</span>
+                        </span>
+                        <span className="text-slate-600 shrink-0 font-medium">{p.travelLabel}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
+          {chips.length > 0 && categoryGroups.length === 0 && (
             <div className="flex flex-wrap gap-1.5 pt-1">
               {chips.map((c, i) => (
                 <span

@@ -308,7 +308,7 @@ async def generate_property_intelligence_report(
     """
     Orchestrates the AI Property Intelligence Engine:
     1. Prepares structured evidence payload with stable IDs.
-    2. Sends prompt to OpenAI-compatible LLM endpoint (Qwen3.8-27B).
+    2. Sends prompt to OpenAI-compatible LLM endpoint (Qwen 4).
     3. Parses and strictly validates all evidence citations deterministically.
     4. Seamlessly falls back to rule-based analyst engine if remote model fails or times out.
     """

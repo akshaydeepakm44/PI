@@ -143,6 +143,10 @@ class PropertyBase(BaseModel):
     longitude: float = Field(..., ge=-180.0, le=180.0, description="Longitude between -180 and 180")
     area: float = 0.0
     area_unit: str = "sq ft"
+    acreage: Optional[float] = None
+    rera_number: Optional[str] = None
+    usp: Optional[str] = None
+    overview: Optional[str] = None
     road_access_m: Optional[float] = None
     frontage_m: Optional[float] = None
     survey_number: Optional[str] = None
@@ -183,6 +187,7 @@ class PropertyBase(BaseModel):
     # Status & Locking
     status: str = "draft" # draft, published
     version: int = 1
+    form_schema_version: Optional[int] = None
 
     @field_validator("modules_data")
     @classmethod
@@ -257,6 +262,7 @@ class PropertyUpdate(BaseModel):
     developer_profile: Optional[str] = None
     status: Optional[str] = None
     version: Optional[int] = None
+    form_schema_version: Optional[int] = None
 
     @field_validator("modules_data")
     @classmethod
@@ -282,6 +288,7 @@ class PropertyOut(PropertyBase):
     data_hash: Optional[str] = None
     field_provenance: Optional[Dict[str, Any]] = None
     surroundings: Optional[Dict[str, Any]] = None
+    dynamic_fields_display: Optional[List[Dict[str, Any]]] = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
 

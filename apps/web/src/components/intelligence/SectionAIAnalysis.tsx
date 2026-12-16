@@ -133,51 +133,166 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
         let liveVisual: any = undefined;
 
         const aqResult = liveRes.packet?.results?.find((r: any) => r.id === 'air_quality_metrics')?.value;
+        let customBriefing: string | undefined;
+        let customQuestions: string[] | undefined;
+
         if (sectionId === 'neighbourhood') {
           const osmResult = liveRes.packet?.results?.find((r: any) => r.id === 'nearby_osm_pois')?.value;
           const builderClaimsRes = liveRes.packet?.results?.find((r: any) => r.id === 'builder_claims')?.value;
           const claimsCount = Array.isArray(builderClaimsRes?.claims) ? builderClaimsRes.claims.length : 0;
-          const nearestChips: Array<{ name: string; meta: string }> = [];
+
+          const formatType = (rawType?: string, cat?: string) => {
+            if (!rawType) return cat || 'Place';
+            return String(rawType)
+              .replace(/_/g, ' ')
+              .replace(/\b\w/g, (c) => c.toUpperCase());
+          };
+
+          const formatTravel = (it: any) => {
+            const straightKm = Number(it.distance_km ?? (it.distance_meters != null ? it.distance_meters / 1000 : 0));
+            const roadKm = it.road_distance_km != null ? Number(it.road_distance_km) : Math.round(straightKm * 1.28 * 10) / 10;
+            const driveMins = it.driving_minutes != null ? Math.round(Number(it.driving_minutes)) : Math.max(2, Math.round(roadKm * 2.4));
+            const walkMins = it.walking_minutes != null ? Math.round(Number(it.walking_minutes)) : Math.max(3, Math.round(roadKm * 12));
+            return {
+              straightKm,
+              roadKm,
+              driveMins,
+              walkMins,
+              label: walkMins <= 15 ? `~${walkMins} min walk (${roadKm} km)` : `~${driveMins} min drive · ~${walkMins} min walk (${roadKm} km)`,
+            };
+          };
+
+          const categoryGroups: Array<{
+            category: string;
+            count: number;
+            nearestRoadKm: number;
+            nearestDriveMins: number;
+            nearestWalkMins: number;
+            places: Array<{ name: string; typeLabel: string; travelLabel: string }>;
+          }> = [];
+
           let totalOsm = 0;
+          let nearestTransit: { km: number; walkMins: number; driveMins: number; name: string } | null = null;
+          let nearestEssentialKm: number | null = null;
+
           if (osmResult && osmResult.categories) {
             for (const [cat, items] of Object.entries(osmResult.categories as Record<string, any[]>)) {
               const list = Array.isArray(items) ? items : [];
+              if (list.length === 0) continue;
               totalOsm += list.length;
-              if (list[0]?.name) {
-                nearestChips.push({
-                  name: list[0].name,
-                  meta: `${cat} · ${list[0].distance_km ?? '—'} km`,
-                });
+
+              const mappedPlaces = list.map((it: any) => {
+                const tr = formatTravel(it);
+                return {
+                  name: it.name || 'Unnamed place',
+                  typeLabel: formatType(it.type, cat),
+                  travelLabel: tr.label,
+                  roadKm: tr.roadKm,
+                  driveMins: tr.driveMins,
+                  walkMins: tr.walkMins,
+                };
+              });
+
+              const first = mappedPlaces[0];
+              categoryGroups.push({
+                category: cat,
+                count: mappedPlaces.length,
+                nearestRoadKm: first.roadKm,
+                nearestDriveMins: first.driveMins,
+                nearestWalkMins: first.walkMins,
+                places: mappedPlaces.map(({ name, typeLabel, travelLabel }) => ({ name, typeLabel, travelLabel })),
+              });
+
+              const catLow = cat.toLowerCase();
+              if (catLow.includes('transport') || catLow.includes('transit') || catLow.includes('metro') || catLow.includes('bus')) {
+                if (!nearestTransit || first.roadKm < nearestTransit.km) {
+                  nearestTransit = {
+                    km: first.roadKm,
+                    walkMins: first.walkMins,
+                    driveMins: first.driveMins,
+                    name: first.name,
+                  };
+                }
+              }
+              if (catLow.includes('daily') || catLow.includes('health') || catLow.includes('education')) {
+                if (nearestEssentialKm == null || first.roadKm < nearestEssentialKm) {
+                  nearestEssentialKm = first.roadKm;
+                }
               }
             }
           }
+
+          let verdictLabel = 'Limited Data';
+          let verdictSummary = 'Not enough nearby places were found in open data to score convenience reliably.';
+          if (nearestTransit) {
+            if (nearestTransit.walkMins <= 12) {
+              verdictLabel = 'Convenient · Walkable Transit';
+              verdictSummary = `**${verdictLabel}**: Public transport (${nearestTransit.name}) is within a ~${nearestTransit.walkMins} min walk (~${nearestTransit.km} km by road), making daily transit practical without a car.`;
+            } else if (nearestTransit.driveMins <= 6) {
+              verdictLabel = 'Moderate · Short Ride to Transit';
+              verdictSummary = `**${verdictLabel}**: Nearest transit (${nearestTransit.name}) is ~${nearestTransit.driveMins} min by road (~${nearestTransit.walkMins} min walk), so most residents will rely on a two-wheeler, auto, or car for daily commutes.`;
+            } else {
+              verdictLabel = 'Car / Two-Wheeler Dependent';
+              verdictSummary = `**${verdictLabel}**: Nearest transit (${nearestTransit.name}) is ~${nearestTransit.km} km by road (~${nearestTransit.walkMins} min walk / ~${nearestTransit.driveMins} min drive). Plan on a personal vehicle or cab for daily travel.`;
+            }
+          } else if (totalOsm > 0) {
+            verdictLabel = 'Car-Dependent · No Nearby Transit Mapped';
+            verdictSummary = `**${verdictLabel}**: ${totalOsm} everyday places are mapped within 5 km, but no bus stop or railway/metro station was found nearby in OpenStreetMap.`;
+          }
+
+          customBriefing = verdictSummary;
+
           const highlights: Array<{ label: string; value: string; detail?: string }> = [
             {
-              label: 'Builder-listed places',
-              value: claimsCount > 0 ? `${claimsCount} listed` : 'None listed',
-              detail: claimsCount > 0 ? 'Cross-check distances on the Connectivity map.' : 'Relying on OpenStreetMap discovery.',
+              label: 'Connectivity verdict',
+              value: verdictLabel,
+              detail: nearestTransit
+                ? `Nearest transit: ~${nearestTransit.driveMins} min drive (~${nearestTransit.walkMins} min walk)`
+                : 'No transit stop mapped nearby',
             },
             {
-              label: 'OSM coverage (5 km)',
-              value: totalOsm > 0 ? `${totalOsm} places mapped` : 'Limited open data',
-              detail: nearestChips.length > 0 ? `${nearestChips.length} categories with nearby options` : 'Verify local amenities on-site.',
-            },
-            {
-              label: 'Distance basis',
-              value: 'Approx. straight-line',
-              detail: 'Actual road travel may be longer depending on turns and traffic.',
+              label: 'Everyday choice (5 km)',
+              value: totalOsm > 0 ? `${totalOsm} places across ${categoryGroups.length} categories` : 'Limited open data',
+              detail:
+                nearestEssentialKm != null
+                  ? `Closest essential is ~${nearestEssentialKm} km by road`
+                  : 'Verify essential shops and clinics on-site.',
             },
           ];
+
+          if (claimsCount > 0) {
+            highlights.push({
+              label: 'Builder-listed places',
+              value: `${claimsCount} listed`,
+              detail: 'Cross-checked against OpenStreetMap below.',
+            });
+          }
+
+          const offTopicPattern = /(pm2\.5|aqi|air quality|water supply|borewell|tanker|noise|decibel|solar|shadow)/i;
+          const filteredQs = (Array.isArray(liveRes.questions) ? liveRes.questions : []).filter(
+            (q: string) => !offTopicPattern.test(q)
+          );
+          if (claimsCount === 0) {
+            filteredQs.unshift(
+              'Ask the builder which bus stops, railway/metro stations, and daily grocery stores are closest to the main gate.'
+            );
+          }
+          if (filteredQs.length === 0) {
+            filteredQs.push(
+              'Verify last-mile auto/cab availability and peak-hour approach road traffic from the project gate.'
+            );
+          }
+          customQuestions = filteredQs.slice(0, 4);
+
           liveVisual = {
             type: 'key_highlights',
             title: 'Connectivity Highlights & Summary',
             highlights,
-            chips: nearestChips.slice(0, 6),
-            advisory:
-              claimsCount > 0
-                ? 'Compare builder-mentioned landmarks against OpenStreetMap pins in the Map view before shortlisting.'
-                : 'Use the Map view to inspect OpenStreetMap transport, school, and healthcare options around the gate.',
-            footerNote: '© OpenStreetMap contributors · Grounded in live packet data.',
+            categoryGroups,
+            advisory: nearestTransit
+              ? `Transit is a weakness at ~${nearestTransit.km} km by road (~${nearestTransit.walkMins} min walk), while ${categoryGroups.length} everyday categories are reachable within a ~${Math.max(5, nearestTransit.driveMins)}–12 min drive. Confirm peak-hour approach road conditions and last-mile transport.`
+              : 'Verify nearest public transport frequency, pharmacy/clinic hours, and grocery delivery coverage during your site visit.',
+            footerNote: '© OpenStreetMap contributors · Road times & distances estimated from mapped coordinates.',
           } as any;
         } else if (sectionId === 'liveability') {
           let localFeedbackSummary = 'No on-device ratings recorded yet.';
@@ -299,12 +414,17 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
           return;
         }
 
+        const dedupedFindings =
+          sectionId === 'neighbourhood' && liveVisual
+            ? rawFindings.filter((f: any) => !/openstreetMap shows \d+ mapped places/i.test(String(f.claim || '')))
+            : rawFindings;
+
         const liveDataMapped: SectionAnalysisData = {
           sectionKey: sectionId,
           sectionTitle: displayTitle,
-          briefing: liveRes.briefing || `Calculated metrics for ${displayTitle}.`,
+          briefing: customBriefing || liveRes.briefing || `Calculated metrics for ${displayTitle}.`,
           visual: liveVisual,
-          findings: rawFindings.map((f: any) => ({
+          findings: dedupedFindings.map((f: any) => ({
             claim: f.claim,
             why_it_follows: f.why_it_follows,
             flip_condition: f.flip_condition || '',
@@ -313,7 +433,7 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
               ...(f.assumptions_used?.map((a: string) => `assumed: ${a}`) || [])
             ]
           })),
-          questions: Array.isArray(liveRes.questions) ? liveRes.questions : [],
+          questions: customQuestions ?? (Array.isArray(liveRes.questions) ? liveRes.questions : []),
           explainer: {
             formulas: (liveRes.packet?.results || [])
               .map((r: any) => r.formula_text)

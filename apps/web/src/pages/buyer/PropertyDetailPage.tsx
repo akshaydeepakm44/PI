@@ -1591,6 +1591,23 @@ export const PropertyDetailPage: React.FC = () => {
               </div>
             )}
 
+            {/* Admin-configured Buyer-Visible Dynamic Fields */}
+            {Array.isArray((property as any)?.dynamic_fields_display) && (property as any).dynamic_fields_display.length > 0 && (
+              <div className="mt-6" data-testid="buyer-dynamic-fields">
+                <h3 className="text-sm font-bold text-[#111111] mb-2">Additional Specifications</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {((property as any).dynamic_fields_display as Array<any>).map((df) => (
+                    <div key={df.field_key} className="p-3.5 rounded-xl border border-[#e5e5e5] bg-white text-xs">
+                      <p className="text-[11px] font-semibold text-[#666]">
+                        {df.section_title} · {df.label}
+                      </p>
+                      <p className="text-sm font-bold text-[#111] mt-0.5">{String(df.display_value ?? df.value)}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <SectionAIAnalysis
               propertyId={propertyId}
               sectionId="master-plan"

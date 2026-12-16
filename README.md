@@ -56,4 +56,4 @@ All accounts use the same password: **`demopass123`**
   - Live OpenStreetMap Overpass & Nominatim API integration.
   - Open-Meteo Air Quality telemetry.
   - OSRM driving route & road distance engine.
-  - Qwen 2.5 / 3.5 AI Due-Diligence Analysis engine.
+  - Qwen 4 AI Due-Diligence Analysis engine.

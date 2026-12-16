@@ -247,6 +247,45 @@ def build_calculation_packet(
     data_gaps: List[Dict[str, str]] = []
     assumptions_used: Dict[str, Any] = {}
 
+    # D4: Admit active, buyer-visible, AI-tagged dynamic fields as unverified builder_claims
+    raw_md = property_data.get("modules_data") if isinstance(property_data, dict) else None
+    if isinstance(raw_md, dict) and isinstance(raw_md.get("dynamic_fields"), dict) and raw_md["dynamic_fields"]:
+        try:
+            from app.database import SessionLocal
+            from app.services.form_schema_service import get_ai_tagged_dynamic_claims
+            _db = SessionLocal()
+            try:
+                tagged_claims = get_ai_tagged_dynamic_claims(_db, raw_md)
+            finally:
+                _db.close()
+            if tagged_claims:
+                tag_to_modules = {
+                    "surroundings_claim": {"neighbourhood"},
+                    "commute_destination": {"commute"},
+                    "livability_input": {"liveability", "sustainability"},
+                    "orientation": {"master_plan"},
+                    "pricing": {"pricing"},
+                    "amenity": {"amenities"},
+                }
+                relevant_claims = [
+                    c for c in tagged_claims
+                    if module in tag_to_modules.get(c["ai_role_tag"], {module})
+                ]
+                clean_prop.setdefault("modules_data", {})["dynamic_fields"] = {
+                    c["field_key"]: c["value"] for c in tagged_claims
+                }
+                if relevant_claims:
+                    results.append(
+                        CalcResult(
+                            id="dynamic_builder_claims",
+                            value={"claims": relevant_claims, "source": "builder_claim"},
+                            unit="list",
+                            formula_text="Active non-private dynamic fields tagged for this AI module",
+                        )
+                    )
+        except Exception:
+            pass
+
     md = clean_prop.get("modules_data", {}) or {}
     configs = md.get("configurations") or clean_prop.get("configurations") or clean_prop.get("unit_plans", []) or []
     pb = md.get("pricing_breakdown") or clean_prop.get("pricing_breakdown") or clean_prop.get("pricing_model", {}) or {}

@@ -139,6 +139,7 @@ class Property(Base):
     data_hash = Column(String(64), nullable=True, index=True)
     field_provenance = Column(JSONVariant, default=dict) # {field_name: {origin, updated_at, ...}}
     extra_data = Column(JSONVariant, default=dict) # Genuinely free-form JSONB only
+    form_schema_version = Column(Integer, nullable=True)
 
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
@@ -766,6 +767,78 @@ class Notification(Base):
     link_path = Column(String(500), nullable=True)
     is_read = Column(Boolean, default=False, nullable=False, index=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False, index=True)
+
+
+class FormSection(Base):
+    __tablename__ = "form_sections"
+
+    id = Column(Integer, primary_key=True, index=True)
+    section_key = Column(String(64), unique=True, nullable=False, index=True)
+    title = Column(String(120), nullable=False)
+    description = Column(Text, nullable=True)
+    group_name = Column(String(64), nullable=False, default="project_info_1")
+    sort_order = Column(Integer, nullable=False, default=0)
+    is_required = Column(Boolean, nullable=False, default=False)
+    is_system = Column(Boolean, nullable=False, default=False)
+    is_active = Column(Boolean, nullable=False, default=True, index=True)
+    created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
+
+    fields = relationship("FormField", back_populates="section", cascade="all, delete-orphan", order_by="FormField.sort_order")
+
+
+class FormField(Base):
+    __tablename__ = "form_fields"
+
+    id = Column(Integer, primary_key=True, index=True)
+    section_id = Column(Integer, ForeignKey("form_sections.id", ondelete="CASCADE"), nullable=False, index=True)
+    field_key = Column(String(100), unique=True, nullable=False, index=True)
+    label = Column(String(150), nullable=False)
+    field_type = Column(String(32), nullable=False, default="text")
+    tooltip = Column(Text, nullable=True)
+    help_text = Column(Text, nullable=True)
+    placeholder = Column(String(200), nullable=True)
+    is_required = Column(Boolean, nullable=False, default=False)
+    visible_to_buyers = Column(Boolean, nullable=False, default=True)
+    is_system = Column(Boolean, nullable=False, default=False)
+    is_active = Column(Boolean, nullable=False, default=True, index=True)
+    storage_target = Column(String(128), nullable=False, default="modules_data.dynamic_fields")
+    ai_role_tag = Column(String(64), nullable=False, default="none", index=True)
+    validation = Column(JSONVariant, nullable=True)
+    sort_order = Column(Integer, nullable=False, default=0)
+    created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
+
+    section = relationship("FormSection", back_populates="fields")
+    options = relationship("FormFieldOption", back_populates="field", cascade="all, delete-orphan", order_by="FormFieldOption.sort_order")
+
+
+class FormFieldOption(Base):
+    __tablename__ = "form_field_options"
+
+    id = Column(Integer, primary_key=True, index=True)
+    field_id = Column(Integer, ForeignKey("form_fields.id", ondelete="CASCADE"), nullable=False, index=True)
+    option_value = Column(String(100), nullable=False)
+    option_label = Column(String(150), nullable=False)
+    sort_order = Column(Integer, nullable=False, default=0)
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
+
+    field = relationship("FormField", back_populates="options")
+
+
+class FormSchemaVersion(Base):
+    __tablename__ = "form_schema_versions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    version_number = Column(Integer, unique=True, nullable=False, index=True)
+    snapshot_json = Column(JSONVariant, nullable=False)
+    notes = Column(Text, nullable=True)
+    published_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    published_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
 
 
 

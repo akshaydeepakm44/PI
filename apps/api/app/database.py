@@ -31,6 +31,8 @@ def ensure_property_columns(target_engine=None):
                         conn.execute(text("ALTER TABLE properties ADD COLUMN has_unpublished_changes BOOLEAN NOT NULL DEFAULT 0"))
                     if "published_snapshot" not in cols:
                         conn.execute(text("ALTER TABLE properties ADD COLUMN published_snapshot JSON"))
+                    if "form_schema_version" not in cols:
+                        conn.execute(text("ALTER TABLE properties ADD COLUMN form_schema_version INTEGER"))
                 u_rows = conn.execute(text("PRAGMA table_info(users)")).fetchall()
                 if u_rows:
                     u_cols = {r[1] for r in u_rows}
@@ -50,6 +52,7 @@ def ensure_property_columns(target_engine=None):
                 conn.execute(text("ALTER TABLE properties ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1"))
                 conn.execute(text("ALTER TABLE properties ADD COLUMN IF NOT EXISTS has_unpublished_changes BOOLEAN NOT NULL DEFAULT FALSE"))
                 conn.execute(text("ALTER TABLE properties ADD COLUMN IF NOT EXISTS published_snapshot JSONB"))
+                conn.execute(text("ALTER TABLE properties ADD COLUMN IF NOT EXISTS form_schema_version INTEGER"))
                 conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(50)"))
                 conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS builder_status VARCHAR(50)"))
                 conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT TRUE"))
@@ -81,6 +84,8 @@ def _on_after_create(target, connection, **kw):
                     connection.execute(text("ALTER TABLE properties ADD COLUMN has_unpublished_changes BOOLEAN NOT NULL DEFAULT 0"))
                 if "published_snapshot" not in cols:
                     connection.execute(text("ALTER TABLE properties ADD COLUMN published_snapshot JSON"))
+                if "form_schema_version" not in cols:
+                    connection.execute(text("ALTER TABLE properties ADD COLUMN form_schema_version INTEGER"))
             u_rows = connection.execute(text("PRAGMA table_info(users)")).fetchall()
             if u_rows:
                 u_cols = {r[1] for r in u_rows}
