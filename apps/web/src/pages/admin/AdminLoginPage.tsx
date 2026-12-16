@@ -4,6 +4,18 @@ import { ShieldCheck, Lock, AlertCircle, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { GoogleSignInButton } from '../../components/auth/GoogleSignInButton';
 
+const formatApiError = (err: any, fallback: string): string => {
+  const detail = err?.response?.data?.detail;
+  if (!detail) return fallback;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    const msgs = detail.map((d: any) => (typeof d === 'string' ? d : d?.msg || JSON.stringify(d))).filter(Boolean);
+    return msgs.join(' · ') || fallback;
+  }
+  if (typeof detail === 'object') return detail.message || detail.msg || fallback;
+  return String(detail);
+};
+
 export const AdminLoginPage: React.FC = () => {
   const { login, logout } = useAuth();
   const navigate = useNavigate();
@@ -25,7 +37,7 @@ export const AdminLoginPage: React.FC = () => {
       }
       navigate('/admin/dashboard');
     } catch (err: any) {
-      setError(err?.response?.data?.detail || 'Invalid administrator credentials.');
+      setError(formatApiError(err, 'Invalid administrator credentials.'));
     } finally {
       setLoading(false);
     }

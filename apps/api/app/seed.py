@@ -3,7 +3,56 @@ from sqlalchemy.orm import Session
 from app import models
 from app.auth import hash_password
 
+def seed_portal_accounts(db: Session):
+    """Idempotently ensure the client portal accounts exist with password '1234'."""
+    portal_users = [
+        {
+            "email": "cus@hiin.com",
+            "full_name": "Customer",
+            "role": "buyer",
+            "builder_status": None,
+        },
+        {
+            "email": "bul@hiin.com",
+            "full_name": "Builder",
+            "role": "seller",
+            "builder_status": "approved",
+        },
+        {
+            "email": "admin@hiin.com",
+            "full_name": "Admin",
+            "role": "admin",
+            "builder_status": None,
+        },
+    ]
+    pw_hash = hash_password("1234")
+    for spec in portal_users:
+        u = db.query(models.User).filter(models.User.email == spec["email"]).first()
+        if not u:
+            u = models.User(
+                email=spec["email"],
+                hashed_password=pw_hash,
+                full_name=spec["full_name"],
+                role=spec["role"],
+                builder_status=spec["builder_status"],
+                is_active=True,
+                email_verified=True,
+                must_change_password=False,
+                auth_provider="local",
+            )
+            db.add(u)
+        else:
+            u.hashed_password = pw_hash
+            u.role = spec["role"]
+            u.is_active = True
+            u.email_verified = True
+            if spec["builder_status"]:
+                u.builder_status = spec["builder_status"]
+    db.commit()
+
+
 def seed_database(db: Session):
+    seed_portal_accounts(db)
     # 1. Seed Demo Users if not present
     seller = db.query(models.User).filter(models.User.email == "seller@hi-in.demo").first()
     if not seller:

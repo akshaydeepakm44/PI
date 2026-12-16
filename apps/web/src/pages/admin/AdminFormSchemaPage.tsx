@@ -42,6 +42,17 @@ const AI_ROLE_OPTIONS = [
   'amenity',
 ];
 
+const formatApiError = (e: any, fallback: string): string => {
+  const detail = e?.response?.data?.detail;
+  if (!detail) return fallback;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    return detail.map((d: any) => (typeof d === 'string' ? d : d?.msg || JSON.stringify(d))).filter(Boolean).join(' · ') || fallback;
+  }
+  if (typeof detail === 'object') return detail.message || detail.msg || fallback;
+  return String(detail);
+};
+
 export const AdminFormSchemaPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -87,7 +98,7 @@ export const AdminFormSchemaPage: React.FC = () => {
         setSelectedSectionId(data.sections[0].id);
       }
     } catch (e: any) {
-      setError(e?.response?.data?.detail || 'Failed to load form schema');
+      setError(formatApiError(e, 'Failed to load form schema'));
     } finally {
       setLoading(false);
     }
@@ -123,7 +134,7 @@ export const AdminFormSchemaPage: React.FC = () => {
       setNotice(`Section "${sec.title}" ${sec.is_active ? 'disabled' : 'enabled'}.`);
       await loadDraft();
     } catch (e: any) {
-      setError(e?.response?.data?.detail || 'Failed to update section');
+      setError(formatApiError(e, 'Failed to update section'));
     }
   };
 
@@ -141,7 +152,7 @@ export const AdminFormSchemaPage: React.FC = () => {
       await loadDraft();
       setSelectedSectionId(created.id);
     } catch (e: any) {
-      setError(e?.response?.data?.detail || 'Failed to create section');
+      setError(formatApiError(e, 'Failed to create section'));
     }
   };
 
@@ -222,7 +233,7 @@ export const AdminFormSchemaPage: React.FC = () => {
       setEditingField(null);
       await loadDraft();
     } catch (e: any) {
-      setError(e?.response?.data?.detail || 'Failed to save field');
+      setError(formatApiError(e, 'Failed to save field'));
     } finally {
       setSavingField(false);
     }
@@ -234,7 +245,7 @@ export const AdminFormSchemaPage: React.FC = () => {
       setNotice(`Field "${fld.label}" ${fld.is_active ? 'deactivated' : 'activated'}.`);
       await loadDraft();
     } catch (e: any) {
-      setError(e?.response?.data?.detail || 'Failed to toggle field');
+      setError(formatApiError(e, 'Failed to toggle field'));
     }
   };
 
@@ -244,7 +255,7 @@ export const AdminFormSchemaPage: React.FC = () => {
       setNotice(`Field "${fld.label}" soft-deleted (stored data preserved).`);
       await loadDraft();
     } catch (e: any) {
-      setError(e?.response?.data?.detail || 'Failed to deactivate field');
+      setError(formatApiError(e, 'Failed to deactivate field'));
     }
   };
 
@@ -260,7 +271,7 @@ export const AdminFormSchemaPage: React.FC = () => {
       await formSchemaApi.reorderFields(selectedSection.id, copy);
       await loadDraft();
     } catch (e: any) {
-      setError(e?.response?.data?.detail || 'Failed to reorder fields');
+      setError(formatApiError(e, 'Failed to reorder fields'));
     }
   };
 
@@ -278,7 +289,7 @@ export const AdminFormSchemaPage: React.FC = () => {
       await formSchemaApi.reorderFields(selectedSection.id, copy);
       await loadDraft();
     } catch (e: any) {
-      setError(e?.response?.data?.detail || 'Failed to reorder fields');
+      setError(formatApiError(e, 'Failed to reorder fields'));
     }
   };
 
@@ -287,7 +298,7 @@ export const AdminFormSchemaPage: React.FC = () => {
       const diff = await formSchemaApi.getDiff();
       setDiffData(diff);
     } catch (e: any) {
-      setError(e?.response?.data?.detail || 'Failed to load diff');
+      setError(formatApiError(e, 'Failed to load diff'));
     }
   };
 
@@ -300,7 +311,7 @@ export const AdminFormSchemaPage: React.FC = () => {
       setNotice(`Published form schema v${res.version}.`);
       await loadDraft();
     } catch (e: any) {
-      setError(e?.response?.data?.detail || 'Publish failed');
+      setError(formatApiError(e, 'Publish failed'));
     } finally {
       setPublishing(false);
     }
@@ -312,7 +323,7 @@ export const AdminFormSchemaPage: React.FC = () => {
       setNotice(`Rolled back to v${verNum} (published as v${res.version}).`);
       await loadDraft();
     } catch (e: any) {
-      setError(e?.response?.data?.detail || 'Rollback failed');
+      setError(formatApiError(e, 'Rollback failed'));
     }
   };
 

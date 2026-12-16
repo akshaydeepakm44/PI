@@ -60,4 +60,22 @@ describe('DynamicFields & Completeness (D3)', () => {
     expect(withDyn.totalRequired).toBe(18);
     expect(withDyn.missing[0].field).toBe('water_source');
   });
+
+  it('escapes HTML-like strings in labels, tooltips, and help text without unescaped DOM elements', () => {
+    const xssLabel = '<img src=x onerror=alert(1)>Safe Label';
+    const xssHelp = '<script>alert(2)</script>Helpful info';
+    const fields: FormFieldSchema[] = [
+      {
+        id: 101, section_id: 1, section_key: 'project', field_key: 'xss_test',
+        label: xssLabel, field_type: 'text', tooltip: '<b>Tip</b>', help_text: xssHelp,
+        is_required: false, visible_to_buyers: true, is_system: false, is_active: true,
+        storage_target: 'modules_data.dynamic_fields.xss_test', ai_role_tag: 'none', sort_order: 1, options: [],
+      },
+    ];
+    const { container } = render(<DynamicFields fields={fields} values={{}} onChange={vi.fn()} />);
+    expect(container.querySelector('script')).toBeNull();
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByText(xssLabel)).toBeInTheDocument();
+    expect(screen.getByText(xssHelp)).toBeInTheDocument();
+  });
 });

@@ -1073,6 +1073,15 @@ def get_missing_dynamic_required_fields(db: Session, prop: models.Property) -> L
 # ---------------------------------------------------------------------------
 
 _PII_TERMS = ("owner", "seller", "pan", "aadhaar", "bank", "contact", "phone", "email")
+_CTRL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]+")
+
+
+def _sanitize_packet_text(text: Any, max_len: int = 240) -> str:
+    cleaned = _CTRL_CHARS_RE.sub(" ", str(text or "")).strip()
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    if len(cleaned) > max_len:
+        return cleaned[:max_len]
+    return cleaned
 
 
 def _format_dynamic_display_value(fld: Dict[str, Any], val: Any) -> str:
@@ -1152,9 +1161,10 @@ def get_ai_tagged_dynamic_claims(db: Session, modules_data: Optional[Dict[str, A
             claims.append({
                 "claim_id": f"dyn_{key}",
                 "field_key": key,
-                "label": label,
-                "value": _format_dynamic_display_value(fld, val),
+                "label": _sanitize_packet_text(label, max_len=120),
+                "value": _sanitize_packet_text(_format_dynamic_display_value(fld, val), max_len=240),
                 "ai_role_tag": tag,
                 "source": "builder_claim",
+                "unverified_data": True,
             })
     return claims

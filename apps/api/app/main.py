@@ -189,6 +189,23 @@ app.include_router(builder.router, prefix=settings.API_V1_PREFIX)
 app.include_router(notifications.router, prefix=settings.API_V1_PREFIX)
 app.include_router(form_schema.router, prefix=settings.API_V1_PREFIX)
 
+
+@app.on_event("startup")
+def _ensure_portal_seed_accounts():
+    if os.environ.get("TESTING") == "1":
+        return
+    try:
+        from app.database import SessionLocal
+        from app.seed import seed_portal_accounts
+
+        db = SessionLocal()
+        try:
+            seed_portal_accounts(db)
+        finally:
+            db.close()
+    except Exception:
+        pass
+
 _SENSITIVE_SENTRY_KEYS = ("authorization", "cookie", "x-api-key", "password", "token", "secret", "api_key", "document", "raw_text")
 
 
