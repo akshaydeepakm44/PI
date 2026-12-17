@@ -4046,35 +4046,42 @@ export const BuilderPage: React.FC = () => {
 
           {/* Admin-added fields for active section (Additional details) */}
           {(() => {
-            const subToSchemaKey = (sub: string) => {
-              if (sub === 'outdoor_amenities' || sub === 'indoor_amenities') return 'amenities';
-              if (sub === 'blocks') return 'blocks';
-              return sub;
+            const subToSchemaKeys = (sub: string): string[] => {
+              if (sub === 'project') return ['project', 'project_location', 'contact'];
+              if (sub === 'pricing') return ['pricing', 'offers'];
+              if (sub === 'outdoor_amenities' || sub === 'indoor_amenities') return ['amenities'];
+              if (sub === 'open_space' || sub === 'master_plan_areas') return ['master_plan_areas'];
+              if (sub === 'blocks') return ['blocks'];
+              return [sub];
             };
-            const schemaKey = subToSchemaKey(activeSubItem);
-            const matchedSec = activeSchemaSections.find((s) => s.section_key === schemaKey && s.is_active);
-            if (!matchedSec) return null;
-            if (!matchedSec.is_system) {
+            const schemaKeys = subToSchemaKeys(activeSubItem);
+            const matchedSecs = activeSchemaSections.filter(
+              (s) => schemaKeys.includes(s.section_key) && s.is_active
+            );
+            if (matchedSecs.length === 0) return null;
+            const customSec = matchedSecs.find((s) => !s.is_system);
+            if (customSec) {
               return (
                 <div className="bg-white rounded-2xl border border-[#e5e5e5] p-6 space-y-4">
                   <div>
-                    <h2 className="text-xl font-bold text-[#111111]">{matchedSec.title}</h2>
-                    {matchedSec.description && (
-                      <p className="text-xs text-[#5c5c5c] mt-1">{matchedSec.description}</p>
+                    <h2 className="text-xl font-bold text-[#111111]">{customSec.title}</h2>
+                    {customSec.description && (
+                      <p className="text-xs text-[#5c5c5c] mt-1">{customSec.description}</p>
                     )}
                   </div>
                   <DynamicFields
-                    fields={matchedSec.fields}
+                    fields={customSec.fields}
                     values={dynamicFields}
                     onChange={handleDynamicFieldChange}
-                    title={matchedSec.title}
+                    title={customSec.title}
                   />
                 </div>
               );
             }
+            const combinedFields = matchedSecs.flatMap((s) => s.fields || []);
             return (
               <DynamicFields
-                fields={matchedSec.fields}
+                fields={combinedFields}
                 values={dynamicFields}
                 onChange={handleDynamicFieldChange}
               />

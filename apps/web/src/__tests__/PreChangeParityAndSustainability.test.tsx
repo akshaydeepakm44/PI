@@ -166,4 +166,55 @@ describe('Pre-change parity (76e9a76) & Sustainability schema proof (D5)', () =>
       evCharging: '25 bays',
     });
   });
+
+  it('renders admin-added fields from project_location (e.g. pickup) inside the Project tab Additional details block', async () => {
+    vi.spyOn(propertyApi, 'getSellerProperties').mockResolvedValue([]);
+    vi.spyOn(formSchemaApi, 'getActive').mockResolvedValue({
+      version: 2,
+      uploads: {},
+      ai_role_tags: [],
+      field_types: [],
+      sections: [
+        {
+          id: 2,
+          section_key: 'project_location',
+          title: 'Location',
+          group_name: 'project_info_1',
+          sort_order: 2,
+          is_required: true,
+          is_system: true,
+          is_active: true,
+          fields: [
+            {
+              id: 201,
+              section_id: 2,
+              section_key: 'project_location',
+              field_key: 'pickup',
+              label: 'pickup',
+              field_type: 'text',
+              is_required: true,
+              visible_to_buyers: true,
+              is_system: false,
+              is_active: true,
+              storage_target: 'modules_data.dynamic_fields.pickup',
+              ai_role_tag: 'commute_destination',
+              sort_order: 50,
+              options: [],
+            },
+          ],
+        },
+      ],
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <BuilderPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByLabelText(/pickup/i)).toBeInTheDocument();
+  });
 });

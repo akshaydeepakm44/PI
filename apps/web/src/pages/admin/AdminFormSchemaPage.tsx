@@ -363,8 +363,10 @@ export const AdminFormSchemaPage: React.FC = () => {
         </div>
       )}
       {notice && (
-        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between">
-          <span>{notice}</span>
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between gap-3">
+          <span>
+            {notice} <strong>Click &ldquo;Preview Diff &amp; Publish&rdquo;</strong> to make draft edits live for builders and buyers.
+          </span>
           <button type="button" onClick={() => setNotice(null)}><X size={14} /></button>
         </div>
       )}

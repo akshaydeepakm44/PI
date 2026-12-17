@@ -126,10 +126,10 @@ def read_active_form_schema(
     payload, etag = get_active_schema_with_etag(db)
     inm = request.headers.get("if-none-match")
     if inm and inm.strip() == etag:
-        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "private, max-age=60"})
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "private, no-cache"})
     return JSONResponse(
         content=payload,
-        headers={"ETag": etag, "Cache-Control": "private, max-age=60"},
+        headers={"ETag": etag, "Cache-Control": "private, no-cache"},
     )
 
 
