@@ -132,6 +132,12 @@ const PublicHomeRoute: React.FC = () => {
   if (isAuthenticated && user?.role === 'buyer') {
     return <Navigate to="/customer/dashboard" replace />;
   }
+  if (isAuthenticated && user?.role === 'seller') {
+    return <Navigate to="/builder/dashboard" replace />;
+  }
+  if (isAuthenticated && user?.role === 'admin') {
+    return <Navigate to="/admin/dashboard" replace />;
+  }
   return <LandingPage />;
 };
 

@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     APP_ENV: str = os.getenv("APP_ENV", "dev")  # dev | staging | production | test
     SECRET_KEY: str = os.getenv("SECRET_KEY", "hi_in_dev_only_secret_key_change_in_prod")
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 30
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", str(60 * 24)))
 
     # Database URLs
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./hi_in.db")
