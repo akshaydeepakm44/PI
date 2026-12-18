@@ -197,6 +197,22 @@ export const CustomerLayout: React.FC = () => {
 
             <NotificationBell />
 
+            {user?.email && (
+              <div className="hidden md:flex items-center gap-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-full px-3 py-1">
+                <span>
+                  Signed in as <strong className="text-slate-900">{user.email}</strong>
+                </span>
+                <span aria-hidden="true">-</span>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="font-semibold text-rose-700 hover:underline cursor-pointer"
+                >
+                  Sign out
+                </button>
+              </div>
+            )}
+
             <Link
               to="/customer/profile"
               className="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full border border-[#e6e6e6] bg-[#fcfcfc] hover:bg-[#f2f2f2] transition-colors"

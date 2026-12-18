@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import api, { propertyApi, wishlistApi, enquiryApi, intelligenceApi, routingApi } from '../../services/api';
+import api, { propertyApi, wishlistApi, enquiryApi, intelligenceApi, routingApi, formSchemaApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { AIAssistantChat } from '../../components/assistant/AIAssistantChat';
 import { PropertyMap } from '../../components/common/PropertyMap';
@@ -71,6 +71,21 @@ export const PropertyDetailPage: React.FC = () => {
   const propertyId = parseInt(id || paramPropertyId || '1', 10);
   const backToProjectsPath = location.pathname.startsWith('/customer') ? '/customer/properties' : '/directory';
   const { user, isAuthenticated } = useAuth();
+  const { data: activeFormSchema } = useQuery({
+    queryKey: ['form-schema-active'],
+    queryFn: () => formSchemaApi.getActive().catch(() => null),
+    enabled: Boolean(isAuthenticated),
+    staleTime: 30_000,
+  });
+  const isBuyerVisible = (fieldKey: string): boolean => {
+    const secs = activeFormSchema?.sections;
+    if (!Array.isArray(secs)) return true;
+    for (const s of secs) {
+      const f = (s.fields || []).find((fld) => fld.field_key === fieldKey);
+      if (f) return s.is_active !== false && f.is_active !== false && f.visible_to_buyers !== false;
+    }
+    return true;
+  };
   const queryClient = useQueryClient();
 
   // Navigation and active section spy
@@ -668,7 +683,7 @@ export const PropertyDetailPage: React.FC = () => {
 
   // Dynamic fields with fallback to Property 1 defaults
   const projectName = property?.name || 'Property details';
-  const hasRera = Boolean(
+  const hasRera = isBuyerVisible('rera_number') && Boolean(
     String(property?.survey_number || '').startsWith('P0') ||
       property?.survey_number ||
       (property as any)?.rera_number
@@ -801,20 +816,22 @@ export const PropertyDetailPage: React.FC = () => {
               <h1 className="text-3xl font-heading font-bold tracking-tight text-[#111111]">
                 {projectName}
               </h1>
-              <span
-                className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                  hasRera
-                    ? 'bg-[#eef7f1] text-[#1e6b3a] border-[#bfddc9]'
-                    : 'bg-slate-100 text-slate-600 border-slate-200'
-                }`}
-              >
-                {projectRera}
-              </span>
+              {isBuyerVisible('rera_number') && (
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
+                    hasRera
+                      ? 'bg-[#eef7f1] text-[#1e6b3a] border-[#bfddc9]'
+                      : 'bg-slate-100 text-slate-600 border-slate-200'
+                  }`}
+                >
+                  {projectRera}
+                </span>
+              )}
             </div>
             <p className="text-xs text-[#5c5c5c] mt-1">
               {projectLocality}
             </p>
-            {(property?.overview || property?.description) && (
+            {isBuyerVisible('overview') && (property?.overview || property?.description) && (
               <div className={`description max-w-2xl mt-2 ${descExpanded ? 'is-expanded' : ''}`}>
                 <p className="text-sm text-[#444] leading-relaxed">
                   {property.overview || property.description}

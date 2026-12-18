@@ -70,3 +70,67 @@
 .pill-tab-inactive {
   @apply bg-white text-brand-muted border-brand-border hover:border-brand-mint hover:text-brand-dark;
 }
+
+/* BUG-007: App-root dark theme support */
+html[data-theme='dark'],
+html.dark {
+  color-scheme: dark;
+  background-color: #0f1411;
+  color: #e5e7eb;
+}
+
+html[data-theme='dark'] body,
+html.dark body {
+  background-color: #0f1411 !important;
+  color: #e5e7eb !important;
+}
+
+html[data-theme='dark'] h1,
+html[data-theme='dark'] h2,
+html[data-theme='dark'] h3,
+html[data-theme='dark'] h4,
+html[data-theme='dark'] h5,
+html[data-theme='dark'] h6,
+html.dark h1,
+html.dark h2,
+html.dark h3,
+html.dark h4,
+html.dark h5,
+html.dark h6 {
+  color: #f3f4f6;
+}
+
+html[data-theme='dark'] .bg-white,
+html[data-theme='dark'] .bg-\[\#fcfcfc\],
+html[data-theme='dark'] .site-header,
+html[data-theme='dark'] .site-footer,
+html.dark .bg-white,
+html.dark .bg-\[\#fcfcfc\] {
+  background-color: #161d19 !important;
+  color: #e5e7eb !important;
+  border-color: #2a362f !important;
+}
+
+html[data-theme='dark'] .bg-\[\#f7f7f7\],
+html[data-theme='dark'] .bg-slate-50,
+html.dark .bg-\[\#f7f7f7\],
+html.dark .bg-slate-50 {
+  background-color: #1c2520 !important;
+  color: #e5e7eb !important;
+}
+
+html[data-theme='dark'] .text-\[\#111111\],
+html[data-theme='dark'] .text-slate-900,
+html.dark .text-\[\#111111\],
+html.dark .text-slate-900 {
+  color: #f3f4f6 !important;
+}
+
+html[data-theme='dark'] .text-\[\#333333\],
+html[data-theme='dark'] .text-\[\#5c5c5c\],
+html[data-theme='dark'] .text-slate-600,
+html[data-theme='dark'] .text-slate-700,
+html.dark .text-slate-600,
+html.dark .text-slate-700 {
+  color: #cbd5e1 !important;
+}

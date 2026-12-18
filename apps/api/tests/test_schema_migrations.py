@@ -22,7 +22,7 @@ def test_alembic_single_linear_head():
     script = ScriptDirectory.from_config(cfg)
     heads = script.get_heads()
     assert len(heads) == 1, f"Expected 1 Alembic head, found {heads}"
-    assert heads[0] == "a7b8c9d0e1f2"
+    assert heads[0] == "b8c9d0e1f2a3"
 
 
 def test_alembic_upgrade_head_schema_parity(tmp_path):
@@ -91,7 +91,7 @@ def test_alembic_upgrade_from_d4e5f6a7b8c9_twice_is_idempotent(tmp_path):
     try:
         with eng.connect() as conn:
             ver_row = conn.exec_driver_sql("SELECT version_num FROM alembic_version LIMIT 1").fetchone()
-            assert ver_row is not None and ver_row[0] == "a7b8c9d0e1f2"
+            assert ver_row is not None and ver_row[0] == "b8c9d0e1f2a3"
 
         with Session(eng) as s:
             c1 = (
@@ -108,7 +108,7 @@ def test_alembic_upgrade_from_d4e5f6a7b8c9_twice_is_idempotent(tmp_path):
                 s.query(models.FormSchemaVersion).count(),
             )
             assert c1 == c2
-            assert c1[0] == 16
+            assert c1[0] == 17
             assert c1[3] == 1
     finally:
         eng.dispose()

@@ -7,6 +7,9 @@ export interface DynamicFieldsProps {
   values: Record<string, any>;
   onChange: (fieldKey: string, value: any) => void;
   title?: string;
+  includeSystem?: boolean;
+  bare?: boolean;
+  dataTestId?: string;
 }
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -16,22 +19,18 @@ export const DynamicFields: React.FC<DynamicFieldsProps> = ({
   values,
   onChange,
   title = 'Additional details',
+  includeSystem = false,
+  bare = false,
+  dataTestId = 'dynamic-additional-details',
 }) => {
-  const dynamicOnly = (fields || []).filter((f) => !f.is_system && f.is_active);
-  if (dynamicOnly.length === 0) return null;
+  const visibleFields = (fields || []).filter(
+    (f) => f.is_active !== false && (includeSystem ? true : !f.is_system)
+  );
+  if (visibleFields.length === 0) return null;
 
-  return (
-    <div
-      className="mt-6 p-5 rounded-xl border border-[#e5e5e5] bg-slate-50/70 space-y-4"
-      data-testid="dynamic-additional-details"
-    >
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-bold text-[#111111]">{title}</h3>
-        <span className="text-[11px] text-[#5c5c5c]">Admin-configured fields</span>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {dynamicOnly.map((fld) => {
+  const grid = (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4" data-testid={bare ? dataTestId : undefined}>
+      {visibleFields.map((fld) => {
           const val = values?.[fld.field_key] ?? '';
           const activeOpts = (fld.options || []).filter((o) => o.is_active !== false);
           const isEmailInvalid =
@@ -156,8 +155,22 @@ export const DynamicFields: React.FC<DynamicFieldsProps> = ({
               )}
             </div>
           );
-        })}
+      })}
+    </div>
+  );
+
+  if (bare) return grid;
+
+  return (
+    <div
+      className="mt-6 p-5 rounded-xl border border-[#e5e5e5] bg-slate-50/70 space-y-4"
+      data-testid={dataTestId}
+    >
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-bold text-[#111111]">{title}</h3>
+        <span className="text-[11px] text-[#5c5c5c]">Admin-configured fields</span>
       </div>
+      {grid}
     </div>
   );
 };

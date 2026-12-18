@@ -16,4 +16,14 @@ Sections: `safety_security`, `master_plan_areas`, `open_space`, `cycling`, `scal
 ### B. Composite System Sections (Keep Dedicated Widgets)
 Sections: `project_location` (`LocationPicker`), `blocks` (`towers` table), `unit_configuration` (`unit_configurations` table), `phases` (`phases` table), `neighborhood` (`neighborhood_points` table), `media` (`MediaUploader`), `documents`, `amenities` (`outdoor_amenities` / `indoor_amenities` cards), `pricing` (`pricing_breakdown` calculator).
 1. Keep these as **system widget renderers** keyed by `section_key` / `field_type` (`map_pin`, `table`, `image`, `file`), while allowing admins to rename section titles, reorder sections, toggle optional sections, and attach additional custom fields via `<DynamicFields />`.
-2. Update `BuilderSummaryView.tsx` to read section titles/order from `activeSchemaSections` instead of static `SUMMARY_SECTIONS`.
+### C. QA Round 2 Migration Status Per Section
+| Section | Status | Notes |
+|---|---|---|
+| `sustainability` | **Migrated** | Schema-driven scalar inputs (`rainwater`, `solar_power`, `stp`, `ev_charging`) |
+| `project` | **Migrated** | Schema-driven scalar inputs (`name`, `builder`, `rera_number`, `property_type`, `usp`, `overview`) |
+| `scale_density` | **Migrated** | Schema-driven scalar inputs (`acreage`, `unit_count`, `approach_road_width`) |
+| `status_ownership` | **Migrated** | Schema-driven scalar inputs (`construction_status`, `ownership_type`, `possession_date`, `rera_registration_date`, `land_title_status`, `approving_authority`) + file upload block |
+| `pricing` | **Migrated** | Schema-driven scalar inputs (`pricing_basis`, `base_rate`, `floor_rise`, premiums, `car_parking_*`, `corpus_fund_*`, `fsi_used`, `maintenance_deposit`) |
+| `phases` | **System Widget** | Hand-coded table editor; labels/required flags driven by `validation.sub_fields` |
+| `blocks` | **System Widget** | Hand-coded table editor; labels/required flags driven by `validation.sub_fields` |
+| `project_location`, `unit_configuration`, `media`, `contact`, `amenities`, `safety_security`, `neighborhood`, `documents`, `offers`, `master_plan_areas` | **Not Migrated (Intentional)** | Remain hand-coded + `<DynamicFields />` Additional details block |

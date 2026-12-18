@@ -59,6 +59,7 @@ export const AdminFormSchemaPage: React.FC = () => {
   const [notice, setNotice] = useState<string | null>(null);
 
   const [publishedVersion, setPublishedVersion] = useState<number>(1);
+  const [pendingChangesCount, setPendingChangesCount] = useState<number>(0);
   const [sections, setSections] = useState<FormSectionSchema[]>([]);
   const [versions, setVersions] = useState<Array<{ version_number: number; notes?: string; published_at?: string }>>([]);
   const [selectedSectionId, setSelectedSectionId] = useState<number | null>(null);
@@ -92,6 +93,7 @@ export const AdminFormSchemaPage: React.FC = () => {
     try {
       const data = await formSchemaApi.getDraft();
       setPublishedVersion(data.published_version || 1);
+      setPendingChangesCount(typeof data.pending_changes_count === 'number' ? data.pending_changes_count : 0);
       setSections(data.sections || []);
       setVersions(data.versions || []);
       if (!selectedSectionId && data.sections?.length > 0) {
@@ -223,8 +225,8 @@ export const AdminFormSchemaPage: React.FC = () => {
           help_text: editingField.help_text ?? '',
           placeholder: editingField.placeholder ?? '',
           is_required: Boolean(editingField.is_required),
-          visible_to_buyers: Boolean(editingField.visible_to_buyers),
-          is_active: Boolean(editingField.is_active),
+          visible_to_buyers: editingField.visible_to_buyers !== false,
+          is_active: editingField.is_active !== false,
           ai_role_tag: editingField.ai_role_tag || 'none',
           options: cleanedOptions,
         });
@@ -251,11 +253,15 @@ export const AdminFormSchemaPage: React.FC = () => {
 
   const handleSoftDeleteField = async (fld: FormFieldSchema) => {
     try {
-      await formSchemaApi.softDeleteField(fld.id);
-      setNotice(`Field "${fld.label}" soft-deleted (stored data preserved).`);
+      const res = await formSchemaApi.softDeleteField(fld.id);
+      setNotice(
+        res?.deleted
+          ? `Field "${fld.label}" permanently deleted.`
+          : `Field "${fld.label}" deactivated (stored data preserved).`
+      );
       await loadDraft();
     } catch (e: any) {
-      setError(formatApiError(e, 'Failed to deactivate field'));
+      setError(formatApiError(e, 'Failed to delete field'));
     }
   };
 
@@ -320,7 +326,7 @@ export const AdminFormSchemaPage: React.FC = () => {
   const handleRollback = async (verNum: number) => {
     try {
       const res = await formSchemaApi.rollback(verNum);
-      setNotice(`Rolled back to v${verNum} (published as v${res.version}).`);
+      setNotice(`Restored version ${verNum} as new version ${res.version}.`);
       await loadDraft();
     } catch (e: any) {
       setError(formatApiError(e, 'Rollback failed'));
@@ -356,6 +362,23 @@ export const AdminFormSchemaPage: React.FC = () => {
         </div>
       </div>
 
+      {pendingChangesCount > 0 && (
+        <div
+          role="status"
+          className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3"
+        >
+          <span>
+            <strong>Draft changes not live</strong> — {pendingChangesCount} pending change{pendingChangesCount === 1 ? '' : 's'}. Publish to apply to builders and buyers.
+          </span>
+          <button
+            type="button"
+            onClick={handleOpenDiff}
+            className="px-3 py-1.5 rounded-lg bg-amber-700 text-white font-semibold hover:bg-amber-800"
+          >
+            Publish to apply
+          </button>
+        </div>
+      )}
       {error && (
         <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between">
           <span>{error}</span>
@@ -486,6 +509,7 @@ export const AdminFormSchemaPage: React.FC = () => {
                         <th className="py-2 pr-3">Label / Key</th>
                         <th className="py-2 pr-3">Type</th>
                         <th className="py-2 pr-3">AI Tag</th>
+                        <th className="py-2 pr-3">Buyers</th>
                         <th className="py-2 pr-3">Status</th>
                         <th className="py-2 text-right">Actions</th>
                       </tr>
@@ -512,11 +536,30 @@ export const AdminFormSchemaPage: React.FC = () => {
                             </div>
                           </td>
                           <td className="py-2.5 pr-3">
-                            <div className="font-semibold text-slate-900">
-                              {fld.label}
-                              {fld.is_required && <span className="text-rose-600 ml-1">*</span>}
+                            <div className="font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                              <span>{fld.label}</span>
+                              {fld.is_required && (
+                                <span className="text-rose-600" title="Required to publish">*</span>
+                              )}
+                              {fld.is_system && (
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-600">
+                                  System
+                                </span>
+                              )}
+                              {fld.is_required && (
+                                <span className="px-1.5 py-0.5 rounded bg-rose-50 text-[10px] font-semibold text-rose-700">
+                                  Required
+                                </span>
+                              )}
                             </div>
                             <div className="text-[11px] text-slate-500 font-mono">{fld.field_key}</div>
+                            {Array.isArray((fld as any).validation?.sub_fields) && (
+                              <div className="mt-1 text-[10px] text-slate-500">
+                                Sub-fields: {((fld as any).validation.sub_fields as Array<{ label: string; required?: boolean }>)
+                                  .map((sf) => `${sf.label}${sf.required ? ' *' : ''}`)
+                                  .join(', ')}
+                              </div>
+                            )}
                           </td>
                           <td className="py-2.5 pr-3">
                             <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
@@ -524,6 +567,17 @@ export const AdminFormSchemaPage: React.FC = () => {
                             </span>
                           </td>
                           <td className="py-2.5 pr-3 text-slate-600">{fld.ai_role_tag}</td>
+                          <td className="py-2.5 pr-3">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                fld.visible_to_buyers !== false
+                                  ? 'bg-sky-100 text-sky-800'
+                                  : 'bg-slate-100 text-slate-500'
+                              }`}
+                            >
+                              {fld.visible_to_buyers !== false ? 'Visible' : 'Hidden'}
+                            </span>
+                          </td>
                           <td className="py-2.5 pr-3">
                             <button
                               type="button"
@@ -546,12 +600,32 @@ export const AdminFormSchemaPage: React.FC = () => {
                             >
                               <Pencil size={13} />
                             </button>
-                            {!fld.is_system && fld.is_active && (
+                            {fld.is_system ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleField(fld)}
+                                  className="px-2 py-1 text-[10px] font-semibold rounded border border-slate-200 text-slate-700 hover:bg-slate-100"
+                                  aria-label={`${fld.is_active ? 'Deactivate' : 'Activate'} ${fld.label}`}
+                                  title="System field: cannot be permanently deleted; deactivate to hide while preserving stored data."
+                                >
+                                  {fld.is_active ? 'Deactivate' : 'Activate'}
+                                </button>
+                                <span
+                                  title="Delete unavailable for system fields (core builder data depends on this key). Use Deactivate instead."
+                                  className="inline-flex items-center p-1.5 text-slate-300 cursor-not-allowed"
+                                  aria-label={`Delete unavailable for ${fld.label}`}
+                                >
+                                  <Trash2 size={13} />
+                                </span>
+                              </>
+                            ) : (
                               <button
                                 type="button"
                                 onClick={() => handleSoftDeleteField(fld)}
                                 className="p-1.5 text-slate-600 hover:text-rose-700 rounded hover:bg-rose-50"
-                                aria-label={`Deactivate ${fld.label}`}
+                                aria-label={`Delete ${fld.label}`}
+                                title="Delete permanently (if unused) or deactivate (if stored property data exists)"
                               >
                                 <Trash2 size={13} />
                               </button>
@@ -561,7 +635,7 @@ export const AdminFormSchemaPage: React.FC = () => {
                       ))}
                       {filteredFields.length === 0 && (
                         <tr>
-                          <td colSpan={6} className="py-6 text-center text-slate-400">
+                          <td colSpan={7} className="py-6 text-center text-slate-400">
                             No fields match this filter.
                           </td>
                         </tr>
@@ -588,6 +662,7 @@ export const AdminFormSchemaPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleRollback(v.version_number)}
+                        title="Restores this version as a new published version so version history remains auditable."
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] font-medium"
                       >
                         <RotateCcw size={11} /> Rollback
@@ -743,6 +818,14 @@ export const AdminFormSchemaPage: React.FC = () => {
                   onChange={(e) => setEditingField({ ...editingField, visible_to_buyers: e.target.checked })}
                 />
                 Visible to buyers
+              </label>
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editingField.is_active !== false}
+                  onChange={(e) => setEditingField({ ...editingField, is_active: e.target.checked })}
+                />
+                Active (shown in builder)
               </label>
             </div>
 

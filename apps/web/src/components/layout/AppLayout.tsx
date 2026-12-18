@@ -258,6 +258,21 @@ export const AppLayout: React.FC = () => {
 
           {/* Top Actions */}
           <div className="flex items-center gap-3">
+            {user?.email && (
+              <div className="hidden md:flex items-center gap-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-full px-3 py-1">
+                <span>
+                  Signed in as <strong className="text-slate-900">{user.email}</strong>
+                </span>
+                <span aria-hidden="true">-</span>
+                <button
+                  type="button"
+                  onClick={() => { logout(); navigate('/login'); }}
+                  className="font-semibold text-rose-700 hover:underline cursor-pointer"
+                >
+                  Sign out
+                </button>
+              </div>
+            )}
             <NotificationBell />
 
             {/* User Profile Menu */}

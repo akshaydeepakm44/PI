@@ -89,7 +89,11 @@ def _snapshot_property(prop: models.Property) -> Dict[str, Any]:
 
 
 def validate_publish_completeness(prop: models.Property, db: Optional[Session] = None) -> List[Dict[str, str]]:
-    """Validate every required section/field from builder_schema.json before publishing."""
+    """Validate every required section/field from the active published schema before publishing."""
+    if db is not None:
+        from app.services.form_schema_service import get_missing_required_fields_from_schema
+        return get_missing_required_fields_from_schema(db, prop)
+
     md = prop.modules_data if isinstance(prop.modules_data, dict) else {}
     pricing_bd = md.get("pricing_breakdown") if isinstance(md.get("pricing_breakdown"), dict) else {}
     phases = md.get("phases") if isinstance(md.get("phases"), list) else []
@@ -264,7 +268,7 @@ def get_property_detail(
         db.refresh(prop)
 
     if prop.status == "published" and isinstance(prop.published_snapshot, dict) and not is_owner:
-        from app.services.form_schema_service import get_buyer_visible_dynamic_fields
+        from app.services.form_schema_service import get_buyer_visible_dynamic_fields, strip_hidden_buyer_fields
         snap = dict(prop.published_snapshot)
         snap["views_count"] = prop.views_count
         snap["seller_contact"] = None
@@ -280,9 +284,10 @@ def get_property_detail(
                     if k in allowed_keys
                 },
             }
+        snap = strip_hidden_buyer_fields(db, snap)
         return schemas.PropertyOut.model_validate(snap)
 
-    from app.services.form_schema_service import get_buyer_visible_dynamic_fields
+    from app.services.form_schema_service import get_buyer_visible_dynamic_fields, strip_hidden_buyer_fields
     out = schemas.PropertyOut.model_validate(prop)
     surroundings_data = _build_surroundings_from_research(prop)
     dyn_display = get_buyer_visible_dynamic_fields(db, prop.modules_data)
@@ -301,6 +306,10 @@ def get_property_detail(
                     if k in allowed_keys
                 },
             }
+        dumped = out.model_dump()
+        dumped.update(updates)
+        dumped = strip_hidden_buyer_fields(db, dumped)
+        return schemas.PropertyOut.model_validate(dumped)
     out = out.model_copy(update=updates)
     return out
 

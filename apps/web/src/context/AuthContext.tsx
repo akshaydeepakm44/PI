@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { User, UserRole } from '../types';
 import { authApi } from '../services/api';
+import { applyTheme, getStoredTheme } from '../utils/theme';
 
 interface AuthContextType {
   user: User | null;
@@ -136,13 +137,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setSession(res.access_token, res.user);
   };
 
-  const logout = () => {
+  const logout = useCallback(() => {
     const tok = readStoredToken();
     if (tok) {
       authApi.logout().catch(() => {});
     }
     clearSession();
-  };
+  }, [clearSession]);
+
+  // BUG-007: Apply persisted user theme at app root on load and user change
+  useEffect(() => {
+    applyTheme(getStoredTheme(user?.id));
+  }, [user?.id]);
+
+  // BUG-019: Optional env-configurable idle timeout (disabled by default unless VITE_IDLE_TIMEOUT_MINUTES > 0)
+  useEffect(() => {
+    const rawMinutes = Number(import.meta.env.VITE_IDLE_TIMEOUT_MINUTES || 0);
+    if (!token || !Number.isFinite(rawMinutes) || rawMinutes <= 0) return;
+    const timeoutMs = rawMinutes * 60 * 1000;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const resetTimer = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        logout();
+      }, timeoutMs);
+    };
+    const events = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'] as const;
+    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
+    resetTimer();
+    return () => {
+      if (timer) clearTimeout(timer);
+      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
+    };
+  }, [token, logout]);
 
   return (
     <AuthContext.Provider

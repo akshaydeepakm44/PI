@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { NotificationBell } from '../common/NotificationBell';
 
+import { getStoredTheme, setUserTheme } from '../../utils/theme';
+
 export const PublicLayout: React.FC = () => {
   const { user, role, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
@@ -24,24 +26,18 @@ export const PublicLayout: React.FC = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [authChoiceMode, setAuthChoiceMode] = useState<'signin' | 'register' | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('hiin_theme') === 'dark';
-    } catch {
-      return false;
-    }
-  });
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => getStoredTheme(user?.id) === 'dark');
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const theme = isDarkMode ? 'dark' : 'light';
-    document.documentElement.setAttribute('data-theme', theme);
-    try {
-      localStorage.setItem('hiin_theme', theme);
-    } catch {
-      /* ignore storage errors */
-    }
-  }, [isDarkMode]);
+    setIsDarkMode(getStoredTheme(user?.id) === 'dark');
+  }, [user?.id]);
+
+  const toggleTheme = () => {
+    const next = !isDarkMode;
+    setIsDarkMode(next);
+    setUserTheme(user?.id, next ? 'dark' : 'light');
+  };
 
   // Close dropdown menu when clicking outside
   useEffect(() => {
@@ -353,7 +349,9 @@ export const PublicLayout: React.FC = () => {
                   type="button"
                   className="footer-theme-mobile cursor-pointer p-1 text-[#767676] hover:text-[#111111]"
                   aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-                  onClick={() => setIsDarkMode(!isDarkMode)}
+                  aria-pressed={isDarkMode}
+                  title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+                  onClick={toggleTheme}
                 >
                   {isDarkMode ? <Sun size={18} /> : <Moon size={18} />}
                 </button>
@@ -406,7 +404,9 @@ export const PublicLayout: React.FC = () => {
                 type="button"
                 className="footer-theme-toggle footer-theme-desktop absolute top-0 right-0 p-1 text-[#767676] hover:text-[#111111] cursor-pointer"
                 aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-                onClick={() => setIsDarkMode(!isDarkMode)}
+                aria-pressed={isDarkMode}
+                title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+                onClick={toggleTheme}
               >
                 {isDarkMode ? <Sun size={18} /> : <Moon size={18} />}
               </button>

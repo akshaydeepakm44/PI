@@ -335,11 +335,31 @@ export const BuilderPage: React.FC = () => {
     setIsDirty(true);
   };
 
-  const navigateToSection = (sectionId: string) => {
+  const navigateToSection = (sectionId: string, fieldKey?: string) => {
+    const focusTarget = () => {
+      setTimeout(() => {
+        if (typeof document === 'undefined') return;
+        const selectors = [
+          fieldKey ? `[data-field-key="${fieldKey}"]` : '',
+          fieldKey ? `#dyn-${fieldKey}` : '',
+          fieldKey ? `[name="${fieldKey}"]` : '',
+          `[data-section-key="${sectionId}"]`,
+        ].filter(Boolean);
+        for (const sel of selectors) {
+          const el = document.querySelector(sel) as HTMLElement | null;
+          if (el) {
+            el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+            if (typeof el.focus === 'function') el.focus();
+            break;
+          }
+        }
+      }, 50);
+    };
     const customSec = activeSchemaSections.find((s) => s.section_key === sectionId && !s.is_system);
     if (customSec) {
       setActiveGroup((customSec.group_name as any) || 'project_info_1');
       setActiveSubItem(customSec.section_key);
+      focusTarget();
       return;
     }
     const group2 = new Set([
@@ -353,20 +373,123 @@ export const BuilderPage: React.FC = () => {
     if (sectionId === 'project_location' || sectionId === 'contact') {
       setActiveGroup('project_info_1');
       setActiveSubItem('project');
+      focusTarget();
       return;
     }
     if (sectionId === 'unit_configuration') {
       setActiveGroup('unit_level_info');
       setActiveSubItem('unit_configuration');
+      focusTarget();
       return;
     }
     if (group2.has(sectionId)) {
       setActiveGroup('project_info_2');
       setActiveSubItem(sectionId === 'amenities' ? 'outdoor_amenities' : sectionId);
+      focusTarget();
       return;
     }
     setActiveGroup('project_info_1');
     setActiveSubItem(sectionId);
+    focusTarget();
+  };
+
+  const renderSchemaSystemFields = (
+    sectionKey: string,
+    fallbackFields: Array<{
+      field_key: string;
+      label: string;
+      field_type: string;
+      is_required?: boolean;
+      placeholder?: string;
+      options?: string[];
+    }>,
+    values: Record<string, any>,
+    onChangeField: (fieldKey: string, value: any) => void,
+    testId: string
+  ) => {
+    const sec = activeSchemaSections.find((s) => s.section_key === sectionKey);
+    const schemaSystemFields = (sec?.fields || []).filter((f) => f.is_system && f.is_active !== false);
+    const fallbackByKey = new Map(fallbackFields.map((f) => [f.field_key, f]));
+    const mergedFields: any[] =
+      schemaSystemFields.length > 0
+        ? schemaSystemFields.map((f) => {
+            const fb = fallbackByKey.get(f.field_key);
+            return {
+              ...f,
+              placeholder: f.placeholder || fb?.placeholder || '',
+              options:
+                Array.isArray(f.options) && f.options.length > 0
+                  ? f.options
+                  : (fb?.options || []).map((o, idx) => ({
+                      option_value: o,
+                      option_label: o,
+                      sort_order: idx,
+                      is_active: true,
+                    })),
+            };
+          })
+        : fallbackFields.map((fb, idx) => ({
+            id: -(idx + 1),
+            section_id: 0,
+            section_key: sectionKey,
+            field_key: fb.field_key,
+            label: fb.label,
+            field_type: fb.field_type,
+            placeholder: fb.placeholder || '',
+            is_required: Boolean(fb.is_required),
+            visible_to_buyers: true,
+            is_system: true,
+            is_active: true,
+            storage_target: '',
+            ai_role_tag: 'none',
+            sort_order: idx * 10,
+            options: (fb.options || []).map((o, oIdx) => ({
+              option_value: o,
+              option_label: o,
+              sort_order: oIdx,
+              is_active: true,
+            })),
+          }));
+
+    return (
+      <DynamicFields
+        fields={mergedFields}
+        values={values}
+        onChange={onChangeField}
+        includeSystem
+        bare
+        dataTestId={testId}
+      />
+    );
+  };
+
+  const getCompositeSubFieldMeta = (sectionKey: string, fieldKey: string, subKey: string, fallbackLabel: string, fallbackRequired = false) => {
+    const sec = activeSchemaSections.find((s) => s.section_key === sectionKey);
+    const fld = (sec?.fields || []).find((f) => f.field_key === fieldKey);
+    const subFields = Array.isArray((fld as any)?.validation?.sub_fields)
+      ? ((fld as any).validation.sub_fields as Array<{ key: string; label: string; required?: boolean }>)
+      : [];
+    const match = subFields.find((sf) => sf.key === subKey);
+    return {
+      label: match?.label || fallbackLabel,
+      required: match ? Boolean(match.required) : fallbackRequired,
+    };
+  };
+
+  const getSchemaFieldMeta = (fieldKey: string, fallbackLabel: string, fallbackRequired = false) => {
+    for (const sec of activeSchemaSections) {
+      const f = (sec.fields || []).find((fld) => fld.field_key === fieldKey);
+      if (f) {
+        return {
+          label: f.label || fallbackLabel,
+          required: Boolean(f.is_required),
+          active: sec.is_active !== false && f.is_active !== false,
+          tooltip: f.tooltip || '',
+          helpText: f.help_text || '',
+        };
+      }
+    }
+    return { label: fallbackLabel, required: fallbackRequired, active: true, tooltip: '', helpText: '' };
   };
 
   const completeness = useMemo(
@@ -392,12 +515,17 @@ export const BuilderPage: React.FC = () => {
         contactName: contactName || user?.full_name || '',
         contactPhone,
         contactEmail: contactEmail || user?.email || '',
+        reraNo,
+        projectUSP,
+        projectOverview,
+        approachRoadWidth,
         dynamicFields,
       }, activeSchemaSections),
     [
       projectName, builderName, user?.full_name, user?.email, projectType, city, area,
       latitude, longitude, projectSizeAcres, noOfUnits, statusOwnership, phases, blocks,
       unitConfigurations, pricingBasis, baseRate, photos, contactName, contactPhone, contactEmail,
+      reraNo, projectUSP, projectOverview, approachRoadWidth,
       dynamicFields, activeSchemaSections,
     ]
   );
@@ -537,6 +665,7 @@ export const BuilderPage: React.FC = () => {
       towers: blocks,
       unit_configurations: unitConfigurations,
       master_plan: { acreage: parseFloat(projectSizeAcres) || undefined, images: masterPlanImages },
+      scale_density: { approachRoadWidth },
       master_plan_areas: {
         totalBuiltUpArea,
         totalSetbackArea,
@@ -782,6 +911,9 @@ export const BuilderPage: React.FC = () => {
         if (md.pricing_breakdown.maintenance_deposit != null) setMaintenanceDeposit(String(md.pricing_breakdown.maintenance_deposit));
       }
       if (md.pricing_basis) setPricingBasis(md.pricing_basis);
+      if (md.scale_density?.approachRoadWidth != null) {
+        setApproachRoadWidth(String(md.scale_density.approachRoadWidth));
+      }
       if (md.open_space) {
         if (md.open_space.landscapedGreenArea != null) setLandscapedGreenArea(String(md.open_space.landscapedGreenArea));
         if (md.open_space.aboutGreenArea != null) setAboutGreenArea(String(md.open_space.aboutGreenArea));
@@ -1079,7 +1211,12 @@ export const BuilderPage: React.FC = () => {
   const isSectionComplete = (subId: string): boolean => {
     const missingSet = new Set(completeness.missing.map((m) => m.section));
     if (subId === 'project') return !missingSet.has('project') && !missingSet.has('project_location');
-    if (subId === 'phases') return phases.length > 0;
+    if (subId === 'phases') {
+      return (
+        phases.length > 0 &&
+        phases.every((p) => p && String(p.name || '').trim() !== '' && String(p.status || '').trim() !== '')
+      );
+    }
     if (['scale_density', 'status_ownership', 'blocks', 'pricing', 'media', 'unit_configuration'].includes(subId)) {
       return !missingSet.has(subId);
     }
@@ -1211,8 +1348,8 @@ export const BuilderPage: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setShowMissingChecklist((v) => !v);
-                  if (!showMissingChecklist && completeness.missing.length > 0) {
-                    navigateToSection(completeness.missing[0].section);
+                  if (completeness.missing.length > 0) {
+                    navigateToSection(completeness.missing[0].section, completeness.missing[0].field);
                   }
                 }}
                 className="text-[11px] font-semibold text-amber-800 underline cursor-pointer"
@@ -1270,7 +1407,7 @@ export const BuilderPage: React.FC = () => {
                   key={`${m.section}-${m.field}-${idx}`}
                   type="button"
                   onClick={() => {
-                    navigateToSection(m.section);
+                    navigateToSection(m.section, m.field);
                     setShowMissingChecklist(false);
                   }}
                   className="px-2.5 py-1 rounded bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 cursor-pointer"
@@ -1614,93 +1751,50 @@ export const BuilderPage: React.FC = () => {
                 <h2 className="text-base font-bold font-heading text-[#111111]">Project Info</h2>
               </div>
 
-              {/* Row 1 */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">
-                    Project Name *
-                  </label>
-                  <input
-                    type="text"
-                    value={projectName}
-                    onChange={(e) => { setProjectName(e.target.value); setIsDirty(true); }}
-                    placeholder="e.g., Sunshine Residency"
-                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs focus:outline-none focus:border-indigo-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">
-                    Builder / Developer Name *
-                  </label>
-                  <input
-                    type="text"
-                    value={builderName}
-                    onChange={(e) => { setBuilderName(e.target.value); setIsDirty(true); }}
-                    placeholder="e.g., Horizon Developers"
-                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs focus:outline-none focus:border-indigo-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">
-                    RERA Approve No
-                  </label>
-                  <input
-                    type="text"
-                    value={reraNo}
-                    onChange={(e) => setReraNo(e.target.value)}
-                    placeholder="e.g., 1234"
-                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs focus:outline-none focus:border-indigo-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">
-                    Project Type
-                  </label>
-                  <select
-                    value={projectType}
-                    onChange={(e) => setProjectType(e.target.value)}
-                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs focus:outline-none focus:border-indigo-600 bg-white"
-                  >
-                    <option>Select Property Type</option>
-                    <option>Apartments (APT)</option>
-                    <option>Villa (VIL)</option>
-                    <option>Plotted Development (PLT)</option>
-                    <option>Commercial/Office (COM)</option>
-                    <option>Retail/Mall (RET)</option>
-                    <option>Mixed Use (MIX)</option>
-                    <option>Senior/Assisted Living (SEN)</option>
-                    <option>Co-living/Serviced Apartments (COL)</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Row 2: USP */}
-              <div>
-                <label className="block text-xs font-semibold mb-1 text-[#333]">
-                  Project USP *
-                </label>
-                <textarea
-                  rows={2}
-                  value={projectUSP}
-                  onChange={(e) => setProjectUSP(e.target.value)}
-                  placeholder="Enter project USP..."
-                  className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs focus:outline-none focus:border-indigo-600"
-                />
-              </div>
-
-              {/* Row 3: Overview */}
-              <div>
-                <label className="block text-xs font-semibold mb-1 text-[#333]">
-                  Project Overview *
-                </label>
-                <textarea
-                  rows={3}
-                  value={projectOverview}
-                  onChange={(e) => setProjectOverview(e.target.value)}
-                  placeholder="Enter project overview..."
-                  className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs focus:outline-none focus:border-indigo-600"
-                />
-              </div>
+              {renderSchemaSystemFields(
+                'project',
+                [
+                  { field_key: 'name', label: 'Project Name', field_type: 'text', is_required: true, placeholder: 'e.g., Sunshine Residency' },
+                  { field_key: 'builder', label: 'Builder / Developer Name', field_type: 'text', is_required: true, placeholder: 'e.g., Horizon Developers' },
+                  { field_key: 'rera_number', label: 'RERA Approve No', field_type: 'text', is_required: false, placeholder: 'e.g., 1234' },
+                  {
+                    field_key: 'property_type',
+                    label: 'Project Type',
+                    field_type: 'select',
+                    is_required: true,
+                    options: [
+                      'Apartments (APT)',
+                      'Villa (VIL)',
+                      'Plotted Development (PLT)',
+                      'Commercial/Office (COM)',
+                      'Retail/Mall (RET)',
+                      'Mixed Use (MIX)',
+                      'Senior/Assisted Living (SEN)',
+                      'Co-living/Serviced Apartments (COL)',
+                    ],
+                  },
+                  { field_key: 'usp', label: 'Project USP', field_type: 'textarea', is_required: false, placeholder: 'Enter project USP...' },
+                  { field_key: 'overview', label: 'Project Overview', field_type: 'textarea', is_required: false, placeholder: 'Enter project overview...' },
+                ],
+                {
+                  name: projectName,
+                  builder: builderName,
+                  rera_number: reraNo,
+                  property_type: projectType,
+                  usp: projectUSP,
+                  overview: projectOverview,
+                },
+                (key, val) => {
+                  setIsDirty(true);
+                  if (key === 'name') setProjectName(String(val));
+                  else if (key === 'builder') setBuilderName(String(val));
+                  else if (key === 'rera_number') setReraNo(String(val));
+                  else if (key === 'property_type') setProjectType(String(val));
+                  else if (key === 'usp') setProjectUSP(String(val));
+                  else if (key === 'overview') setProjectOverview(String(val));
+                },
+                'schema-driven-project'
+              )}
 
               {/* Location Section matching Image 2 */}
               <div className="pt-4 border-t border-[#eee]">
@@ -1788,47 +1882,29 @@ export const BuilderPage: React.FC = () => {
           {activeSubItem === 'scale_density' && (
             <div className="space-y-6 max-w-4xl">
               <div>
-                <h2 className="text-base font-bold font-heading text-[#111111]">Scale & Density</h2>
+                <h2 className="text-base font-bold font-heading text-[#111111]">Scale &amp; Density</h2>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">
-                    Project Size In Acres *
-                  </label>
-                  <input
-                    type="text"
-                    value={projectSizeAcres}
-                    onChange={(e) => setProjectSizeAcres(e.target.value)}
-                    placeholder="e.g., 5"
-                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs focus:outline-none focus:border-indigo-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">
-                    No. Of Units/Plots
-                  </label>
-                  <input
-                    type="text"
-                    value={noOfUnits}
-                    onChange={(e) => setNoOfUnits(e.target.value)}
-                    placeholder="e.g., 100"
-                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs focus:outline-none focus:border-indigo-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">
-                    Approach Road To Project
-                  </label>
-                  <input
-                    type="text"
-                    value={approachRoadWidth}
-                    onChange={(e) => setApproachRoadWidth(e.target.value)}
-                    placeholder="e.g., 40 feet"
-                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs focus:outline-none focus:border-indigo-600"
-                  />
-                </div>
-              </div>
+              {renderSchemaSystemFields(
+                'scale_density',
+                [
+                  { field_key: 'acreage', label: 'Project Size In Acres', field_type: 'area', is_required: true, placeholder: 'e.g., 5' },
+                  { field_key: 'unit_count', label: 'No. Of Units/Plots', field_type: 'number', is_required: true, placeholder: 'e.g., 100' },
+                  { field_key: 'approach_road_width', label: 'Approach Route to Project', field_type: 'text', is_required: false, placeholder: 'e.g., 40 feet' },
+                ],
+                {
+                  acreage: projectSizeAcres,
+                  unit_count: noOfUnits,
+                  approach_road_width: approachRoadWidth,
+                },
+                (key, val) => {
+                  setIsDirty(true);
+                  if (key === 'acreage') setProjectSizeAcres(String(val));
+                  else if (key === 'unit_count') setNoOfUnits(String(val));
+                  else if (key === 'approach_road_width') setApproachRoadWidth(String(val));
+                },
+                'schema-driven-scale-density'
+              )}
 
               <div className="flex justify-end pt-4">
                 <button
@@ -1863,68 +1939,47 @@ export const BuilderPage: React.FC = () => {
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">Construction Status</label>
-                  <input
-                    type="text"
-                    value={statusOwnership.constructionStatus}
-                    onChange={(e) => setStatusOwnership({ ...statusOwnership, constructionStatus: e.target.value })}
-                    placeholder="e.g. Under Construction, Ready to Move, Pre-Launch"
-                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">Ownership Type</label>
-                  <input
-                    type="text"
-                    value={statusOwnership.ownershipType}
-                    onChange={(e) => setStatusOwnership({ ...statusOwnership, ownershipType: e.target.value })}
-                    placeholder="e.g. Freehold, Leasehold, Joint Development (JDA)"
-                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">Expected Possession Date</label>
-                  <input
-                    type="text"
-                    value={statusOwnership.possessionDate}
-                    onChange={(e) => setStatusOwnership({ ...statusOwnership, possessionDate: e.target.value })}
-                    placeholder="e.g. Dec 2027"
-                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">RERA Registration Date</label>
-                  <input
-                    type="text"
-                    value={statusOwnership.reraRegistrationDate}
-                    onChange={(e) => setStatusOwnership({ ...statusOwnership, reraRegistrationDate: e.target.value })}
-                    placeholder="e.g. 2024-06-15"
-                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">Land Title &amp; Encumbrance Status</label>
-                  <input
-                    type="text"
-                    value={statusOwnership.landTitleStatus}
-                    onChange={(e) => setStatusOwnership({ ...statusOwnership, landTitleStatus: e.target.value })}
-                    placeholder="e.g. Clear Freehold Title, 30-year EC verified"
-                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">Approving Authority</label>
-                  <input
-                    type="text"
-                    value={statusOwnership.approvingAuthority}
-                    onChange={(e) => setStatusOwnership({ ...statusOwnership, approvingAuthority: e.target.value })}
-                    placeholder="e.g. HMDA / GHMC / GVMC / BDA / RERA"
-                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                  />
-                </div>
-              </div>
+              {renderSchemaSystemFields(
+                'status_ownership',
+                [
+                  {
+                    field_key: 'construction_status',
+                    label: 'Project Status',
+                    field_type: 'select',
+                    is_required: true,
+                    options: ['Under Construction', 'Ready to Move', 'Pre-Launch', 'Completed'],
+                  },
+                  {
+                    field_key: 'ownership_type',
+                    label: 'Ownership Type',
+                    field_type: 'select',
+                    is_required: false,
+                    options: ['Freehold', 'Leasehold', 'Co-op', 'Joint Development'],
+                  },
+                  { field_key: 'possession_date', label: 'Possession Date', field_type: 'text', is_required: true, placeholder: 'e.g. Dec 2027' },
+                  { field_key: 'rera_registration_date', label: 'RERA Registration Date', field_type: 'date', is_required: false, placeholder: 'e.g. 2024-06-15' },
+                  { field_key: 'land_title_status', label: 'Land Title Status', field_type: 'text', is_required: false, placeholder: 'e.g. Clear Freehold Title' },
+                  { field_key: 'approving_authority', label: 'Approving Authority', field_type: 'text', is_required: false, placeholder: 'e.g. HMDA / GHMC / RERA' },
+                ],
+                {
+                  construction_status: statusOwnership.constructionStatus,
+                  ownership_type: statusOwnership.ownershipType,
+                  possession_date: statusOwnership.possessionDate,
+                  rera_registration_date: statusOwnership.reraRegistrationDate,
+                  land_title_status: statusOwnership.landTitleStatus,
+                  approving_authority: statusOwnership.approvingAuthority,
+                },
+                (key, val) => {
+                  setIsDirty(true);
+                  if (key === 'construction_status') setStatusOwnership((prev) => ({ ...prev, constructionStatus: String(val) }));
+                  else if (key === 'ownership_type') setStatusOwnership((prev) => ({ ...prev, ownershipType: String(val) }));
+                  else if (key === 'possession_date') setStatusOwnership((prev) => ({ ...prev, possessionDate: String(val) }));
+                  else if (key === 'rera_registration_date') setStatusOwnership((prev) => ({ ...prev, reraRegistrationDate: String(val) }));
+                  else if (key === 'land_title_status') setStatusOwnership((prev) => ({ ...prev, landTitleStatus: String(val) }));
+                  else if (key === 'approving_authority') setStatusOwnership((prev) => ({ ...prev, approvingAuthority: String(val) }));
+                },
+                'schema-driven-status-ownership'
+              )}
 
               {/* Files & Documents Upload Area */}
               <div className="p-4 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/40 space-y-3">
@@ -2057,9 +2112,14 @@ export const BuilderPage: React.FC = () => {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-semibold mb-1 text-[#333]">
-                        Phase Name *
-                      </label>
+                      {(() => {
+                        const m = getCompositeSubFieldMeta('phases', 'phases', 'name', 'Phase Name', true);
+                        return (
+                          <label className="block text-xs font-semibold mb-1 text-[#333]">
+                            {m.label}{m.required ? ' *' : ''}
+                          </label>
+                        );
+                      })()}
                       <input
                         type="text"
                         value={phase.name ?? ''}
@@ -2261,9 +2321,14 @@ export const BuilderPage: React.FC = () => {
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold mb-1 text-[#333]">
-                        Block Name *
-                      </label>
+                      {(() => {
+                        const m = getCompositeSubFieldMeta('blocks', 'blocks', 'name', 'Block Name', true);
+                        return (
+                          <label className="block text-xs font-semibold mb-1 text-[#333]">
+                            {m.label}{m.required ? ' *' : ''}
+                          </label>
+                        );
+                      })()}
                       <input
                         type="text"
                         value={block.name ?? ''}
@@ -2273,9 +2338,14 @@ export const BuilderPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold mb-1 text-[#333]">
-                        Floor Count *
-                      </label>
+                      {(() => {
+                        const m = getCompositeSubFieldMeta('blocks', 'blocks', 'floors', 'Floor Count', true);
+                        return (
+                          <label className="block text-xs font-semibold mb-1 text-[#333]">
+                            {m.label}{m.required ? ' *' : ''}
+                          </label>
+                        );
+                      })()}
                       <input
                         type="number"
                         value={block.floors ?? ''}
@@ -2289,9 +2359,14 @@ export const BuilderPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold mb-1 text-[#333]">
-                        Units per Floor
-                      </label>
+                      {(() => {
+                        const m = getCompositeSubFieldMeta('blocks', 'blocks', 'unitsPerFloor', 'Units per Floor', true);
+                        return (
+                          <label className="block text-xs font-semibold mb-1 text-[#333]">
+                            {m.label}{m.required ? ' *' : ''}
+                          </label>
+                        );
+                      })()}
                       <input
                         type="number"
                         value={block.unitsPerFloor ?? ''}
@@ -2409,192 +2484,56 @@ export const BuilderPage: React.FC = () => {
                 <h2 className="text-base font-bold font-heading text-[#111111]">Pricing</h2>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold mb-2 text-[#333]">
-                    Area In
-                  </label>
-                  <div className="flex items-center gap-4 text-xs">
-                    <label className="flex items-center gap-1.5 cursor-pointer">
-                      <input type="checkbox" defaultChecked />
-                      <span>SFT</span>
-                    </label>
-                    <label className="flex items-center gap-1.5 cursor-pointer">
-                      <input type="checkbox" />
-                      <span>SQM</span>
-                    </label>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">
-                    Pricing Basis (Area Type) *
-                  </label>
-                  <select
-                    value={pricingBasis}
-                    onChange={(e) => setPricingBasis(e.target.value)}
-                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs bg-white"
-                  >
-                    <option>Super Built-up Area</option>
-                    <option>Carpet Area</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">
-                    Base Rate (₹ / sq ft) *
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={baseRate}
-                    onChange={(e) => { setBaseRate(e.target.value); setIsDirty(true); }}
-                    placeholder="e.g., 6500"
-                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">
-                    Floor Rise Premium *
-                  </label>
-                  <input
-                    type="text"
-                    value={floorRisePremium}
-                    onChange={(e) => setFloorRisePremium(e.target.value)}
-                    placeholder="Currency per sqft per floor"
-                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                  />
-                </div>
-              </div>
-
-              {/* Premiums */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="flex gap-2">
-                  <div className="flex-1">
-                    <label className="block text-xs font-semibold mb-1 text-[#333]">Facing Premium</label>
-                    <input
-                      type="text"
-                      value={facingPremiumDir}
-                      onChange={(e) => setFacingPremiumDir(e.target.value)}
-                      placeholder="Direction e.g., North-East"
-                      className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                    />
-                  </div>
-                  <div className="w-28">
-                    <label className="block text-xs font-semibold mb-1 text-[#333]">Price</label>
-                    <input
-                      type="text"
-                      value={facingPremiumPrice}
-                      onChange={(e) => setFacingPremiumPrice(e.target.value)}
-                      placeholder="₹ / sq ft"
-                      className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex gap-2">
-                  <div className="flex-1">
-                    <label className="block text-xs font-semibold mb-1 text-[#333]">View Premium</label>
-                    <input
-                      type="text"
-                      value={viewPremiumType}
-                      onChange={(e) => setViewPremiumType(e.target.value)}
-                      placeholder="Type e.g., Pool View"
-                      className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                    />
-                  </div>
-                  <div className="w-28">
-                    <label className="block text-xs font-semibold mb-1 text-[#333]">Price</label>
-                    <input
-                      type="text"
-                      value={viewPremiumPrice}
-                      onChange={(e) => setViewPremiumPrice(e.target.value)}
-                      placeholder="₹ / sq ft"
-                      className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Car Parking & Corpus Fund */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="flex gap-2">
-                  <div className="flex-1">
-                    <label className="block text-xs font-semibold mb-1 text-[#333]">Car Parking</label>
-                    <input
-                      type="text"
-                      value={carParkingType}
-                      onChange={(e) => setCarParkingType(e.target.value)}
-                      placeholder="Type e.g., Covered"
-                      className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                    />
-                  </div>
-                  <div className="w-36">
-                    <label className="block text-xs font-semibold mb-1 text-[#333]">Price</label>
-                    <input
-                      type="text"
-                      value={carParkingPrice}
-                      onChange={(e) => setCarParkingPrice(e.target.value)}
-                      placeholder="Price"
-                      className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">Corpus Fund</label>
-                  <div className="flex gap-2">
-                    <div className="flex rounded-lg overflow-hidden border border-[#ddd] text-xs">
-                      <button
-                        type="button"
-                        onClick={() => setCorpusFundBasis('lumpsum')}
-                        className={`px-3 py-2 ${corpusFundBasis === 'lumpsum' ? 'bg-blue-600 text-white font-semibold' : 'bg-white text-slate-600'}`}
-                      >
-                        Lumpsum
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setCorpusFundBasis('persft')}
-                        className={`px-3 py-2 ${corpusFundBasis === 'persft' ? 'bg-blue-600 text-white font-semibold' : 'bg-white text-slate-600'}`}
-                      >
-                        Per SFT
-                      </button>
-                    </div>
-                    <input
-                      type="text"
-                      value={corpusFundAmount}
-                      onChange={(e) => setCorpusFundAmount(e.target.value)}
-                      placeholder="Amount"
-                      className="flex-1 p-2.5 rounded-lg border border-[#ddd] text-xs"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* FSI & Maintenance */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">FSI Used</label>
-                  <input
-                    type="text"
-                    value={fsiUsed}
-                    onChange={(e) => setFsiUsed(e.target.value)}
-                    placeholder="Ratio used + permissible maximum"
-                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1 text-[#333]">Maintenance Deposit</label>
-                  <input
-                    type="text"
-                    value={maintenanceDeposit}
-                    onChange={(e) => setMaintenanceDeposit(e.target.value)}
-                    placeholder="Type e.g., ₹3.5 / sq ft"
-                    className="w-full p-2.5 rounded-lg border border-[#ddd] text-xs"
-                  />
-                </div>
-              </div>
+              {renderSchemaSystemFields(
+                'pricing',
+                [
+                  { field_key: 'pricing_basis', label: 'Pricing Basis (Area Type)', field_type: 'select', is_required: true, options: ['Super Built-up Area', 'Carpet Area'] },
+                  { field_key: 'base_rate', label: 'Base Rate (₹ / sq ft)', field_type: 'number', is_required: true, placeholder: 'e.g., 6500' },
+                  { field_key: 'floor_rise', label: 'Floor Rise Premium', field_type: 'number', is_required: false, placeholder: 'Currency per sqft per floor' },
+                  { field_key: 'facing_premium_dir', label: 'Facing Premium Direction', field_type: 'text', is_required: false, placeholder: 'Direction e.g., North-East' },
+                  { field_key: 'facing_premium_price', label: 'Area in Facing Premium Price', field_type: 'number', is_required: false, placeholder: '₹ / sq ft' },
+                  { field_key: 'view_premium_type', label: 'View Premium Type', field_type: 'text', is_required: false, placeholder: 'Type e.g., Pool View' },
+                  { field_key: 'view_premium_price', label: 'View Premium Price', field_type: 'number', is_required: false, placeholder: '₹ / sq ft' },
+                  { field_key: 'car_parking_type', label: 'Car Parking Type', field_type: 'text', is_required: false, placeholder: 'Type e.g., Covered' },
+                  { field_key: 'car_parking_price', label: 'Car Parking Price', field_type: 'number', is_required: false, placeholder: 'Price' },
+                  { field_key: 'corpus_fund_basis', label: 'Corpus Fund Basis', field_type: 'select', is_required: false, options: ['lumpsum', 'persft'] },
+                  { field_key: 'corpus_fund_amount', label: 'Corpus Fund per Sq Ft Amount', field_type: 'number', is_required: false, placeholder: 'Amount' },
+                  { field_key: 'fsi_used', label: 'FSI Used', field_type: 'text', is_required: false, placeholder: 'Ratio used + permissible maximum' },
+                  { field_key: 'maintenance_deposit', label: 'Maintenance / Maintenance Deposit', field_type: 'text', is_required: false, placeholder: 'Type e.g., ₹3.5 / sq ft' },
+                ],
+                {
+                  pricing_basis: pricingBasis,
+                  base_rate: baseRate,
+                  floor_rise: floorRisePremium,
+                  facing_premium_dir: facingPremiumDir,
+                  facing_premium_price: facingPremiumPrice,
+                  view_premium_type: viewPremiumType,
+                  view_premium_price: viewPremiumPrice,
+                  car_parking_type: carParkingType,
+                  car_parking_price: carParkingPrice,
+                  corpus_fund_basis: corpusFundBasis,
+                  corpus_fund_amount: corpusFundAmount,
+                  fsi_used: fsiUsed,
+                  maintenance_deposit: maintenanceDeposit,
+                },
+                (key, val) => {
+                  setIsDirty(true);
+                  if (key === 'pricing_basis') setPricingBasis(String(val));
+                  else if (key === 'base_rate') setBaseRate(String(val));
+                  else if (key === 'floor_rise') setFloorRisePremium(String(val));
+                  else if (key === 'facing_premium_dir') setFacingPremiumDir(String(val));
+                  else if (key === 'facing_premium_price') setFacingPremiumPrice(String(val));
+                  else if (key === 'view_premium_type') setViewPremiumType(String(val));
+                  else if (key === 'view_premium_price') setViewPremiumPrice(String(val));
+                  else if (key === 'car_parking_type') setCarParkingType(String(val));
+                  else if (key === 'car_parking_price') setCarParkingPrice(String(val));
+                  else if (key === 'corpus_fund_basis') setCorpusFundBasis((String(val) === 'persft' ? 'persft' : 'lumpsum'));
+                  else if (key === 'corpus_fund_amount') setCorpusFundAmount(String(val));
+                  else if (key === 'fsi_used') setFsiUsed(String(val));
+                  else if (key === 'maintenance_deposit') setMaintenanceDeposit(String(val));
+                },
+                'schema-driven-pricing'
+              )}
 
               <div className="flex justify-end pt-4">
                 <button

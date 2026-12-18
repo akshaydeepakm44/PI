@@ -40,3 +40,11 @@ Behind `apps/web/nginx.conf`, every HTTP request from external browsers arrives 
 
 - `AUTO_CREATE_TABLES` defaults to `true` only when `DATABASE_URL` starts with `sqlite`, and `false` for PostgreSQL/production.
 - When `false`, neither `Base.metadata.create_all()` (`main.py`, `feature_intelligence.py`) nor `ensure_property_columns()` runs on import/startup; `apps/api/Dockerfile` executes `alembic upgrade head` before `uvicorn`.
+
+---
+
+## 4. Multi-Tab Session Sharing & Optional Idle Timeout (BUG-019)
+
+- **Decision (Intended Behaviour):** Auth tokens (`hi_in_token` and `hi_in_user`) are stored in `localStorage` so opening the application in a new browser tab continues the active session without re-prompting for credentials.
+- **UI Safeguard:** Builder, Admin (`AppLayout.tsx`), and Customer (`CustomerLayout.tsx`) headers display `Signed in as <email> - Sign out` so users immediately see which account is active in the current tab.
+- **Optional Idle Timeout:** `AuthContext.tsx` supports `VITE_IDLE_TIMEOUT_MINUTES` (default off when unset or `<= 0`). When configured to a positive number of minutes, user inactivity across `mousemove`, `keydown`, `click`, `scroll`, and `touchstart` triggers `logout()`.

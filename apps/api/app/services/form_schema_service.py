@@ -65,6 +65,24 @@ def load_seed_builder_schema() -> Dict[str, Any]:
         return json.load(f)
 
 
+_BLOCKS_SUB_FIELDS = [
+    {"key": "name", "label": "Block Name", "type": "text", "required": True},
+    {"key": "floors", "label": "Floors", "type": "number", "required": True},
+    {"key": "unitsPerFloor", "label": "Units / Floor", "type": "number", "required": True},
+    {"key": "passengerLifts", "label": "Passenger Lifts", "type": "number", "required": False},
+    {"key": "serviceLifts", "label": "Service Lifts", "type": "number", "required": False},
+    {"key": "visitorParking", "label": "Visitor Parking", "type": "text", "required": False},
+    {"key": "basement", "label": "Basement", "type": "text", "required": False},
+]
+
+_PHASES_SUB_FIELDS = [
+    {"key": "name", "label": "Phase Name", "type": "text", "required": True},
+    {"key": "status", "label": "Status", "type": "select", "required": True},
+    {"key": "reraNumber", "label": "RERA No", "type": "text", "required": False},
+    {"key": "startDate", "label": "Start Date", "type": "date", "required": False},
+    {"key": "possessionDate", "label": "Completion Date", "type": "date", "required": False},
+]
+
 # Metadata for optional & composite system fields beyond the 15 required checks
 _FIELD_META_BY_KEY: Dict[str, Dict[str, Any]] = {
     "name": {"type": "text", "storage": "column:name", "ai_role_tag": "none", "visible_to_buyers": True},
@@ -89,7 +107,7 @@ _FIELD_META_BY_KEY: Dict[str, Dict[str, Any]] = {
         "options": ["Under Construction", "Ready to Move", "Pre-Launch", "Completed"],
     },
     "possession_date": {"type": "text", "storage": "column:possession_date", "ai_role_tag": "none", "visible_to_buyers": True},
-    "blocks": {"type": "table", "storage": "modules_data.towers", "ai_role_tag": "orientation", "visible_to_buyers": True},
+    "blocks": {"type": "table", "storage": "modules_data.towers", "ai_role_tag": "orientation", "visible_to_buyers": True, "sub_fields": _BLOCKS_SUB_FIELDS},
     "unit_configurations": {"type": "table", "storage": "modules_data.unit_configurations", "ai_role_tag": "pricing", "visible_to_buyers": True},
     "pricing_basis": {
         "type": "select",
@@ -109,6 +127,7 @@ _SECTION_GROUP_MAP: Dict[str, str] = {
     "project_location": "project_info_1",
     "scale_density": "project_info_1",
     "status_ownership": "project_info_1",
+    "phases": "project_info_1",
     "blocks": "project_info_1",
     "unit_configuration": "unit_level_info",
     "pricing": "project_info_1",
@@ -124,6 +143,7 @@ _SECTION_GROUP_MAP: Dict[str, str] = {
 }
 
 _OPTIONAL_SECTION_TITLES: Dict[str, str] = {
+    "phases": "Phases",
     "amenities": "Amenities",
     "sustainability": "Sustainability & Smart Infrastructure",
     "safety_security": "Safety & Security",
@@ -138,9 +158,25 @@ _OPTIONAL_SYSTEM_FIELDS: List[Dict[str, Any]] = [
     {"section_key": "project", "field_key": "usp", "label": "Project USP", "field_type": "textarea", "storage_target": "column:usp", "ai_role_tag": "none", "visible_to_buyers": True},
     {"section_key": "project", "field_key": "overview", "label": "Project Overview", "field_type": "textarea", "storage_target": "column:overview", "ai_role_tag": "none", "visible_to_buyers": True},
     {"section_key": "project_location", "field_key": "address", "label": "Address", "field_type": "textarea", "storage_target": "column:address", "ai_role_tag": "none", "visible_to_buyers": True},
+    {"section_key": "scale_density", "field_key": "approach_road_width", "label": "Approach Route to Project", "field_type": "text", "storage_target": "modules_data.scale_density.approachRoadWidth", "ai_role_tag": "none", "visible_to_buyers": True},
     {"section_key": "status_ownership", "field_key": "ownership_type", "label": "Ownership Type", "field_type": "select", "storage_target": "modules_data.status_ownership.ownershipType", "ai_role_tag": "none", "visible_to_buyers": False, "options": ["Freehold", "Leasehold", "Co-op", "Joint Development"]},
     {"section_key": "status_ownership", "field_key": "land_title_status", "label": "Land Title Status", "field_type": "text", "storage_target": "modules_data.status_ownership.landTitleStatus", "ai_role_tag": "none", "visible_to_buyers": False},
+    {"section_key": "status_ownership", "field_key": "rera_registration_date", "label": "RERA Registration Date", "field_type": "date", "storage_target": "modules_data.status_ownership.reraRegistrationDate", "ai_role_tag": "none", "visible_to_buyers": True},
+    {"section_key": "status_ownership", "field_key": "approving_authority", "label": "Approving Authority", "field_type": "text", "storage_target": "modules_data.status_ownership.approvingAuthority", "ai_role_tag": "none", "visible_to_buyers": True},
+    {"section_key": "status_ownership", "field_key": "ownership_legal_notes", "label": "Ownership & Legal Notes", "field_type": "textarea", "storage_target": "modules_data.status_ownership.notes", "ai_role_tag": "none", "visible_to_buyers": False},
+    {"section_key": "status_ownership", "field_key": "ownership_approval_documents", "label": "Ownership & Approval Documents", "field_type": "file", "storage_target": "modules_data.status_ownership.documents", "ai_role_tag": "none", "visible_to_buyers": True},
+    {"section_key": "phases", "field_key": "phases", "label": "Project Phases", "field_type": "table", "storage_target": "modules_data.phases", "ai_role_tag": "none", "visible_to_buyers": True, "validation": {"sub_fields": _PHASES_SUB_FIELDS}},
     {"section_key": "pricing", "field_key": "floor_rise", "label": "Floor Rise Premium", "field_type": "number", "storage_target": "modules_data.pricing_breakdown.floor_rise", "ai_role_tag": "pricing", "visible_to_buyers": True},
+    {"section_key": "pricing", "field_key": "facing_premium_dir", "label": "Facing Premium Direction", "field_type": "text", "storage_target": "modules_data.pricing_breakdown.facing_premium_dir", "ai_role_tag": "pricing", "visible_to_buyers": True},
+    {"section_key": "pricing", "field_key": "facing_premium_price", "label": "Area in Facing Premium Price", "field_type": "number", "storage_target": "modules_data.pricing_breakdown.facing_premium_price", "ai_role_tag": "pricing", "visible_to_buyers": True},
+    {"section_key": "pricing", "field_key": "view_premium_type", "label": "View Premium Type", "field_type": "text", "storage_target": "modules_data.pricing_breakdown.view_premium_type", "ai_role_tag": "pricing", "visible_to_buyers": True},
+    {"section_key": "pricing", "field_key": "view_premium_price", "label": "View Premium Price", "field_type": "number", "storage_target": "modules_data.pricing_breakdown.view_premium_price", "ai_role_tag": "pricing", "visible_to_buyers": True},
+    {"section_key": "pricing", "field_key": "car_parking_type", "label": "Car Parking Type", "field_type": "text", "storage_target": "modules_data.pricing_breakdown.car_parking_type", "ai_role_tag": "pricing", "visible_to_buyers": True},
+    {"section_key": "pricing", "field_key": "car_parking_price", "label": "Car Parking Price", "field_type": "number", "storage_target": "modules_data.pricing_breakdown.car_parking_price", "ai_role_tag": "pricing", "visible_to_buyers": True},
+    {"section_key": "pricing", "field_key": "corpus_fund_basis", "label": "Corpus Fund Basis", "field_type": "select", "storage_target": "modules_data.pricing_breakdown.corpus_fund_basis", "ai_role_tag": "pricing", "visible_to_buyers": True, "options": ["lumpsum", "persft"]},
+    {"section_key": "pricing", "field_key": "corpus_fund_amount", "label": "Corpus Fund per Sq Ft Amount", "field_type": "number", "storage_target": "modules_data.pricing_breakdown.corpus_fund_amount", "ai_role_tag": "pricing", "visible_to_buyers": True},
+    {"section_key": "pricing", "field_key": "fsi_used", "label": "FSI Used", "field_type": "text", "storage_target": "modules_data.pricing_breakdown.fsi_used", "ai_role_tag": "pricing", "visible_to_buyers": True},
+    {"section_key": "pricing", "field_key": "maintenance_deposit", "label": "Maintenance / Maintenance Deposit", "field_type": "text", "storage_target": "modules_data.pricing_breakdown.maintenance_deposit", "ai_role_tag": "pricing", "visible_to_buyers": True},
     {"section_key": "amenities", "field_key": "outdoor_amenities", "label": "Outdoor Amenities", "field_type": "object", "storage_target": "modules_data.outdoor_amenities", "ai_role_tag": "amenity", "visible_to_buyers": True},
     {"section_key": "amenities", "field_key": "indoor_amenities", "label": "Indoor Amenities", "field_type": "object", "storage_target": "modules_data.indoor_amenities", "ai_role_tag": "amenity", "visible_to_buyers": True},
     {"section_key": "sustainability", "field_key": "solar_power", "label": "Solar Power", "field_type": "text", "storage_target": "modules_data.sustainability.solarPower", "ai_role_tag": "livability_input", "visible_to_buyers": True},
@@ -264,7 +300,10 @@ def export_legacy_builder_schema(snapshot_or_db: Any) -> Dict[str, Any]:
                     break
             required_sections.append(sec_entry)
         else:
-            if sec.get("is_system"):
+            legacy_opt_ids = {
+                s["id"] if isinstance(s, dict) else s for s in seed_cfg.get("optional_sections", [])
+            }
+            if sec.get("is_system") and sec["section_key"] in legacy_opt_ids:
                 optional_sections.append({"id": sec["section_key"], "label": sec["title"]})
 
     return {
@@ -313,7 +352,11 @@ def seed_form_schema(db: Session) -> models.FormSchemaVersion:
             if f_key in existing_fields:
                 continue
             meta = _FIELD_META_BY_KEY.get(f_key, {})
-            val_rules = {"min_items": min_items} if min_items is not None else None
+            val_rules = {}
+            if min_items is not None:
+                val_rules["min_items"] = min_items
+            if meta.get("sub_fields"):
+                val_rules["sub_fields"] = meta["sub_fields"]
             fld = models.FormField(
                 section_id=sec.id,
                 field_key=f_key,
@@ -325,7 +368,7 @@ def seed_form_schema(db: Session) -> models.FormSchemaVersion:
                 is_active=True,
                 storage_target=meta.get("storage", f"modules_data.{f_key}"),
                 ai_role_tag=meta.get("ai_role_tag", "none"),
-                validation=val_rules,
+                validation=val_rules or None,
                 sort_order=f_idx * 10,
             )
             db.add(fld)
@@ -365,6 +408,28 @@ def seed_form_schema(db: Session) -> models.FormSchemaVersion:
             existing_sections[opt_key] = sec
         sort_idx += 10
 
+    if "phases" not in existing_sections:
+        sec_phases = models.FormSection(
+            section_key="phases",
+            title="Phases",
+            group_name="project_info_1",
+            sort_order=35,
+            is_required=False,
+            is_system=True,
+            is_active=True,
+        )
+        db.add(sec_phases)
+        db.flush()
+        existing_sections["phases"] = sec_phases
+
+    # Ensure blocks field carries sub_fields metadata even on already-seeded DBs
+    if "blocks" in existing_fields:
+        blk_fld = existing_fields["blocks"]
+        cur_val = dict(blk_fld.validation or {})
+        if "sub_fields" not in cur_val:
+            cur_val["sub_fields"] = _BLOCKS_SUB_FIELDS
+            blk_fld.validation = cur_val
+
     for o_idx, opt_fld in enumerate(_OPTIONAL_SYSTEM_FIELDS):
         sec = existing_sections.get(opt_fld["section_key"])
         if not sec or opt_fld["field_key"] in existing_fields:
@@ -380,7 +445,7 @@ def seed_form_schema(db: Session) -> models.FormSchemaVersion:
             is_active=True,
             storage_target=opt_fld["storage_target"],
             ai_role_tag=opt_fld.get("ai_role_tag", "none"),
-            validation=None,
+            validation=opt_fld.get("validation"),
             sort_order=100 + o_idx * 10,
         )
         db.add(fld)
@@ -469,8 +534,17 @@ def get_draft_schema_payload(db: Session) -> Dict[str, Any]:
         .limit(20)
         .all()
     )
+    diff = compute_draft_diff(db)
+    pending_changes_count = (
+        len(diff["added_sections"])
+        + len(diff["removed_sections"])
+        + len(diff["added_fields"])
+        + len(diff["deactivated_fields"])
+        + len(diff["modified_fields"])
+    )
     return {
         "published_version": latest.version_number,
+        "pending_changes_count": pending_changes_count,
         "sections": _serialize_section_tree(sections, include_inactive=True),
         "versions": [
             {
@@ -782,14 +856,31 @@ def update_field_admin(db: Session, admin_id: int, field_id: int, data: Dict[str
     return {}
 
 
+def _field_has_stored_data(db: Session, field_key: str) -> bool:
+    props = db.query(models.Property.modules_data).all()
+    for (md,) in props:
+        if isinstance(md, dict):
+            dyn = md.get("dynamic_fields")
+            if isinstance(dyn, dict) and field_key in dyn and dyn[field_key] not in (None, "", []):
+                return True
+    return False
+
+
 def soft_delete_field_admin(db: Session, admin_id: int, field_id: int) -> Dict[str, Any]:
     fld = db.query(models.FormField).filter(models.FormField.id == field_id).first()
     if not fld:
         raise HTTPException(status_code=404, detail="Field not found")
+    if not fld.is_system and not _field_has_stored_data(db, fld.field_key):
+        key = fld.field_key
+        fid = fld.id
+        db.delete(fld)
+        _audit(db, admin_id, "FORM_FIELD_HARD_DELETED", "FormField", fid, {"field_key": key})
+        db.commit()
+        return {"id": fid, "field_key": key, "is_active": False, "deleted": True}
     fld.is_active = False
     _audit(db, admin_id, "FORM_FIELD_SOFT_DELETED", "FormField", fld.id, {"field_key": fld.field_key})
     db.commit()
-    return {"id": fld.id, "field_key": fld.field_key, "is_active": False}
+    return {"id": fld.id, "field_key": fld.field_key, "is_active": False, "deleted": False}
 
 
 def reorder_fields_admin(db: Session, admin_id: int, section_id: int, field_ids: List[int]) -> List[Dict[str, Any]]:
@@ -1041,6 +1132,123 @@ def validate_dynamic_answers(db: Session, modules_data: Optional[Dict[str, Any]]
     return ver
 
 
+def _get_modules_path_value(md: Dict[str, Any], path: str) -> Any:
+    cur: Any = md
+    for part in path.split("."):
+        if not isinstance(cur, dict):
+            return None
+        cur = cur.get(part)
+    return cur
+
+
+def get_missing_required_fields_from_schema(db: Session, prop: models.Property) -> List[Dict[str, str]]:
+    """
+    Evaluate every active field marked is_required=True in the active published schema.
+    Replaces the hard-coded list in validate_publish_completeness while preserving
+    exact day-one parity with the seeded schema.
+    """
+    payload, _ = get_active_schema_with_etag(db)
+    md = prop.modules_data if isinstance(prop.modules_data, dict) else {}
+    pricing_bd = md.get("pricing_breakdown") if isinstance(md.get("pricing_breakdown"), dict) else {}
+    blocks = md.get("towers") if isinstance(md.get("towers"), list) else []
+    units = md.get("unit_configurations") if isinstance(md.get("unit_configurations"), list) else []
+    phases = md.get("phases") if isinstance(md.get("phases"), list) else []
+    photos = prop.photos if isinstance(prop.photos, list) else []
+    dyn = md.get("dynamic_fields") if isinstance(md.get("dynamic_fields"), dict) else {}
+    is_grandfathered = prop.status == "published" or isinstance(prop.published_snapshot, dict)
+
+    missing: List[Dict[str, str]] = []
+    for sec in payload.get("sections", []):
+        if not sec.get("is_active", True):
+            continue
+        sec_key = sec.get("section_key") or "project"
+        for fld in sec.get("fields", []):
+            if not fld.get("is_active", True) or not fld.get("is_required"):
+                continue
+            key = fld.get("field_key") or ""
+            label = fld.get("label") or key
+            storage = fld.get("storage_target") or ""
+
+            if not fld.get("is_system", True):
+                if is_grandfathered:
+                    continue
+                val = dyn.get(key)
+                is_empty = val is None or (isinstance(val, str) and not val.strip()) or (isinstance(val, list) and len(val) == 0)
+                if is_empty:
+                    missing.append({"section": sec_key, "field": key, "label": label})
+                continue
+
+            # System field evaluation
+            is_missing = False
+            if key == "name":
+                is_missing = not (prop.name or "").strip()
+            elif key == "builder":
+                is_missing = not (prop.seller_name or "").strip() or prop.seller_name.strip() == "Builder"
+            elif key == "property_type":
+                is_missing = not (prop.property_type or "").strip()
+            elif key == "location_pin":
+                is_missing = prop.latitude is None or prop.longitude is None or (prop.latitude == 0 and prop.longitude == 0)
+            elif key == "city":
+                is_missing = not (prop.city or "").strip() or prop.city == "Not specified"
+            elif key == "locality":
+                is_missing = not (prop.locality or "").strip() or prop.locality == "Not specified"
+            elif key == "acreage":
+                acreage_val = prop.acreage or ((md.get("master_plan") or {}).get("acreage") if isinstance(md.get("master_plan"), dict) else None) or (prop.area if prop.area_unit == "acres" else None)
+                is_missing = not acreage_val or float(acreage_val) <= 0
+            elif key == "unit_count":
+                is_missing = not prop.unit_count or int(prop.unit_count) <= 0
+            elif key == "construction_status":
+                is_missing = not (prop.construction_status or "").strip() or prop.construction_status == "Not provided"
+            elif key == "possession_date":
+                is_missing = not (prop.possession_date or "").strip() or prop.possession_date == "Not provided"
+            elif key == "blocks":
+                valid_blocks = [
+                    b for b in blocks
+                    if isinstance(b, dict) and int(b.get("floors") or 0) > 0 and int(b.get("unitsPerFloor") or b.get("units_per_floor") or 0) > 0
+                ]
+                is_missing = len(valid_blocks) < 1 or len(valid_blocks) < len(blocks)
+            elif key == "unit_configurations":
+                valid_units = [
+                    u for u in units
+                    if isinstance(u, dict)
+                    and (u.get("bhk") or "").strip()
+                    and float(u.get("area") or 0) > 0
+                    and (u.get("area_type") or "").strip()
+                    and float(u.get("price") or 0) > 0
+                ]
+                is_missing = len(valid_units) < 1
+            elif key == "phases":
+                valid_phases = [
+                    p for p in phases
+                    if isinstance(p, dict) and (p.get("name") or "").strip() and (p.get("status") or "").strip()
+                ]
+                is_missing = len(valid_phases) < 1 or len(valid_phases) < len(phases)
+            elif key == "pricing_basis":
+                is_missing = not (pricing_bd.get("pricing_basis") or md.get("pricing_basis"))
+            elif key == "base_rate":
+                is_missing = not (pricing_bd.get("base_rate") and float(pricing_bd.get("base_rate") or 0) > 0)
+            elif key == "photos":
+                is_missing = len(photos) < 1
+            elif key == "contact_name":
+                contact_name = (md.get("contact") or {}).get("name") if isinstance(md.get("contact"), dict) else None
+                is_missing = not (contact_name or (prop.seller_name or "").strip())
+            elif key == "contact_channel":
+                contact_channel = ((md.get("contact") or {}).get("phone") or (md.get("contact") or {}).get("email")) if isinstance(md.get("contact"), dict) else None
+                is_missing = not (contact_channel or ((prop.seller_contact or "").strip() and prop.seller_contact != "contact@builder.local"))
+            elif storage.startswith("column:"):
+                col_name = storage.split(":", 1)[1].split(",")[0].strip()
+                val = getattr(prop, col_name, None)
+                is_missing = val is None or (isinstance(val, str) and not val.strip()) or (isinstance(val, list) and len(val) == 0)
+            elif storage.startswith("modules_data."):
+                val = _get_modules_path_value(md, storage[len("modules_data."):])
+                is_missing = val is None or (isinstance(val, str) and not val.strip()) or (isinstance(val, list) and len(val) == 0)
+
+            if is_missing:
+                missing.append({"section": sec_key, "field": key, "label": label})
+
+    return missing
+
+
 def get_missing_dynamic_required_fields(db: Session, prop: models.Property) -> List[Dict[str, str]]:
     """
     Check required non-system fields from the active published schema.
@@ -1093,6 +1301,47 @@ def _format_dynamic_display_value(fld: Dict[str, Any], val: Any) -> str:
     if isinstance(val, list):
         return ", ".join(opts_map.get(str(x), str(x)) for x in val)
     return opts_map.get(str(val), str(val))
+
+
+def strip_hidden_buyer_fields(db: Session, payload_dict: Dict[str, Any]) -> Dict[str, Any]:
+    """Remove system or dynamic field values whose visible_to_buyers is False (or inactive) for buyer/anonymous views."""
+    payload, _ = get_active_schema_with_etag(db)
+    out = dict(payload_dict)
+    md = dict(out.get("modules_data")) if isinstance(out.get("modules_data"), dict) else None
+
+    for sec in payload.get("sections", []):
+        sec_active = sec.get("is_active", True)
+        for fld in sec.get("fields", []):
+            if sec_active and fld.get("is_active", True) and fld.get("visible_to_buyers", True) is not False:
+                continue
+            storage = fld.get("storage_target") or ""
+            if storage.startswith("column:"):
+                for col in storage.split(":", 1)[1].split(","):
+                    col = col.strip()
+                    if col in out:
+                        if isinstance(out[col], list):
+                            out[col] = []
+                        elif col in ("name", "city", "locality", "property_type"):
+                            # Keep minimal listing identity unless explicitly hidden
+                            out[col] = None
+                        else:
+                            out[col] = None
+            elif storage.startswith("modules_data.") and md is not None:
+                parts = storage[len("modules_data."):].split(".")
+                cur = md
+                for part in parts[:-1]:
+                    if isinstance(cur, dict) and isinstance(cur.get(part), dict):
+                        cur[part] = dict(cur[part])
+                        cur = cur[part]
+                    else:
+                        cur = None
+                        break
+                if isinstance(cur, dict) and parts[-1] in cur:
+                    del cur[parts[-1]]
+
+    if md is not None:
+        out["modules_data"] = md
+    return out
 
 
 def get_buyer_visible_dynamic_fields(db: Session, modules_data: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
