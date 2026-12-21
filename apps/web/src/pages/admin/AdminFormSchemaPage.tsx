@@ -388,7 +388,10 @@ export const AdminFormSchemaPage: React.FC = () => {
       {notice && (
         <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between gap-3">
           <span>
-            {notice} <strong>Click &ldquo;Preview Diff &amp; Publish&rdquo;</strong> to make draft edits live for builders and buyers.
+            {notice}
+            {pendingChangesCount > 0 && (
+              <> <strong>Click &ldquo;Preview Diff &amp; Publish&rdquo;</strong> to make draft edits live for builders and buyers.</>
+            )}
           </span>
           <button type="button" onClick={() => setNotice(null)}><X size={14} /></button>
         </div>
@@ -913,25 +916,27 @@ export const AdminFormSchemaPage: React.FC = () => {
                 )}
               </div>
             )}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Release Notes (optional)</label>
-              <input
-                type="text"
-                value={publishNotes}
-                onChange={(e) => setPublishNotes(e.target.value)}
-                placeholder="e.g. Added Vaastu & Water Source fields"
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              />
-            </div>
+            {diffData.has_changes && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Release Notes (optional)</label>
+                <input
+                  type="text"
+                  value={publishNotes}
+                  onChange={(e) => setPublishNotes(e.target.value)}
+                  placeholder="e.g. Added Vaastu & Water Source fields"
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                />
+              </div>
+            )}
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setDiffData(null)} className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold">
-                Cancel
+                {diffData.has_changes ? 'Cancel' : 'Close'}
               </button>
               <button
                 type="button"
-                disabled={publishing}
+                disabled={publishing || !diffData.has_changes}
                 onClick={handlePublish}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <UploadCloud size={14} /> {publishing ? 'Publishing...' : 'Publish New Version'}
               </button>

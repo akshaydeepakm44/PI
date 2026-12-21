@@ -370,7 +370,7 @@ export const BuilderPage: React.FC = () => {
       'sustainability',
       'safety_security',
     ]);
-    if (sectionId === 'project_location' || sectionId === 'contact') {
+    if (sectionId === 'project_location') {
       setActiveGroup('project_info_1');
       setActiveSubItem('project');
       focusTarget();
@@ -408,27 +408,29 @@ export const BuilderPage: React.FC = () => {
     testId: string
   ) => {
     const sec = activeSchemaSections.find((s) => s.section_key === sectionKey);
-    const schemaSystemFields = (sec?.fields || []).filter((f) => f.is_system && f.is_active !== false);
+    const schemaActiveFields = (sec?.fields || []).filter((f) => f.is_active !== false);
+    const hasSchemaSystem = schemaActiveFields.some((f) => f.is_system);
+    const customFieldsForSec = schemaActiveFields.filter((f) => !f.is_system);
     const fallbackByKey = new Map(fallbackFields.map((f) => [f.field_key, f]));
-    const mergedFields: any[] =
-      schemaSystemFields.length > 0
-        ? schemaSystemFields.map((f) => {
-            const fb = fallbackByKey.get(f.field_key);
-            return {
-              ...f,
-              placeholder: f.placeholder || fb?.placeholder || '',
-              options:
-                Array.isArray(f.options) && f.options.length > 0
-                  ? f.options
-                  : (fb?.options || []).map((o, idx) => ({
-                      option_value: o,
-                      option_label: o,
-                      sort_order: idx,
-                      is_active: true,
-                    })),
-            };
-          })
-        : fallbackFields.map((fb, idx) => ({
+    const baseFields: any[] = hasSchemaSystem
+      ? schemaActiveFields.map((f) => {
+          const fb = fallbackByKey.get(f.field_key);
+          return {
+            ...f,
+            placeholder: f.placeholder || fb?.placeholder || '',
+            options:
+              Array.isArray(f.options) && f.options.length > 0
+                ? f.options
+                : (fb?.options || []).map((o, idx) => ({
+                    option_value: o,
+                    option_label: o,
+                    sort_order: idx,
+                    is_active: true,
+                  })),
+          };
+        })
+      : [
+          ...fallbackFields.map((fb, idx) => ({
             id: -(idx + 1),
             section_id: 0,
             section_key: sectionKey,
@@ -449,13 +451,22 @@ export const BuilderPage: React.FC = () => {
               sort_order: oIdx,
               is_active: true,
             })),
-          }));
+          })),
+          ...customFieldsForSec,
+        ];
 
+    const customKeySet = new Set(customFieldsForSec.map((f) => f.field_key));
     return (
       <DynamicFields
-        fields={mergedFields}
-        values={values}
-        onChange={onChangeField}
+        fields={baseFields}
+        values={{ ...dynamicFields, ...values }}
+        onChange={(k, v) => {
+          if (customKeySet.has(k)) {
+            handleDynamicFieldChange(k, v);
+          } else {
+            onChangeField(k, v);
+          }
+        }}
         includeSystem
         bare
         dataTestId={testId}
@@ -1490,6 +1501,8 @@ export const BuilderPage: React.FC = () => {
                     { id: 'blocks', label: 'Blocks' },
                     { id: 'pricing', label: 'Pricing' },
                     { id: 'media', label: 'Media' },
+                    { id: 'contact', label: 'Contact' },
+                    { id: 'documents', label: 'Documents' },
                     { id: 'neighborhood', label: 'Surroundings/Walkability' },
                     { id: 'summary', label: '📊 View Summary' },
                     ...activeSchemaSections
@@ -3641,6 +3654,26 @@ export const BuilderPage: React.FC = () => {
                             />
                           </div>
                         </div>
+                        {(() => {
+                          const unitSec = activeSchemaSections.find((s) => s.section_key === 'unit_configuration');
+                          const unitCustomFields = (unitSec?.fields || []).filter((f) => !f.is_system && f.is_active !== false);
+                          if (unitCustomFields.length === 0) return null;
+                          return (
+                            <div className="pt-2 border-t border-[#eee]" data-testid="unit-config-custom-fields">
+                              <DynamicFields
+                                fields={unitCustomFields}
+                                values={u.custom_fields || {}}
+                                onChange={(k, v) =>
+                                  updateUnit({
+                                    custom_fields: { ...(u.custom_fields || {}), [k]: v },
+                                  })
+                                }
+                                bare
+                                dataTestId={`unit-custom-fields-${idx}`}
+                              />
+                            </div>
+                          );
+                        })()}
                       </div>
                     );
                   })}
@@ -3983,14 +4016,101 @@ export const BuilderPage: React.FC = () => {
             </div>
           )}
 
+          {/* Contact & Documents Dedicated Sections (BUG-040, BUG-041) */}
+          {activeSubItem === 'contact' && (
+            <div className="space-y-6 max-w-4xl" data-testid="builder-contact-section">
+              <div>
+                <h2 className="text-base font-bold font-heading text-[#111111]">Contact Details</h2>
+                <p className="text-xs text-[#767676]">Primary sales contact shown to customers and used on enquiry replies.</p>
+              </div>
+              {renderSchemaSystemFields(
+                'contact',
+                [
+                  { field_key: 'contact_name', label: 'Contact Name', field_type: 'text', is_required: true, placeholder: 'e.g., Sales Desk' },
+                  { field_key: 'contact_channel', label: 'Contact Phone or Email', field_type: 'text', is_required: true, placeholder: 'e.g., +91 9876543210 or sales@builder.com' },
+                ],
+                {
+                  contact_name: contactName,
+                  contact_channel: contactPhone || contactEmail,
+                },
+                (key, val) => {
+                  setIsDirty(true);
+                  const s = String(val);
+                  if (key === 'contact_name') setContactName(s);
+                  else if (key === 'contact_channel') {
+                    if (s.includes('@')) {
+                      setContactEmail(s);
+                    } else {
+                      setContactPhone(s);
+                    }
+                  }
+                },
+                'schema-driven-contact'
+              )}
+              <div className="flex justify-end pt-2">
+                <button
+                  type="button"
+                  onClick={() => handleSave(false)}
+                  className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Save size={14} />
+                  <span>Save Contact</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {activeSubItem === 'documents' && (
+            <div className="space-y-6 max-w-4xl" data-testid="builder-documents-section">
+              <div>
+                <h2 className="text-base font-bold font-heading text-[#111111]">Project Documents</h2>
+                <p className="text-xs text-[#767676]">RERA certificates, brochures, and sanctioned plans attached to this project.</p>
+              </div>
+              {documentsList.length > 0 ? (
+                <ul className="space-y-2">
+                  {documentsList.map((doc: any, idx: number) => (
+                    <li key={`${doc.url || doc.name}-${idx}`} className="flex items-center justify-between p-3 rounded-lg bg-white border border-[#dedede] text-xs">
+                      <span className="font-semibold text-[#111]">{doc.title || doc.name || doc.filename || `Document ${idx + 1}`}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDocumentsList(documentsList.filter((_, i) => i !== idx));
+                          setIsDirty(true);
+                        }}
+                        className="text-rose-600 hover:text-rose-800 p-1 cursor-pointer"
+                        title="Remove document"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-[#767676]">No project documents attached yet. Upload files under Project Status &amp; Ownership.</p>
+              )}
+            </div>
+          )}
+
           {/* Admin-added fields for active section (Additional details) */}
           {(() => {
+            const inlineMigrated = new Set([
+              'project',
+              'scale_density',
+              'status_ownership',
+              'pricing',
+              'unit_configuration',
+              'contact',
+            ]);
             const subToSchemaKeys = (sub: string): string[] => {
-              if (sub === 'project') return ['project', 'project_location', 'contact'];
-              if (sub === 'pricing') return ['pricing', 'offers'];
-              if (sub === 'outdoor_amenities' || sub === 'indoor_amenities') return ['amenities'];
-              if (sub === 'open_space' || sub === 'master_plan_areas') return ['master_plan_areas'];
+              if (sub === 'project') return ['project_location'];
+              if (sub === 'pricing') return ['offers'];
+              if (sub === 'outdoor_amenities') return ['outdoor_amenities', 'amenities'];
+              if (sub === 'indoor_amenities') return ['indoor_amenities', 'amenities'];
+              if (sub === 'open_space') return ['open_space', 'master_plan_areas'];
+              if (sub === 'master_plan_areas') return ['master_plan_areas'];
+              if (sub === 'cycling') return ['cycling'];
               if (sub === 'blocks') return ['blocks'];
+              if (inlineMigrated.has(sub)) return [];
               return [sub];
             };
             const schemaKeys = subToSchemaKeys(activeSubItem);

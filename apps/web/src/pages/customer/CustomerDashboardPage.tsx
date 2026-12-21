@@ -54,6 +54,8 @@ export const CustomerDashboardPage: React.FC = () => {
   } = useQuery({
     queryKey: ['customer-properties-list'],
     queryFn: () => propertyApi.getProperties(),
+    refetchOnMount: 'always',
+    staleTime: 0,
   });
 
   const { data: notifData } = useQuery({

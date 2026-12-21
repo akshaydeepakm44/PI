@@ -2,6 +2,7 @@ import asyncio
 import datetime
 import io
 import re
+import httpx
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -513,6 +514,27 @@ def _build_blocked_response(
     }
 
 
+async def _resolve_google_maps_short_url(url: str) -> str:
+    """Resolve maps.app.goo.gl / goo.gl short links to the target Google Maps URL."""
+    parsed = urlparse((url or "").strip())
+    host = (parsed.hostname or "").lower()
+    if host not in ("maps.app.goo.gl", "goo.gl"):
+        return url
+    try:
+        async with httpx.AsyncClient(follow_redirects=False, timeout=5.0) as client:
+            resp = await client.head(url, headers={"User-Agent": "Mozilla/5.0"})
+            loc = resp.headers.get("location")
+            if not loc:
+                resp = await client.get(url, headers={"User-Agent": "Mozilla/5.0"})
+                loc = resp.headers.get("location")
+            if loc:
+                validate_and_resolve_url(loc)
+                return loc
+    except Exception:
+        pass
+    return url
+
+
 @router.post("/extract-link", dependencies=[Depends(rate_limit_dep("scrape"))])
 async def extract_from_link(
     payload: ExtractLinkRequest,
@@ -524,8 +546,9 @@ async def extract_from_link(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Invalid or blocked URL: {exc}")
 
-    pol = get_domain_policy(payload.url)
-    proposed_parts = parse_url_slug_parts(payload.url)
+    effective_url = await _resolve_google_maps_short_url(payload.url)
+    pol = get_domain_policy(effective_url)
+    proposed_parts = parse_url_slug_parts(effective_url)
     proposed_name = proposed_parts.get("project_name")
 
     # Enforce domain policy: blocked or user_content_only domains are never auto-fetched.
@@ -594,6 +617,50 @@ async def extract_from_link(
                     "fetch_diagnostics": diag,
                     "injection_flags": crawl["injections"],
                 }
+
+        if proposed_parts.get("is_google_maps") and (
+            proposed_parts.get("latitude") is not None or proposed_name
+        ):
+            g_fields: Dict[str, Any] = {}
+            if proposed_name:
+                g_fields["project_name"] = {"value": proposed_name, "source": "google_maps_url", "confidence": 0.75}
+            if proposed_parts.get("city"):
+                g_fields["city"] = {"value": proposed_parts["city"], "source": "google_maps_url", "confidence": 0.75}
+            if proposed_parts.get("locality"):
+                g_fields["locality"] = {"value": proposed_parts["locality"], "source": "google_maps_url", "confidence": 0.75}
+            lat = proposed_parts.get("latitude")
+            lon = proposed_parts.get("longitude")
+            job = models.PropertyAnalysisJob(
+                user_id=current_user.id if current_user else None,
+                source_type="link",
+                source_url=payload.url,
+                status="awaiting_confirmation",
+                current_step="Parsed building location from Google Maps link",
+                extracted_fields=g_fields,
+                confirmed_fields={},
+                latitude=lat,
+                longitude=lon,
+                timings_ms={"fetch": 0, "fetch_diagnostics": diag},
+            )
+            db.add(job)
+            db.commit()
+            db.refresh(job)
+            return {
+                "job_id": job.id,
+                "status": job.status,
+                "blocked": False,
+                "source_url": job.source_url,
+                "source_label": "From Google Maps link",
+                "extracted_fields": g_fields,
+                "sources_checked": [],
+                "latitude": lat,
+                "longitude": lon,
+                "map_pin_source": "google_maps_url" if lat is not None else None,
+                "map_pin_label": "Parsed from Google Maps link" if lat is not None else None,
+                "domain_policy": pol,
+                "fetch_diagnostics": diag,
+                "injection_flags": [],
+            }
 
         job = models.PropertyAnalysisJob(
             user_id=current_user.id if current_user else None,
@@ -709,6 +776,50 @@ async def extract_from_link(
                     "fetch_diagnostics": diag,
                     "injection_flags": injections + crawl["injections"],
                 }
+
+        if proposed_parts.get("is_google_maps") and (
+            proposed_parts.get("latitude") is not None or proposed_name
+        ):
+            g_fields: Dict[str, Any] = {}
+            if proposed_name:
+                g_fields["project_name"] = {"value": proposed_name, "source": "google_maps_url", "confidence": 0.75}
+            if proposed_parts.get("city"):
+                g_fields["city"] = {"value": proposed_parts["city"], "source": "google_maps_url", "confidence": 0.75}
+            if proposed_parts.get("locality"):
+                g_fields["locality"] = {"value": proposed_parts["locality"], "source": "google_maps_url", "confidence": 0.75}
+            lat = proposed_parts.get("latitude")
+            lon = proposed_parts.get("longitude")
+            job = models.PropertyAnalysisJob(
+                user_id=current_user.id if current_user else None,
+                source_type="link",
+                source_url=payload.url,
+                status="awaiting_confirmation",
+                current_step="Parsed building location from Google Maps link",
+                extracted_fields=g_fields,
+                confirmed_fields={},
+                latitude=lat,
+                longitude=lon,
+                timings_ms={"fetch": 0, "fetch_diagnostics": diag},
+            )
+            db.add(job)
+            db.commit()
+            db.refresh(job)
+            return {
+                "job_id": job.id,
+                "status": job.status,
+                "blocked": False,
+                "source_url": job.source_url,
+                "source_label": "From Google Maps link",
+                "extracted_fields": g_fields,
+                "sources_checked": [],
+                "latitude": lat,
+                "longitude": lon,
+                "map_pin_source": "google_maps_url" if lat is not None else None,
+                "map_pin_label": "Parsed from Google Maps link" if lat is not None else None,
+                "domain_policy": pol,
+                "fetch_diagnostics": diag,
+                "injection_flags": [],
+            }
 
         job = models.PropertyAnalysisJob(
             user_id=current_user.id if current_user else None,

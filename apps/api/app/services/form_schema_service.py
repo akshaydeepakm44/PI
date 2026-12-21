@@ -134,6 +134,10 @@ _SECTION_GROUP_MAP: Dict[str, str] = {
     "media": "project_info_1",
     "contact": "project_info_1",
     "amenities": "project_info_2",
+    "outdoor_amenities": "project_info_2",
+    "indoor_amenities": "project_info_2",
+    "open_space": "project_info_2",
+    "cycling": "project_info_2",
     "sustainability": "project_info_2",
     "safety_security": "project_info_2",
     "neighborhood": "project_info_1",
@@ -145,6 +149,10 @@ _SECTION_GROUP_MAP: Dict[str, str] = {
 _OPTIONAL_SECTION_TITLES: Dict[str, str] = {
     "phases": "Phases",
     "amenities": "Amenities",
+    "outdoor_amenities": "Outdoor Amenities",
+    "indoor_amenities": "Indoor Amenities",
+    "open_space": "Open Space & Landscaping",
+    "cycling": "Cycling Infrastructure",
     "sustainability": "Sustainability & Smart Infrastructure",
     "safety_security": "Safety & Security",
     "neighborhood": "Surroundings",
@@ -185,9 +193,24 @@ _OPTIONAL_SYSTEM_FIELDS: List[Dict[str, Any]] = [
     {"section_key": "sustainability", "field_key": "ev_charging", "label": "EV Charging Points", "field_type": "text", "storage_target": "modules_data.sustainability.evCharging", "ai_role_tag": "livability_input", "visible_to_buyers": True},
     {"section_key": "safety_security", "field_key": "cctv_coverage", "label": "CCTV Coverage", "field_type": "text", "storage_target": "modules_data.safety.cctvCoverage", "ai_role_tag": "none", "visible_to_buyers": True},
     {"section_key": "safety_security", "field_key": "fire_noc_status", "label": "Fire Safety NOC", "field_type": "text", "storage_target": "modules_data.safety.fireNocStatus", "ai_role_tag": "none", "visible_to_buyers": True},
+    {"section_key": "safety_security", "field_key": "manned_security_24x7", "label": "24x7 Manned Security", "field_type": "select", "storage_target": "modules_data.safety.mannedSecurity24x7", "ai_role_tag": "none", "visible_to_buyers": True, "options": ["Yes", "No"]},
+    {"section_key": "media", "field_key": "offer_images", "label": "Offer Images", "field_type": "image", "storage_target": "modules_data.media_slots.offer_images", "ai_role_tag": "none", "visible_to_buyers": True},
+    {"section_key": "media", "field_key": "master_plan_images", "label": "Master Plan Images", "field_type": "image", "storage_target": "modules_data.media_slots.master_plan_images", "ai_role_tag": "none", "visible_to_buyers": True},
+    {"section_key": "media", "field_key": "open_space_images", "label": "Open Space Images", "field_type": "image", "storage_target": "modules_data.media_slots.open_space_images", "ai_role_tag": "none", "visible_to_buyers": True},
+    {"section_key": "media", "field_key": "tower_site_images", "label": "Tower & Site Images", "field_type": "image", "storage_target": "modules_data.media_slots.tower_site_images", "ai_role_tag": "none", "visible_to_buyers": True},
+    {"section_key": "media", "field_key": "amenity_images", "label": "Clubhouse & Amenity Images", "field_type": "image", "storage_target": "modules_data.media_slots.amenity_images", "ai_role_tag": "none", "visible_to_buyers": True},
+    {"section_key": "outdoor_amenities", "field_key": "outdoor_amenities_details", "label": "Outdoor Amenities", "field_type": "object", "storage_target": "modules_data.outdoor_amenities", "ai_role_tag": "amenity", "visible_to_buyers": True},
+    {"section_key": "indoor_amenities", "field_key": "indoor_amenities_details", "label": "Indoor Amenities", "field_type": "object", "storage_target": "modules_data.indoor_amenities", "ai_role_tag": "amenity", "visible_to_buyers": True},
+    {"section_key": "open_space", "field_key": "landscaped_green_area", "label": "Landscaped Green Area", "field_type": "area", "storage_target": "modules_data.open_space.landscapedGreenArea", "ai_role_tag": "livability_input", "visible_to_buyers": True},
+    {"section_key": "open_space", "field_key": "about_green_area", "label": "About Green Area", "field_type": "textarea", "storage_target": "modules_data.open_space.aboutGreenArea", "ai_role_tag": "livability_input", "visible_to_buyers": True},
+    {"section_key": "cycling", "field_key": "track_length_meters", "label": "Cycling Track Length (m)", "field_type": "number", "storage_target": "modules_data.cycling_infrastructure.trackLengthMeters", "ai_role_tag": "livability_input", "visible_to_buyers": True},
+    {"section_key": "cycling", "field_key": "dedicated_separated_track", "label": "Dedicated Separated Track", "field_type": "select", "storage_target": "modules_data.cycling_infrastructure.dedicatedSeparatedTrack", "ai_role_tag": "livability_input", "visible_to_buyers": True, "options": ["Yes", "No"]},
     {"section_key": "neighborhood", "field_key": "neighborhood_points", "label": "Surroundings & Commute Points", "field_type": "table", "storage_target": "modules_data.neighborhood_points", "ai_role_tag": "surroundings_claim", "visible_to_buyers": True},
     {"section_key": "documents", "field_key": "documents", "label": "Project Documents", "field_type": "file", "storage_target": "column:documents", "ai_role_tag": "none", "visible_to_buyers": True},
     {"section_key": "master_plan_areas", "field_key": "master_plan_acreage", "label": "Master-plan Site Acreage", "field_type": "area", "storage_target": "modules_data.master_plan.acreage", "ai_role_tag": "orientation", "visible_to_buyers": True},
+    {"section_key": "master_plan_areas", "field_key": "total_built_up_area", "label": "Total Project Built-Up Area", "field_type": "area", "storage_target": "modules_data.master_plan_areas.totalBuiltUpArea", "ai_role_tag": "orientation", "visible_to_buyers": True},
+    {"section_key": "master_plan_areas", "field_key": "total_setback_area", "label": "Total Setback Area", "field_type": "area", "storage_target": "modules_data.master_plan_areas.totalSetbackArea", "ai_role_tag": "orientation", "visible_to_buyers": True},
+    {"section_key": "master_plan_areas", "field_key": "driveways_area", "label": "Driveways & Walkways Area", "field_type": "area", "storage_target": "modules_data.master_plan_areas.drivewaysArea", "ai_role_tag": "orientation", "visible_to_buyers": True},
     {"section_key": "offers", "field_key": "offers", "label": "Special Offers", "field_type": "list", "storage_target": "modules_data.offers", "ai_role_tag": "pricing", "visible_to_buyers": True},
 ]
 
@@ -421,6 +444,26 @@ def seed_form_schema(db: Session) -> models.FormSchemaVersion:
         db.add(sec_phases)
         db.flush()
         existing_sections["phases"] = sec_phases
+
+    for extra_sec_key, extra_title, extra_sort in [
+        ("outdoor_amenities", "Outdoor Amenities", 115),
+        ("indoor_amenities", "Indoor Amenities", 116),
+        ("open_space", "Open Space & Landscaping", 125),
+        ("cycling", "Cycling Infrastructure", 126),
+    ]:
+        if extra_sec_key not in existing_sections:
+            sec_extra = models.FormSection(
+                section_key=extra_sec_key,
+                title=extra_title,
+                group_name="project_info_2",
+                sort_order=extra_sort,
+                is_required=False,
+                is_system=True,
+                is_active=True,
+            )
+            db.add(sec_extra)
+            db.flush()
+            existing_sections[extra_sec_key] = sec_extra
 
     # Ensure blocks field carries sub_fields metadata even on already-seeded DBs
     if "blocks" in existing_fields:
