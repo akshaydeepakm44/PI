@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import api, { propertyApi, wishlistApi, enquiryApi, intelligenceApi, routingApi, formSchemaApi } from '../../services/api';
+import api, { propertyApi, wishlistApi, enquiryApi, intelligenceApi, routingApi, geocodingApi, formSchemaApi } from '../../services/api';
+import { getSavedCommutes, saveCustomCommute, SavedCommuteAnchor } from '../../services/commuteStore';
 import { useAuth } from '../../context/AuthContext';
 import { AIAssistantChat } from '../../components/assistant/AIAssistantChat';
 import { PropertyMap } from '../../components/common/PropertyMap';
@@ -46,7 +47,9 @@ import {
   Video,
   AlertTriangle,
   LayoutGrid,
-  Map as MapIcon
+  Map as MapIcon,
+  Plus,
+  Route
 } from 'lucide-react';
 
 const NEIGHBOURHOOD_CATEGORIES = [
@@ -92,6 +95,20 @@ export const PropertyDetailPage: React.FC = () => {
   const [activeSection, setActiveSection] = useState('neighbourhood');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [surroundingsViewMode, setSurroundingsViewMode] = useState<'grid' | 'map'>('grid');
+  const [customCommutes, setCustomCommutes] = useState<SavedCommuteAnchor[]>(() => getSavedCommutes());
+  const [showAddCommute, setShowAddCommute] = useState(false);
+  const [commuteSearchQuery, setCommuteSearchQuery] = useState('');
+  const [commuteSuggestions, setCommuteSuggestions] = useState<any[]>([]);
+  const [commuteSearching, setCommuteSearching] = useState(false);
+  const [selectedCommuteDest, setSelectedCommuteDest] = useState<{
+    name: string;
+    lat?: number;
+    lon?: number;
+    source: 'builder' | 'custom';
+  } | null>(null);
+  const [selectedCommuteRoute, setSelectedCommuteRoute] = useState<any | null>(null);
+  const [loadingCommuteRoute, setLoadingCommuteRoute] = useState(false);
+  const [commuteRouteError, setCommuteRouteError] = useState<string | null>(null);
   const [mapConcernOpen, setMapConcernOpen] = useState(false);
   const [selectedUnitBhk, setSelectedUnitBhk] = useState<string>('all');
   const [amenityFilter, setAmenityFilter] = useState<'All' | 'Indoor' | 'Outdoor'>('All');
@@ -623,12 +640,135 @@ export const PropertyDetailPage: React.FC = () => {
         name: p.name,
         category: p.category || 'Commute',
         subtitle: p.note || '',
+        lat: p.lat ?? p.latitude,
+        lon: p.lon ?? p.longitude,
+        source: 'builder' as const,
         duration_mins: p.route_unavailable ? null : p.driving_minutes,
         distance_km: p.route_unavailable ? null : p.road_distance_km,
       }));
     const legacy = (property?.modules_data?.commute_places as any[]) || (property?.modules_data?.commute_hubs as any[]) || [];
-    return [...fromBuilder, ...legacy];
-  }, [builderPoints, property]);
+    const customMapped = customCommutes.map((c) => ({
+      id: c.id,
+      name: c.name,
+      category: c.type || 'Custom',
+      subtitle: 'Added by you',
+      lat: c.lat,
+      lon: c.lng,
+      source: 'custom' as const,
+      duration_mins: null,
+      distance_km: null,
+    }));
+    return [...fromBuilder, ...legacy, ...customMapped];
+  }, [builderPoints, property, customCommutes]);
+
+  useEffect(() => {
+    if (!showAddCommute) return;
+    const q = commuteSearchQuery.trim();
+    if (q.length < 2) {
+      setCommuteSuggestions([]);
+      return;
+    }
+    const timer = window.setTimeout(async () => {
+      setCommuteSearching(true);
+      try {
+        const res = await geocodingApi.autocomplete(
+          q,
+          8,
+          undefined,
+          property?.latitude != null ? Number(property.latitude) : undefined,
+          property?.longitude != null ? Number(property.longitude) : undefined
+        );
+        const list = Array.isArray(res) ? res : Array.isArray((res as any)?.results) ? (res as any).results : [];
+        setCommuteSuggestions(list);
+      } catch {
+        setCommuteSuggestions([]);
+      } finally {
+        setCommuteSearching(false);
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [commuteSearchQuery, showAddCommute, property?.city]);
+
+  const handleSelectCommuteDestination = async (dest: {
+    name: string;
+    lat?: number;
+    lon?: number;
+    latitude?: number;
+    longitude?: number;
+    source?: 'builder' | 'custom';
+  }) => {
+    const destLatRaw = dest.lat ?? dest.latitude;
+    const destLonRaw = dest.lon ?? dest.longitude;
+    setSelectedCommuteDest({
+      name: dest.name,
+      lat: destLatRaw != null ? Number(destLatRaw) : undefined,
+      lon: destLonRaw != null ? Number(destLonRaw) : undefined,
+      source: dest.source || 'builder',
+    });
+    setCommuteRouteError(null);
+    const originLat = Number(property?.latitude);
+    const originLon = Number(property?.longitude);
+    if (!Number.isFinite(originLat) || !Number.isFinite(originLon) || (originLat === 0 && originLon === 0)) {
+      setSelectedCommuteRoute(null);
+      setCommuteRouteError('Project coordinates are not set yet.');
+      return;
+    }
+    setLoadingCommuteRoute(true);
+    try {
+      let targetLat = destLatRaw != null ? Number(destLatRaw) : NaN;
+      let targetLon = destLonRaw != null ? Number(destLonRaw) : NaN;
+      if (!Number.isFinite(targetLat) || !Number.isFinite(targetLon)) {
+        const q = property?.city ? `${dest.name}, ${property.city}` : dest.name;
+        const geoRes = await geocodingApi.searchAddress(q, 1);
+        const first = Array.isArray(geoRes) ? geoRes[0] : (geoRes as any)?.results?.[0];
+        if (first) {
+          targetLat = Number(first.lat ?? first.latitude);
+          targetLon = Number(first.lon ?? first.longitude);
+        }
+      }
+      if (!Number.isFinite(targetLat) || !Number.isFinite(targetLon)) {
+        setSelectedCommuteRoute(null);
+        setCommuteRouteError(`Could not locate "${dest.name}" on the map.`);
+        return;
+      }
+      const routeRes = await routingApi.computeRoute({
+        origin_lat: originLat,
+        origin_lon: originLon,
+        dest_lat: targetLat,
+        dest_lon: targetLon,
+        destination_name: dest.name,
+      });
+      setSelectedCommuteRoute(routeRes);
+    } catch {
+      setSelectedCommuteRoute(null);
+      setCommuteRouteError('Could not calculate road route right now.');
+    } finally {
+      setLoadingCommuteRoute(false);
+    }
+  };
+
+  const handlePickCommuteSuggestion = (sugg: any) => {
+    const label = String(sugg.name || sugg.display_name || commuteSearchQuery).split(',')[0].trim();
+    const lat = Number(sugg.lat ?? sugg.latitude);
+    const lon = Number(sugg.lon ?? sugg.longitude);
+    if (!label || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    const nextList = saveCustomCommute({
+      name: label,
+      lat,
+      lng: lon,
+      type: sugg.type || 'Custom',
+    });
+    setCustomCommutes(nextList);
+    setCommuteSearchQuery('');
+    setCommuteSuggestions([]);
+    setShowAddCommute(false);
+    handleSelectCommuteDestination({
+      name: label,
+      lat,
+      lon,
+      source: 'custom',
+    });
+  };
 
   const sustainabilityFeatures = useMemo(() => {
     const list: Array<{ name: string; detail?: string; unavailable?: boolean }> = [];
@@ -1336,24 +1476,86 @@ export const PropertyDetailPage: React.FC = () => {
           {/* SECTION 3: MY COMMUTE                                    */}
           {/* ======================================================== */}
           <section id="commute" className="commute">
-            <div className="space-y-1 mb-6">
-              <h2 className="text-2xl font-heading font-bold text-[#111111]">My Commute</h2>
-              <p className="text-xs text-[#5c5c5c]">
-                Add the places you go to often and see how long each one takes from this project.
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+              <div className="space-y-1">
+                <h2 className="text-2xl font-heading font-bold text-[#111111]">My Commute</h2>
+                <p className="text-xs text-[#5c5c5c]">
+                  Select a builder-listed destination or click <strong>+</strong> to search any place and view fastest &amp; shortest road routes on the map.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddCommute((v) => !v)}
+                data-testid="add-commute-btn"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#10261a] text-white text-xs font-semibold hover:bg-[#1e6b3a] cursor-pointer self-start sm:self-auto"
+              >
+                <Plus size={14} />
+                <span>Add commute</span>
+              </button>
             </div>
 
+            {showAddCommute && (
+              <div className="mb-4 p-4 rounded-xl bg-white border border-slate-200 shadow-xs space-y-2 relative" data-testid="add-commute-search-box">
+                <div className="relative">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={commuteSearchQuery}
+                    onChange={(e) => setCommuteSearchQuery(e.target.value)}
+                    placeholder="Search any workplace, school, metro, or landmark..."
+                    aria-label="Search commute destination"
+                    className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-emerald-700"
+                  />
+                </div>
+                {commuteSearching && (
+                  <p className="text-[11px] text-slate-500">Searching map suggestions...</p>
+                )}
+                {commuteSuggestions.length > 0 && (
+                  <ul
+                    className="divide-y divide-slate-100 border border-slate-200 rounded-lg bg-white max-h-48 overflow-y-auto"
+                    data-testid="commute-search-suggestions"
+                  >
+                    {commuteSuggestions.map((sugg: any, idx: number) => (
+                      <li key={sugg.place_id || sugg.osm_id || idx}>
+                        <button
+                          type="button"
+                          onClick={() => handlePickCommuteSuggestion(sugg)}
+                          className="w-full text-left px-3 py-2 text-xs hover:bg-emerald-50 flex items-center justify-between gap-2 cursor-pointer"
+                        >
+                          <span className="font-medium text-slate-900 truncate">
+                            {sugg.display_name || sugg.name}
+                          </span>
+                          <span className="text-[10px] text-emerald-700 font-semibold shrink-0">Select →</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 my-4">
-              {commutePlacesList.map((dest: any, idx: number) => (
-                <article
-                  key={dest.name || idx}
-                  className="bg-white border border-slate-200 hover:border-teal-500/60 hover:shadow-sm rounded-xl p-3.5 flex flex-col justify-between shadow-xs transition-all min-h-[155px]"
+              {commutePlacesList.map((dest: any, idx: number) => {
+                const isSelected = selectedCommuteDest?.name === dest.name;
+                return (
+                <button
+                  key={dest.id || dest.name || idx}
+                  type="button"
+                  onClick={() => handleSelectCommuteDestination(dest)}
+                  className={`text-left bg-white border rounded-xl p-3.5 flex flex-col justify-between shadow-xs transition-all min-h-[155px] cursor-pointer ${
+                    isSelected
+                      ? 'border-blue-600 ring-2 ring-blue-100'
+                      : 'border-slate-200 hover:border-teal-500/60 hover:shadow-sm'
+                  }`}
                 >
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
                         {dest.frequency || dest.category || 'Commute'}
                       </span>
+                      {isSelected && (
+                        <span className="text-[10px] font-semibold text-blue-700">Selected</span>
+                      )}
                     </div>
                     <h3 className="font-bold text-sm text-slate-900 leading-snug line-clamp-2 min-h-[2.5rem]" title={dest.name}>
                       {dest.name}
@@ -1362,7 +1564,7 @@ export const PropertyDetailPage: React.FC = () => {
                       {dest.subtitle || dest.corridor || ''}
                     </p>
                   </div>
-                  <div className="flex items-end justify-between pt-2.5 border-t border-slate-100 mt-2">
+                  <div className="flex items-end justify-between pt-2.5 border-t border-slate-100 mt-2 w-full">
                     <div>
                       <span className="block text-[10px] uppercase tracking-wider font-semibold text-slate-400">Time</span>
                       <p className="text-base font-bold text-slate-900 leading-none mt-0.5">
@@ -1376,8 +1578,69 @@ export const PropertyDetailPage: React.FC = () => {
                       </p>
                     </div>
                   </div>
-                </article>
-              ))}
+                </button>
+                );
+              })}
+            </div>
+
+            {/* Interactive Commute Map Viewer (Fastest + Shortest Routes) */}
+            <div className="mt-4 space-y-3" data-testid="commute-map-viewer">
+              {loadingCommuteRoute && (
+                <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-900">
+                  Calculating road routes to <strong>{selectedCommuteDest?.name}</strong>...
+                </div>
+              )}
+              {commuteRouteError && (
+                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                  {commuteRouteError}
+                </div>
+              )}
+              {selectedCommuteRoute && !loadingCommuteRoute && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" data-testid="commute-route-metrics">
+                  <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 block">Fastest / Actual Road Route</span>
+                    <strong className="text-sm text-slate-900">
+                      {selectedCommuteRoute.road_distance_km} km · ~{selectedCommuteRoute.estimated_duration_mins} min
+                    </strong>
+                  </div>
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">Alternative / Shortest Route</span>
+                    <strong className="text-sm text-slate-900">
+                      {selectedCommuteRoute.nearest_road_distance_km != null
+                        ? `${selectedCommuteRoute.nearest_road_distance_km} km · ~${selectedCommuteRoute.nearest_duration_mins} min`
+                        : 'Single primary corridor available'}
+                    </strong>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">Approx. Straight-Line Distance</span>
+                    <strong className="text-sm text-slate-900">
+                      {selectedCommuteRoute.straight_line_distance_km} km
+                    </strong>
+                  </div>
+                </div>
+              )}
+              <div className="rounded-xl overflow-hidden border border-[#e5e7eb] bg-white">
+                <PropertyMap
+                  latitude={Number(property?.latitude || 0)}
+                  longitude={Number(property?.longitude || 0)}
+                  propertyName={projectName}
+                  routeGeometry={selectedCommuteRoute?.route_geometry}
+                  secondaryRouteGeometry={selectedCommuteRoute?.nearest_route_geometry}
+                  primaryRouteLabel={
+                    selectedCommuteRoute?.road_distance_km != null
+                      ? `Fastest route (${selectedCommuteRoute.road_distance_km} km · ~${selectedCommuteRoute.estimated_duration_mins} min)`
+                      : 'Fastest / Primary route'
+                  }
+                  secondaryRouteLabel={
+                    selectedCommuteRoute?.nearest_road_distance_km != null
+                      ? `Alternative / Shortest (${selectedCommuteRoute.nearest_road_distance_km} km · ~${selectedCommuteRoute.nearest_duration_mins} min)`
+                      : 'Alternative / Shortest route'
+                  }
+                  destinationName={selectedCommuteDest?.name}
+                  showControls={false}
+                  height="320px"
+                />
+              </div>
             </div>
 
             <div className="mt-4 p-4 rounded-xl bg-[#f7f7f7] border border-[#e6e6e6] flex items-center justify-between">
@@ -1393,6 +1656,19 @@ export const PropertyDetailPage: React.FC = () => {
               propertyId={propertyId}
               sectionId="commute"
               commutePlaces={commutePlacesList}
+              selectedCommuteName={selectedCommuteDest?.name}
+              selectedRouteSummary={
+                selectedCommuteRoute && selectedCommuteDest
+                  ? {
+                      name: selectedCommuteDest.name,
+                      road_distance_km: selectedCommuteRoute.road_distance_km,
+                      estimated_duration_mins: selectedCommuteRoute.estimated_duration_mins,
+                      nearest_road_distance_km: selectedCommuteRoute.nearest_road_distance_km,
+                      nearest_duration_mins: selectedCommuteRoute.nearest_duration_mins,
+                      straight_line_distance_km: selectedCommuteRoute.straight_line_distance_km,
+                    }
+                  : null
+              }
               originCoords={{ lat: property?.latitude, lon: property?.longitude, city: property?.city }}
               onAskFollowUp={handleAskFollowUp}
             />

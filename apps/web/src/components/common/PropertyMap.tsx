@@ -49,6 +49,9 @@ export interface PropertyMapProps {
   pois?: MapPoiItem[];
   routes?: MapRouteItem[];
   routeGeometry?: [number, number][];
+  secondaryRouteGeometry?: [number, number][];
+  primaryRouteLabel?: string;
+  secondaryRouteLabel?: string;
   destinationName?: string;
   showControls?: boolean;
   aiActivated?: boolean;
@@ -128,6 +131,9 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
   pois = [],
   routes = [],
   routeGeometry,
+  secondaryRouteGeometry,
+  primaryRouteLabel = 'Fastest / Primary route',
+  secondaryRouteLabel = 'Alternative / Shortest route',
   destinationName,
   showControls = true,
   aiActivated = true,
@@ -399,6 +405,19 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
       });
       layer.addLayer(polyline);
 
+      if (secondaryRouteGeometry && secondaryRouteGeometry.length > 1) {
+        const secLatLngs: L.LatLngExpression[] = secondaryRouteGeometry.map((coord) => [coord[1], coord[0]]);
+        const secPolyline = L.polyline(secLatLngs, {
+          color: '#059669',
+          weight: 4,
+          opacity: 0.9,
+          dashArray: '8, 6',
+          lineCap: 'round',
+          lineJoin: 'round',
+        });
+        layer.addLayer(secPolyline);
+      }
+
       const lastCoord = activeRoute.route_geometry[activeRoute.route_geometry.length - 1];
       const destIcon = L.divIcon({
         className: 'custom-dest-pin',
@@ -445,7 +464,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
         mapInstanceRef.current.setView([latitude, longitude], zoom);
       }
     }
-  }, [activeRoute, valid, latitude, longitude, zoom, filteredPois]);
+  }, [activeRoute, secondaryRouteGeometry, valid, latitude, longitude, zoom, filteredPois]);
 
   const handleRouteClick = (idx: number, rt: MapRouteItem) => {
     if (selectedRouteIdx === idx) {
@@ -611,6 +630,20 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
         style={{ height, width: '100%' }}
         className="rounded-lg border border-brand-border overflow-hidden shadow-xs relative z-10"
       />
+      {routeGeometry && routeGeometry.length > 1 && (
+        <div className="flex flex-wrap items-center gap-4 px-2 py-1 text-[11px] text-slate-600" data-testid="property-map-route-legend">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block w-5 h-1 rounded bg-[#2563eb]" />
+            <span>{primaryRouteLabel}</span>
+          </span>
+          {secondaryRouteGeometry && secondaryRouteGeometry.length > 1 && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block w-5 h-0.5 border-t-2 border-dashed border-[#059669]" />
+              <span>{secondaryRouteLabel}</span>
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 };

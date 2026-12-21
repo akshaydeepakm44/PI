@@ -18,6 +18,15 @@ export interface SectionAIAnalysisProps {
     | 'safety';
   sectionTitle?: string;
   commutePlaces?: any[];
+  selectedCommuteName?: string;
+  selectedRouteSummary?: {
+    name: string;
+    road_distance_km?: number;
+    estimated_duration_mins?: number;
+    nearest_road_distance_km?: number | null;
+    nearest_duration_mins?: number | null;
+    straight_line_distance_km?: number;
+  } | null;
   originCoords?: { lat?: number; lon?: number; city?: string };
   onAskFollowUp?: (context: string) => void;
   className?: string;
@@ -52,6 +61,8 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
   sectionId,
   sectionTitle,
   commutePlaces,
+  selectedCommuteName,
+  selectedRouteSummary,
   originCoords,
   onAskFollowUp,
   className = ''
@@ -117,6 +128,11 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
     } else {
       // LIVE mode: Call backend feature intelligence endpoint
       try {
+        if (sectionId === 'commute' && (!commutePlaces || commutePlaces.length === 0) && !selectedRouteSummary) {
+          setErrorMessage('No commute destinations entered by the builder yet. Select a builder destination or click + to add a destination first.');
+          setStatus('not_available');
+          return;
+        }
         const liveModule = SECTION_TO_LIVE_MODULE[sectionId];
         if (!liveModule) {
           setStatus('not_available');
@@ -398,6 +414,28 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
             if (k && !mergedMap.has(k)) mergedMap.set(k, d);
           }
           const finalDests = Array.from(mergedMap.values());
+          if (selectedCommuteName) {
+            finalDests.sort((a, b) => {
+              const aMatch = String(a.name || '').toLowerCase() === selectedCommuteName.toLowerCase();
+              const bMatch = String(b.name || '').toLowerCase() === selectedCommuteName.toLowerCase();
+              return aMatch === bMatch ? 0 : aMatch ? -1 : 1;
+            });
+          }
+          if (selectedRouteSummary) {
+            const parts: string[] = [];
+            if (selectedRouteSummary.road_distance_km != null && selectedRouteSummary.estimated_duration_mins != null) {
+              parts.push(`Fastest road route to **${selectedRouteSummary.name}**: **${selectedRouteSummary.road_distance_km} km** (~${selectedRouteSummary.estimated_duration_mins} min drive, typical, not live traffic)`);
+            }
+            if (selectedRouteSummary.nearest_road_distance_km != null && selectedRouteSummary.nearest_duration_mins != null) {
+              parts.push(`Alternative/shortest route: **${selectedRouteSummary.nearest_road_distance_km} km** (~${selectedRouteSummary.nearest_duration_mins} min)`);
+            }
+            if (selectedRouteSummary.straight_line_distance_km != null) {
+              parts.push(`approx. straight-line distance: ${selectedRouteSummary.straight_line_distance_km} km`);
+            }
+            if (parts.length > 0) {
+              customBriefing = `${parts.join('. ')}.`;
+            }
+          }
           if (finalDests.length > 0) {
             liveVisual = {
               type: 'commute_route_map',
