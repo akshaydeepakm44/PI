@@ -349,6 +349,7 @@ def seed_form_schema(db: Session) -> models.FormSchemaVersion:
     existing_fields = {
         f.field_key: f for f in db.query(models.FormField).all()
     }
+    added_system_items = False
 
     sort_idx = 0
     for req_sec in seed_cfg.get("required_sections", []):
@@ -432,6 +433,7 @@ def seed_form_schema(db: Session) -> models.FormSchemaVersion:
         sort_idx += 10
 
     if "phases" not in existing_sections:
+        added_system_items = True
         sec_phases = models.FormSection(
             section_key="phases",
             title="Phases",
@@ -452,6 +454,7 @@ def seed_form_schema(db: Session) -> models.FormSchemaVersion:
         ("cycling", "Cycling Infrastructure", 126),
     ]:
         if extra_sec_key not in existing_sections:
+            added_system_items = True
             sec_extra = models.FormSection(
                 section_key=extra_sec_key,
                 title=extra_title,
@@ -477,6 +480,7 @@ def seed_form_schema(db: Session) -> models.FormSchemaVersion:
         sec = existing_sections.get(opt_fld["section_key"])
         if not sec or opt_fld["field_key"] in existing_fields:
             continue
+        added_system_items = True
         fld = models.FormField(
             section_id=sec.id,
             field_key=opt_fld["field_key"],
@@ -517,6 +521,16 @@ def seed_form_schema(db: Session) -> models.FormSchemaVersion:
             version_number=1,
             snapshot_json=snapshot,
             notes="Initial seed from builder_schema.json",
+            published_at=datetime.datetime.utcnow(),
+        )
+        db.add(latest_ver)
+        db.flush()
+    elif added_system_items:
+        snapshot = build_snapshot_dict(db)
+        latest_ver = models.FormSchemaVersion(
+            version_number=(latest_ver.version_number or 0) + 1,
+            snapshot_json=snapshot,
+            notes="System schema seed update",
             published_at=datetime.datetime.utcnow(),
         )
         db.add(latest_ver)

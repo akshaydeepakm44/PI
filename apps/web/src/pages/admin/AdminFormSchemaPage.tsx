@@ -32,16 +32,6 @@ const FIELD_TYPE_CHIPS: Array<{ value: string; label: string }> = [
   { value: 'multi_select', label: 'Multi Select' },
 ];
 
-const AI_ROLE_OPTIONS = [
-  'none',
-  'surroundings_claim',
-  'commute_destination',
-  'livability_input',
-  'orientation',
-  'pricing',
-  'amenity',
-];
-
 const formatApiError = (e: any, fallback: string): string => {
   const detail = e?.response?.data?.detail;
   if (!detail) return fallback;
@@ -171,7 +161,6 @@ export const AdminFormSchemaPage: React.FC = () => {
       is_required: false,
       visible_to_buyers: true,
       is_active: true,
-      ai_role_tag: 'none',
     });
     setFieldOptions([{ option_label: 'Option 1', option_value: 'option_1', is_active: true }]);
   };
@@ -213,7 +202,6 @@ export const AdminFormSchemaPage: React.FC = () => {
           placeholder: editingField.placeholder || undefined,
           is_required: Boolean(editingField.is_required),
           visible_to_buyers: editingField.visible_to_buyers !== false,
-          ai_role_tag: editingField.ai_role_tag || 'none',
           options: cleanedOptions,
         });
         setNotice(`Added field "${editingField.label.trim()}" to draft.`);
@@ -227,7 +215,6 @@ export const AdminFormSchemaPage: React.FC = () => {
           is_required: Boolean(editingField.is_required),
           visible_to_buyers: editingField.visible_to_buyers !== false,
           is_active: editingField.is_active !== false,
-          ai_role_tag: editingField.ai_role_tag || 'none',
           options: cleanedOptions,
         });
         setNotice(`Updated field "${editingField.label.trim()}".`);
@@ -511,7 +498,6 @@ export const AdminFormSchemaPage: React.FC = () => {
                         <th className="py-2 pr-2">Order</th>
                         <th className="py-2 pr-3">Label / Key</th>
                         <th className="py-2 pr-3">Type</th>
-                        <th className="py-2 pr-3">AI Tag</th>
                         <th className="py-2 pr-3">Buyers</th>
                         <th className="py-2 pr-3">Status</th>
                         <th className="py-2 text-right">Actions</th>
@@ -569,7 +555,6 @@ export const AdminFormSchemaPage: React.FC = () => {
                               {fld.field_type}
                             </span>
                           </td>
-                          <td className="py-2.5 pr-3 text-slate-600">{fld.ai_role_tag}</td>
                           <td className="py-2.5 pr-3">
                             <span
                               className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
@@ -638,7 +623,7 @@ export const AdminFormSchemaPage: React.FC = () => {
                       ))}
                       {filteredFields.length === 0 && (
                         <tr>
-                          <td colSpan={7} className="py-6 text-center text-slate-400">
+                          <td colSpan={6} className="py-6 text-center text-slate-400">
                             No fields match this filter.
                           </td>
                         </tr>
@@ -757,29 +742,15 @@ export const AdminFormSchemaPage: React.FC = () => {
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Label *</label>
-                <input
-                  type="text"
-                  required
-                  value={editingField.label || ''}
-                  onChange={(e) => setEditingField({ ...editingField, label: e.target.value })}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">AI Role Tag</label>
-                <select
-                  value={editingField.ai_role_tag || 'none'}
-                  onChange={(e) => setEditingField({ ...editingField, ai_role_tag: e.target.value })}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                >
-                  {AI_ROLE_OPTIONS.map((tag) => (
-                    <option key={tag} value={tag}>{tag}</option>
-                  ))}
-                </select>
-              </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Label *</label>
+              <input
+                type="text"
+                required
+                value={editingField.label || ''}
+                onChange={(e) => setEditingField({ ...editingField, label: e.target.value })}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
