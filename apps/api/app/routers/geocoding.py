@@ -49,10 +49,19 @@ def search_address(
     return forward_geocode(q, limit=limit)
 
 
+def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return round(2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a)), 2)
+
+
 @router.get("/autocomplete", response_model=Dict[str, Any])
 async def autocomplete_address(
     request: Request,
-    q: str = Query(..., min_length=3, max_length=160),
+    q: str = Query(..., min_length=2, max_length=160),
     limit: int = Query(6, ge=1, le=10),
     lat: Optional[float] = Query(None, ge=-90.0, le=90.0),
     lon: Optional[float] = Query(None, ge=-180.0, le=180.0),
@@ -68,7 +77,8 @@ async def autocomplete_address(
         return cached[1]
 
     base = (settings.AUTOCOMPLETE_GEOCODE_URL or "https://photon.komoot.io/api").rstrip("/")
-    params: Dict[str, Any] = {"q": q.strip(), "limit": limit}
+    fetch_limit = min(max(limit * 3, 15), 30) if (lat is not None and lon is not None) else limit
+    params: Dict[str, Any] = {"q": q.strip(), "limit": fetch_limit}
     if lat is not None and lon is not None:
         params["lat"] = lat
         params["lon"] = lon
@@ -84,16 +94,24 @@ async def autocomplete_address(
             props = feat.get("properties") or {}
             if len(coords) < 2:
                 continue
+            r_lat = float(coords[1])
+            r_lon = float(coords[0])
             name = props.get("name") or props.get("street") or props.get("city") or q.strip()
             parts = [p for p in (props.get("name"), props.get("street"), props.get("district") or props.get("suburb"), props.get("city"), props.get("state")) if p]
-            results.append({
+            item: Dict[str, Any] = {
                 "name": name,
                 "display_name": ", ".join(dict.fromkeys(parts)) or name,
-                "latitude": float(coords[1]),
-                "longitude": float(coords[0]),
+                "latitude": r_lat,
+                "longitude": r_lon,
                 "city": props.get("city") or props.get("county") or "",
                 "locality": props.get("district") or props.get("suburb") or props.get("locality") or "",
-            })
+            }
+            if lat is not None and lon is not None:
+                item["distance_km"] = _haversine_km(lat, lon, r_lat, r_lon)
+            results.append(item)
+        if lat is not None and lon is not None and results:
+            results.sort(key=lambda x: x.get("distance_km", float("inf")))
+        results = results[:limit]
     except Exception:
         results = []
 

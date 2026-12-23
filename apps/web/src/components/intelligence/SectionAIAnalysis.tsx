@@ -376,72 +376,56 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
           }
         } else if (sectionId === 'commute') {
           const results = liveRes.packet?.results || [];
-          const commuteRows = results.filter((r: any) => typeof r.id === 'string' && r.id.startsWith('annual_commute_') && r.value && typeof r.value === 'object');
-          const packetDests = commuteRows.map((r: any, idx: number) => {
-            const typicalMins = Math.round(Number(r.value.one_way_minutes || 0));
-            return {
-              id: r.id || `dest-${idx}`,
-              name: r.value.destination_name || `Destination ${idx + 1}`,
-              category: 'Work / Hub',
-              roadDistanceKm: Number(r.value.distance_km || 0),
-              durationNote: 'typical, not live traffic',
-              times: {
-                '08:30': typicalMins,
-                '11:00': typicalMins,
-                '18:30': typicalMins,
-              },
-            };
-          });
-          const builderDests = (commutePlaces || []).map((p: any, idx: number) => {
-            const baseMins = Math.round(Number(p.time ?? p.duration_mins ?? p.time_mins ?? 0));
-            return {
-              id: p.id || `builder-dest-${idx}`,
-              name: p.name || `Destination ${idx + 1}`,
-              category: p.frequency || p.category || 'Commute',
-              roadDistanceKm: Number(p.distance ?? p.distance_km ?? p.road_distance_km ?? 0),
-              durationNote: 'typical, not live traffic',
-              coord: (p.lat && p.lon) ? [Number(p.lat), Number(p.lon)] : (p.latitude && p.longitude ? [Number(p.latitude), Number(p.longitude)] : undefined),
-              times: {
-                '08:30': baseMins,
-                '11:00': baseMins,
-                '18:30': baseMins,
-              },
-            };
-          });
-          const mergedMap = new Map<string, any>();
-          for (const d of [...builderDests, ...packetDests]) {
-            const k = (d.name || '').trim().toLowerCase();
-            if (k && !mergedMap.has(k)) mergedMap.set(k, d);
-          }
-          const finalDests = Array.from(mergedMap.values());
-          if (selectedCommuteName) {
-            finalDests.sort((a, b) => {
-              const aMatch = String(a.name || '').toLowerCase() === selectedCommuteName.toLowerCase();
-              const bMatch = String(b.name || '').toLowerCase() === selectedCommuteName.toLowerCase();
-              return aMatch === bMatch ? 0 : aMatch ? -1 : 1;
+          const nearbyRes = results.find((r: any) => r.id === 'nearby_commute_resources' || r.id === 'nearby_osm_pois')?.value;
+          const cats = (nearbyRes && typeof nearbyRes.categories === 'object' ? nearbyRes.categories : {}) as Record<string, any[]>;
+          const categoryOrder: Array<{ key: string; label: string }> = [
+            { key: 'transit', label: 'Transit & Connectivity' },
+            { key: 'shopping', label: 'Commercial & Shopping Hubs' },
+            { key: 'schools', label: 'Education Hubs' },
+            { key: 'healthcare', label: 'Healthcare Access' },
+            { key: 'parks', label: 'Parks & Landmarks' },
+            { key: 'dining', label: 'Dining & Local Centres' },
+          ];
+          const highlights: Array<{ label: string; value: string; detail?: string }> = [];
+          for (const { key, label } of categoryOrder) {
+            const items = Array.isArray(cats[key]) ? cats[key] : [];
+            if (items.length === 0) continue;
+            const top = items[0];
+            const distPart = top.distance_km != null ? `${top.distance_km} km (approx. straight-line)` : '';
+            const others = items.slice(1, 3).map((x: any) => x.name).filter(Boolean);
+            highlights.push({
+              label,
+              value: top.name || 'Nearby hub',
+              detail: [distPart, others.length > 0 ? `Also nearby: ${others.join(', ')}` : ''].filter(Boolean).join(' · ') || undefined,
             });
           }
-          if (selectedRouteSummary) {
-            const parts: string[] = [];
-            if (selectedRouteSummary.road_distance_km != null && selectedRouteSummary.estimated_duration_mins != null) {
-              parts.push(`Fastest road route to **${selectedRouteSummary.name}**: **${selectedRouteSummary.road_distance_km} km** (~${selectedRouteSummary.estimated_duration_mins} min drive, typical, not live traffic)`);
-            }
-            if (selectedRouteSummary.nearest_road_distance_km != null && selectedRouteSummary.nearest_duration_mins != null) {
-              parts.push(`Alternative/shortest route: **${selectedRouteSummary.nearest_road_distance_km} km** (~${selectedRouteSummary.nearest_duration_mins} min)`);
-            }
-            if (selectedRouteSummary.straight_line_distance_km != null) {
-              parts.push(`approx. straight-line distance: ${selectedRouteSummary.straight_line_distance_km} km`);
-            }
-            if (parts.length > 0) {
-              customBriefing = `${parts.join('. ')}.`;
+
+          const builderOnlyDests = (commutePlaces || []).filter((p: any) => p.source !== 'custom');
+          if (highlights.length === 0 && builderOnlyDests.length > 0) {
+            for (const p of builderOnlyDests.slice(0, 4)) {
+              const distText = p.distance_km ?? p.distance ?? p.road_distance_km;
+              const timeText = p.duration_mins ?? p.time ?? p.time_mins;
+              highlights.push({
+                label: p.category || 'Builder-listed Hub',
+                value: p.name,
+                detail: [
+                  distText != null ? `${distText} km` : null,
+                  timeText != null ? `~${timeText} mins` : null,
+                ].filter(Boolean).join(' · ') || undefined,
+              });
             }
           }
-          if (finalDests.length > 0) {
+
+          if (highlights.length > 0) {
+            const topNames = highlights.slice(0, 3).map((h) => `${h.value} (${h.label})`).join(', ');
+            customBriefing = `Key nearby areas & commute resources around ${nearbyRes?.locality || originCoords?.city || 'this project'}: ${topNames}.`;
             liveVisual = {
-              type: 'commute_route_map',
-              originCoord: (originCoords?.lat && originCoords?.lon) ? [originCoords.lat, originCoords.lon] : undefined,
-              city: originCoords?.city || 'Hyderabad',
-              commuteDestinations: finalDests,
+              type: 'key_highlights',
+              title: 'Famous Nearby Areas & Applicable Resources',
+              highlights,
+              advisory:
+                'Use the My Commute map above to test live road routes to any workplace or landmark with + Add commute.',
+              footerNote: nearbyRes?.attribution || '© OpenStreetMap contributors',
             } as any;
           }
         }
@@ -629,8 +613,16 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
 
       {/* Not Available State */}
       {status === 'not_available' && (
-        <div className="mt-4 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
-          {errorMessage || 'Analysis is not available for this section yet.'}
+        <div className="mt-4 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 flex items-center justify-between gap-3">
+          <span>{errorMessage || 'Analysis is not available for this section yet.'}</span>
+          <button
+            type="button"
+            onClick={handleRunAgain}
+            aria-expanded={false}
+            className="py-1 px-3 rounded-lg bg-white border border-slate-300 font-semibold text-xs text-slate-800 hover:bg-slate-100 shadow-xs cursor-pointer shrink-0"
+          >
+            AI analysis
+          </button>
         </div>
       )}
     </div>

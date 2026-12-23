@@ -405,6 +405,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
       });
       layer.addLayer(polyline);
 
+      let fitLayer: L.Layer = polyline;
       if (secondaryRouteGeometry && secondaryRouteGeometry.length > 1) {
         const secLatLngs: L.LatLngExpression[] = secondaryRouteGeometry.map((coord) => [coord[1], coord[0]]);
         const secPolyline = L.polyline(secLatLngs, {
@@ -416,6 +417,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
           lineJoin: 'round',
         });
         layer.addLayer(secPolyline);
+        fitLayer = L.featureGroup([polyline, secPolyline]);
       }
 
       const lastCoord = activeRoute.route_geometry[activeRoute.route_geometry.length - 1];
@@ -450,7 +452,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
       `);
       layer.addLayer(destMarker);
 
-      mapInstanceRef.current.fitBounds(polyline.getBounds(), { padding: [40, 40] });
+      mapInstanceRef.current.fitBounds((fitLayer as L.FeatureGroup).getBounds(), { padding: [45, 45] });
     } else if (mapInstanceRef.current && valid) {
       if (filteredPois.length > 0) {
         const bounds = L.latLngBounds([[latitude, longitude]]);

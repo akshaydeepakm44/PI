@@ -63,7 +63,21 @@ describe('Commute Map Viewer, + Search, Dual Routes, and Gated AI Analysis', () 
     vi.spyOn(featureIntelligenceApi, 'getFeatureIntelligence').mockResolvedValue({
       briefing: 'Commute analysis for selected destination.',
       findings: [],
-      packet: { results: [] },
+      packet: {
+        results: [
+          {
+            id: 'nearby_commute_resources',
+            value: {
+              attribution: '© OpenStreetMap contributors',
+              locality: 'Thivim',
+              categories: {
+                transit: [{ name: 'Thivim Railway Station', distance_km: 2.1, type: 'station' }],
+                shopping: [{ name: 'Mapusa Market', distance_km: 5.4, type: 'marketplace' }],
+              },
+            },
+          },
+        ],
+      },
     } as any);
 
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -100,6 +114,17 @@ describe('Commute Map Viewer, + Search, Dual Routes, and Gated AI Analysis', () 
     expect(within(metrics).getByText(/3\.4 km · ~8 min/i)).toBeInTheDocument();
     expect(within(metrics).getByText(/2\.9 km · ~10 min/i)).toBeInTheDocument();
     expect(within(metrics).getByText(/2\.1 km/i)).toBeInTheDocument();
+
+    // Card itself updates TIME and DISTANCE instead of staying — mins / — km
+    const customCard = screen.getByLabelText(/Remove Thivim Railway Station/i).closest('[role="button"]') as HTMLElement;
+    expect(within(customCard).getByText('8')).toBeInTheDocument();
+    expect(within(customCard).getByText('3.4')).toBeInTheDocument();
+
+    // Clicking AI analysis now shows Famous Nearby Areas & Applicable Resources
+    const aiBtnAfter = commuteSection.querySelector('button[aria-expanded]') as HTMLButtonElement;
+    fireEvent.click(aiBtnAfter);
+    expect(await screen.findByText(/Famous Nearby Areas & Applicable Resources/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Mapusa Market/i).length).toBeGreaterThan(0);
 
     // 3. Remove newly added custom commute destination
     const removeBtn = screen.getByLabelText(/Remove Thivim Railway Station/i);

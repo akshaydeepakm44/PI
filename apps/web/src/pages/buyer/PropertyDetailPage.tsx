@@ -109,6 +109,7 @@ export const PropertyDetailPage: React.FC = () => {
   const [selectedCommuteRoute, setSelectedCommuteRoute] = useState<any | null>(null);
   const [loadingCommuteRoute, setLoadingCommuteRoute] = useState(false);
   const [commuteRouteError, setCommuteRouteError] = useState<string | null>(null);
+  const [computedCommuteMetrics, setComputedCommuteMetrics] = useState<Record<string, { time: number; distance: number }>>({});
   const [mapConcernOpen, setMapConcernOpen] = useState(false);
   const [selectedUnitBhk, setSelectedUnitBhk] = useState<string>('all');
   const [amenityFilter, setAmenityFilter] = useState<'All' | 'Indoor' | 'Outdoor'>('All');
@@ -643,23 +644,28 @@ export const PropertyDetailPage: React.FC = () => {
         lat: p.lat ?? p.latitude,
         lon: p.lon ?? p.longitude,
         source: 'builder' as const,
-        duration_mins: p.route_unavailable ? null : p.driving_minutes,
-        distance_km: p.route_unavailable ? null : p.road_distance_km,
+        duration_mins: (p.route_unavailable ? null : p.driving_minutes) ?? computedCommuteMetrics[p.name]?.time ?? null,
+        distance_km: (p.route_unavailable ? null : p.road_distance_km) ?? computedCommuteMetrics[p.name]?.distance ?? null,
       }));
-    const legacy = (property?.modules_data?.commute_places as any[]) || (property?.modules_data?.commute_hubs as any[]) || [];
+    const legacy = ((property?.modules_data?.commute_places as any[]) || (property?.modules_data?.commute_hubs as any[]) || []).map((p: any) => ({
+      ...p,
+      source: 'builder' as const,
+      duration_mins: p.time ?? p.duration_mins ?? p.time_mins ?? computedCommuteMetrics[p.name]?.time ?? null,
+      distance_km: p.distance ?? p.distance_km ?? p.road_distance_km ?? computedCommuteMetrics[p.name]?.distance ?? null,
+    }));
     const customMapped = customCommutes.map((c) => ({
       id: c.id,
       name: c.name,
       category: c.type || 'Custom',
-      subtitle: 'Added by you',
+      subtitle: c.address || 'Added by you',
       lat: c.lat,
       lon: c.lng,
       source: 'custom' as const,
-      duration_mins: null,
-      distance_km: null,
+      duration_mins: c.estimated_duration_mins ?? computedCommuteMetrics[c.name]?.time ?? null,
+      distance_km: c.road_distance_km ?? computedCommuteMetrics[c.name]?.distance ?? null,
     }));
     return [...fromBuilder, ...legacy, ...customMapped];
-  }, [builderPoints, property, customCommutes]);
+  }, [builderPoints, property, customCommutes, computedCommuteMetrics]);
 
   useEffect(() => {
     if (!showAddCommute) return;
@@ -739,6 +745,27 @@ export const PropertyDetailPage: React.FC = () => {
         destination_name: dest.name,
       });
       setSelectedCommuteRoute(routeRes);
+      if (routeRes?.road_distance_km != null && routeRes?.estimated_duration_mins != null) {
+        setComputedCommuteMetrics((prev) => ({
+          ...prev,
+          [dest.name]: {
+            time: Math.round(Number(routeRes.estimated_duration_mins)),
+            distance: Number(routeRes.road_distance_km),
+          },
+        }));
+        if (dest.source === 'custom') {
+          const updatedCustom = saveCustomCommute({
+            name: dest.name,
+            lat: targetLat,
+            lng: targetLon,
+            type: 'Custom',
+            road_distance_km: Number(routeRes.road_distance_km),
+            estimated_duration_mins: Math.round(Number(routeRes.estimated_duration_mins)),
+            straight_line_distance_km: routeRes.straight_line_distance_km != null ? Number(routeRes.straight_line_distance_km) : undefined,
+          });
+          setCustomCommutes(updatedCustom);
+        }
+      }
     } catch {
       setSelectedCommuteRoute(null);
       setCommuteRouteError('Could not calculate road route right now.');
@@ -757,6 +784,7 @@ export const PropertyDetailPage: React.FC = () => {
       lat,
       lng: lon,
       type: sugg.type || 'Custom',
+      address: sugg.display_name || undefined,
     });
     setCustomCommutes(nextList);
     setCommuteSearchQuery('');
@@ -1535,7 +1563,9 @@ export const PropertyDetailPage: React.FC = () => {
                           <span className="font-medium text-slate-900 truncate">
                             {sugg.display_name || sugg.name}
                           </span>
-                          <span className="text-[10px] text-emerald-700 font-semibold shrink-0">Select →</span>
+                          <span className="text-[10px] text-emerald-700 font-semibold shrink-0">
+                            {sugg.distance_km != null ? `~${sugg.distance_km} km · ` : ''}Select →
+                          </span>
                         </button>
                       </li>
                     ))}
@@ -1657,6 +1687,17 @@ export const PropertyDetailPage: React.FC = () => {
                   latitude={Number(property?.latitude || 0)}
                   longitude={Number(property?.longitude || 0)}
                   propertyName={projectName}
+                  pois={commutePlacesList
+                    .filter((d: any) => Number.isFinite(Number(d.lat ?? d.latitude)) && Number.isFinite(Number(d.lon ?? d.longitude)))
+                    .map((d: any, idx: number) => ({
+                      id: d.id || `commute-poi-${idx}`,
+                      name: d.name,
+                      category: 'commute',
+                      latitude: Number(d.lat ?? d.latitude),
+                      longitude: Number(d.lon ?? d.longitude),
+                      distance_km: d.distance_km ?? d.distance ?? undefined,
+                      type: d.category || 'Commute',
+                    }))}
                   routeGeometry={selectedCommuteRoute?.route_geometry}
                   secondaryRouteGeometry={selectedCommuteRoute?.nearest_route_geometry}
                   primaryRouteLabel={

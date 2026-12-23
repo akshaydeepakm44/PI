@@ -589,6 +589,48 @@ def build_calculation_packet(
                 "description": "Seller needs to supply commute destinations with distances and durations"
             })
 
+        # Also locate famous nearby areas & transit/landmark resources from persisted OSM surroundings
+        c_lat = clean_prop.get("latitude")
+        c_lon = clean_prop.get("longitude")
+        if c_lat is not None and c_lon is not None:
+            ov_commute = None
+            research_c = getattr(property_data, "research", None) if not isinstance(property_data, dict) else None
+            if research_c and getattr(research_c, "status", None) != "stale" and isinstance(getattr(research_c, "nearby_pois", None), dict):
+                meta_c = research_c.source_metadata if isinstance(research_c.source_metadata, dict) else {}
+                r_lat_c = meta_c.get("latitude")
+                r_lon_c = meta_c.get("longitude")
+                if r_lat_c is None or r_lon_c is None or (abs(float(r_lat_c) - float(c_lat)) <= 0.001 and abs(float(r_lon_c) - float(c_lon)) <= 0.001):
+                    ov_commute = {"categories": research_c.nearby_pois, "attribution": meta_c.get("attribution") or "© OpenStreetMap contributors"}
+            elif isinstance(property_data, dict) and isinstance(property_data.get("persisted_surroundings"), dict):
+                ov_commute = property_data.get("persisted_surroundings")
+
+            if ov_commute and isinstance(ov_commute.get("categories"), dict):
+                nearby_resources = {}
+                for cat, items in ov_commute["categories"].items():
+                    if isinstance(items, list) and items:
+                        nearby_resources[cat] = [
+                            {
+                                "name": it.get("name"),
+                                "type": it.get("type"),
+                                "distance_km": it.get("distance_km"),
+                                "distance_label": "approx. straight-line distance",
+                            }
+                            for it in items[:4]
+                            if it.get("name")
+                        ]
+                if nearby_resources:
+                    results.append(CalcResult(
+                        id="nearby_commute_resources",
+                        value={
+                            "attribution": ov_commute.get("attribution") or "© OpenStreetMap contributors",
+                            "city": clean_prop.get("city"),
+                            "locality": clean_prop.get("locality"),
+                            "categories": nearby_resources,
+                        },
+                        formula_text="Persisted OpenStreetMap nearby transit & landmark resources within 5 km",
+                        inputs={"latitude": c_lat, "longitude": c_lon}
+                    ))
+
     # =========================================================================
     # MODULE: AMENITIES
     # =========================================================================
