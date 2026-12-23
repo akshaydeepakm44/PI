@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api, { propertyApi, wishlistApi, enquiryApi, intelligenceApi, routingApi, geocodingApi, formSchemaApi } from '../../services/api';
-import { getSavedCommutes, saveCustomCommute, SavedCommuteAnchor } from '../../services/commuteStore';
+import { getSavedCommutes, saveCustomCommute, removeCustomCommute, SavedCommuteAnchor } from '../../services/commuteStore';
 import { useAuth } from '../../context/AuthContext';
 import { AIAssistantChat } from '../../components/assistant/AIAssistantChat';
 import { PropertyMap } from '../../components/common/PropertyMap';
@@ -768,6 +768,16 @@ export const PropertyDetailPage: React.FC = () => {
       lon,
       source: 'custom',
     });
+  };
+
+  const handleRemoveCustomCommute = (id: string, name: string) => {
+    const nextList = removeCustomCommute(id);
+    setCustomCommutes(nextList);
+    if (selectedCommuteDest?.name === name) {
+      setSelectedCommuteDest(null);
+      setSelectedCommuteRoute(null);
+      setCommuteRouteError(null);
+    }
   };
 
   const sustainabilityFeatures = useMemo(() => {
@@ -1538,10 +1548,17 @@ export const PropertyDetailPage: React.FC = () => {
               {commutePlacesList.map((dest: any, idx: number) => {
                 const isSelected = selectedCommuteDest?.name === dest.name;
                 return (
-                <button
+                <div
                   key={dest.id || dest.name || idx}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => handleSelectCommuteDestination(dest)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSelectCommuteDestination(dest);
+                    }
+                  }}
                   className={`text-left bg-white border rounded-xl p-3.5 flex flex-col justify-between shadow-xs transition-all min-h-[155px] cursor-pointer ${
                     isSelected
                       ? 'border-blue-600 ring-2 ring-blue-100'
@@ -1549,13 +1566,29 @@ export const PropertyDetailPage: React.FC = () => {
                   }`}
                 >
                   <div>
-                    <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center justify-between gap-1 mb-2">
                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
                         {dest.frequency || dest.category || 'Commute'}
                       </span>
-                      {isSelected && (
-                        <span className="text-[10px] font-semibold text-blue-700">Selected</span>
-                      )}
+                      <div className="flex items-center gap-1">
+                        {isSelected && (
+                          <span className="text-[10px] font-semibold text-blue-700">Selected</span>
+                        )}
+                        {dest.source === 'custom' && dest.id && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemoveCustomCommute(dest.id, dest.name);
+                            }}
+                            aria-label={`Remove ${dest.name}`}
+                            title={`Remove ${dest.name}`}
+                            className="p-0.5 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          >
+                            <X size={13} />
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <h3 className="font-bold text-sm text-slate-900 leading-snug line-clamp-2 min-h-[2.5rem]" title={dest.name}>
                       {dest.name}
@@ -1578,7 +1611,7 @@ export const PropertyDetailPage: React.FC = () => {
                       </p>
                     </div>
                   </div>
-                </button>
+                </div>
                 );
               })}
             </div>

@@ -630,7 +630,7 @@ export const SectionAIAnalysis: React.FC<SectionAIAnalysisProps> = ({
       {/* Not Available State */}
       {status === 'not_available' && (
         <div className="mt-4 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
-          Analysis is not available for this section yet.
+          {errorMessage || 'Analysis is not available for this section yet.'}
         </div>
       )}
     </div>

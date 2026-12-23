@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import '@testing-library/jest-dom';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PropertyDetailPage } from '../pages/buyer/PropertyDetailPage';
@@ -96,8 +96,17 @@ describe('Commute Map Viewer, + Search, Dual Routes, and Gated AI Analysis', () 
     await waitFor(() => {
       expect(screen.getByTestId('commute-route-metrics')).toBeInTheDocument();
     });
-    expect(screen.getByText(/3\.4 km · ~8 min/i)).toBeInTheDocument();
-    expect(screen.getByText(/2\.9 km · ~10 min/i)).toBeInTheDocument();
-    expect(screen.getByText(/2\.1 km/i)).toBeInTheDocument();
+    const metrics = screen.getByTestId('commute-route-metrics');
+    expect(within(metrics).getByText(/3\.4 km · ~8 min/i)).toBeInTheDocument();
+    expect(within(metrics).getByText(/2\.9 km · ~10 min/i)).toBeInTheDocument();
+    expect(within(metrics).getByText(/2\.1 km/i)).toBeInTheDocument();
+
+    // 3. Remove newly added custom commute destination
+    const removeBtn = screen.getByLabelText(/Remove Thivim Railway Station/i);
+    fireEvent.click(removeBtn);
+    await waitFor(() => {
+      expect(screen.queryByLabelText(/Remove Thivim Railway Station/i)).not.toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('commute-route-metrics')).not.toBeInTheDocument();
   });
 });
